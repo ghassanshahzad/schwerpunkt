@@ -410,6 +410,8 @@ def resolve_movement(g):
             # Noncombat HQs may not contest a hex. An HQ in the way evades.
             for u in here:
                 if not regular(u) and any(regular(v) and v["side"]!=u["side"] for v in incoming):
+                    # Evasion replaces any move already queued for this HQ this tick.
+                    blocked.add(u["id"])
                     retreat(g,u,t)
             for u in incoming:
                 if not regular(u):blocked.add(u["id"])

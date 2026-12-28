@@ -388,6 +388,21 @@ class OrderTests(unittest.TestCase):
         with self.assertRaises(e.RuleError):order(g,"blue","B-A",(3,7),typ="attack")
 
 class ResolutionTests(unittest.TestCase):
+    def test_evading_hq_cancels_queued_arrival(self):
+        game = mini()
+        hq = game["units"]["R"]
+        hq.update(kind="corps", q=2)
+        order(game, "blue", "B", (2, 2))
+        order(game, "red", "R", (3, 2))
+        for unit in game["units"].values():
+            unit["order"]["progress"] = 4
+        e.resolve_movement(game)
+        self.assertEqual(e.pos(game["units"]["B"]), (2, 2))
+        self.assertEqual(hq["order"]["type"], "hold")
+        self.assertEqual(hq["cooldown"], 3)
+        self.assertEqual(hq["cohesion"], 92)
+        e.validate_state(game)
+
     def test_orders_persist_and_progress(self):
         g=mini();order(g,"blue","B",(2,2))
         e.commit(g,"blue");e.commit(g,"red");e.resolve_turn(g)
