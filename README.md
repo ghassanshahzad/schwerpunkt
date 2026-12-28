@@ -67,6 +67,21 @@ Older saves can show qualitative sightings and missing historical estimates
 until new observations arrive. Export intelligence includes these same
 side-filtered reports.
 
+## Command and headquarters
+
+Toggle **HQ links** to see your chain of command. Solid lines show links
+within range. Dashed lines indicate a delay. Select a division to see each
+link and the combined cost. Corps HQs reach four hexes and army HQs reach
+six. March an HQ forward to support the next turn's orders. Select the HQ
+to check how many direct subordinates it reaches.
+
+Each broken link adds 30 minutes to a new movement order in Crossroads.
+A division beyond its corps HQ whose corps is also beyond army HQ waits
+one hour. The preview and earliest shared attack time include that hour.
+The delay is fixed when you issue the order. A continuing march pays once.
+Hold, Defend and breaking contact remain immediate. Withdrawal movement
+after disengagement still pays transmission and recovery time.
+
 ## Movement and enemy control
 
 Moving between two hexes adjacent to the same enemy division costs one
@@ -172,10 +187,9 @@ Use a separate save for browser and file-only sessions.
 - Interface: `web/`; tests: `tests/`
 - Run tests: `python3 -m unittest discover -s tests -v`
 
-Prototype limitations: HQs are present but command range and delays are not
-implemented; no detailed supply or historical OOB, no delegation, no map editor,
-no campaigns. Attack and probe are abstract combat modifiers;
-movement, combat balance, intelligence and scoring need real playtesting.
+Command ranges, reconnaissance and combat modifiers are playtest values.
+Detailed supply, historical orders of battle, a map editor and campaigns
+remain future work.
 A headless Firefox smoke test covered grouped attack orders, turn resolution
 and the battle report. Visual layout and combat balance still need playtesting.
 

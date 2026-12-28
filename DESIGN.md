@@ -56,8 +56,7 @@ contact, terrain, uncertainty and objective trade-offs without a large OOB.
 
 ## Deferred
 
-Historical map and order of battle research; detailed supply, weather, elevation
-and command delays; formation-level mission delegation; subdividing/combining
+Historical map and order of battle research; detailed supply, weather and elevation; formation-level mission delegation; subdividing/combining
 units; configurable historical rulesets; campaign persistence; scenario editor;
 multi-player networking. The prototype is deliberately not
 balanced or historically calibrated.
@@ -175,3 +174,13 @@ on losing sight. Preserve the qualitative band for existing clients.
 Record only a 25-point range for the combined strength of opponents that
 actually fight at the start of each combat interval. Friendly withdrawals
 before combat yield no new estimate. These values are prototype assumptions.
+
+## Command links (prototype)
+
+Use axial distance to the assigned parent HQ, following the hierarchy up to
+army level. Scenario defaults are `corps_range` 4, `army_range` 6 and
+`command_delay_ticks` 1 per broken link. An unavailable assigned HQ breaks
+the link. Units without a parent act independently. Range is inclusive.
+A fresh route records its initial delay. Recovery and disengagement precede
+transmission, which consumes no travel fatigue. An unchanged order continues
+without a new delay. Contact response, Hold and Defend remain local actions.

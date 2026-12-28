@@ -139,6 +139,18 @@ function renderDetail(){
   if(!u){panel.append(node("p","Select a counter or formation.","muted"));return}
   if (group.size > 1) panel.append(node("strong", group.size + " selected · " + formations().map(v=>v.name).join(", ")));
   panel.append(node("h3",u.name),node("div",`${title(u.kind)} · Hex ${u.q},${u.r}${u.engaged?" · IN CONTACT":""}`,"sub"));
+  const names = new Map(state.units.map(unit => [unit.id, unit.name]));
+  for (const link of u.command_links || []) {
+    const label = link.to ? names.get(link.to) + " · " + link.distance + "/" + link.range + " hexes" : "HQ unavailable";
+    panel.append(node("div", label + (link.connected ? "" : " · out of contact"), link.connected ? "muted" : "delay"));
+  }
+  const subordinates = state.units.filter(unit => unit.strength > 0 && unit.parent === u.id);
+  if (subordinates.length) {
+    const linked = subordinates.filter(unit => unit.command_links?.[0]?.connected).length;
+    panel.append(node("div", linked + "/" + subordinates.length + " direct subordinates linked"));
+  }
+  if (u.command_delay) panel.append(node("div", "New movement orders +" + u.command_delay * state.scenario.tick_minutes + " min", "delay"));
+  if (u.order.command_wait) panel.append(node("div", "Awaiting orders · " + u.order.command_wait * state.scenario.tick_minutes + " min"));
   metric(panel,"Strength",u.strength,u.max_strength);metric(panel,"Cohesion",u.cohesion);metric(panel,"Morale",u.morale);
   metric(panel, "Fatigue", u.fatigue ?? 0);
   const o=u.order;
@@ -318,6 +330,23 @@ function draw(){
       const target=locate(...path[path.length-1]);ctx.beginPath();ctx.arc(target.x,target.y,9,0,2*Math.PI);ctx.strokeStyle=SIDE_COL[u.side];ctx.lineWidth=2;ctx.stroke();
     }
   }
+  if ($("links").getAttribute("aria-pressed") === "true") {
+    ctx.save();
+    for (const unit of state.units) {
+      const link = unit.command_links?.[0];
+      const parent = state.units.find(v => v.id === link?.to);
+      if (!parent || !unit.strength || !parent.strength) continue;
+      const from = locate(unit.q, unit.r), to = locate(parent.q, parent.r);
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(to.x, to.y);
+      ctx.lineWidth = group.has(unit.id) || group.has(parent.id) ? 3 : 1.6;
+      ctx.strokeStyle = link.connected ? "#285859" : "#963e35";
+      ctx.setLineDash(link.connected ? [] : [6, 4]);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   const groups=new Map();
   for(const c of state.contacts){const k=key(c.q,c.r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push({...c,opponent:true,side:state.side==="blue"?"red":"blue"})}
   for (const unit of state.units.filter(u => u.strength > 0)) {
@@ -415,6 +444,13 @@ canvas.addEventListener("pointerleave",()=>{if(!drag)showHover(null)});
 canvas.addEventListener("wheel",e=>{e.preventDefault();const r=canvas.getBoundingClientRect();zoom(Math.exp(-e.deltaY*.0015),e.clientX-r.left,e.clientY-r.top)},{passive:false});
 new ResizeObserver(()=>{if(firstFit||!state)draw();else fitMap()}).observe($("map-wrap"));
 $("fit").onclick=fitMap;$("zoom-in").onclick=()=>zoom(1.2);$("zoom-out").onclick=()=>zoom(1/1.2);
+$("links").onclick = () => {
+  const enabled = $("links").getAttribute("aria-pressed") !== "true";
+  $("links").setAttribute("aria-pressed", enabled);
+  if (enabled) setStatus("HQ links · Solid within range · Dashed outside range");
+  else setStatus("Command overlay hidden.");
+  draw();
+};
 $("toggle-fog").onclick=()=>{fog=!fog;$("toggle-fog").textContent=fog?"Fog on":"Fog off";$("toggle-fog").setAttribute("aria-pressed",fog);draw()};
 $("toggle-grid").onclick=()=>{coords=!coords;$("toggle-grid").textContent=coords?"Coords on":"Coords off";$("toggle-grid").setAttribute("aria-pressed",coords);draw()};
 $("battle").onchange = renderReports;
@@ -472,6 +508,7 @@ async function plan(tile) {
       if (["army","corps"].includes(u.kind)) reasons.push(u.name + " is an HQ. Remove it to attack.");
       else if (u.engaged) reasons.push(u.name + " must break contact before scheduling an attack.");
       else if (preview.get(u.id).minutes > last * tick) reasons.push(u.name + " cannot arrive this turn. As ready continues next turn.");
+      if (u.command_delay) reasons.push(u.name + " · HQ delay " + u.command_delay * tick + " min included.");
       if (u.cooldown > 1) reasons.push(u.name + " · recovery adds " + (u.cooldown - 1) * tick + " min.");
     }
     $("constraints").textContent = reasons.join(" ");

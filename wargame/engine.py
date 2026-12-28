@@ -124,6 +124,28 @@ def check_attack_time(g, order):
         raise RuleError("Choose an attack time within this turn.")
 
 
+def command_links(g, unit):
+    """Only the issuing side's own HQ positions affect transmission."""
+    links = []
+    seen = {unit["id"]}
+    while unit.get("parent"):
+        parent = g["units"].get(unit["parent"])
+        if not parent or parent["side"] != unit["side"] or regular(parent) or parent["id"] in seen:
+            links.append({"from": unit["id"], "to": None, "connected": False})
+            break
+        seen.add(parent["id"])
+        radius = g["scenario"].get(parent["kind"] + "_range", 4 if parent["kind"] == "corps" else 6)
+        span = distance(pos(unit), pos(parent))
+        links.append({"from": unit["id"], "to": parent["id"], "range": radius,
+                      "distance": span, "connected": alive(parent) and span <= radius})
+        unit = parent
+    return links
+
+
+def transmission_ticks(g, links):
+    return sum(not link["connected"] for link in links) * g["scenario"].get("command_delay_ticks", 1)
+
+
 def validate_order(g,side,data):
     if not isinstance(data,dict):
         raise RuleError("Each order must be an object.")
@@ -166,11 +188,14 @@ def validate_order(g,side,data):
             prev=nxt
         path=[list(p) for p in path]
     order = {"type":typ,"stance":stance,"target":list(dest),"path":path,"progress":0}
+    delay = transmission_ticks(g, command_links(g, u))
+    if delay:
+        order["command_wait"] = delay
     if "attack_tick" in data:
         if engagement_of(g, uid):
             raise RuleError("A formation in contact cannot schedule an attack.")
         tiles, roads = maps(g)
-        earliest = max(0, u["cooldown"] - 1)
+        earliest = max(0, u["cooldown"] - 1) + delay
         previous = pos(u)
         for step in path:
             earliest += edge_cost(tiles, roads, previous, tuple(step))
@@ -185,7 +210,7 @@ def preview_route(g, side, data):
     unit = g["units"][uid]
     tiles, roads = maps(g)
     minutes = g["scenario"]["tick_minutes"]
-    elapsed = max(0, unit["cooldown"] - 1) * minutes
+    elapsed = (max(0, unit["cooldown"] - 1) + order.get("command_wait", 0)) * minutes
     previous = end = pos(unit)
     for step in order["path"]:
         dest = tuple(step)
@@ -345,6 +370,12 @@ def resolve_movement(g):
     for uid in sorted(g["units"]):
         u=g["units"][uid];o=u["order"]
         if not alive(u) or engagement_of(g,uid) or u["cooldown"] or not o["path"]:continue
+        if o.get("command_wait"):
+            o["command_wait"] -= 1
+            if not o["command_wait"]:
+                del o["command_wait"]
+                event(g, [u["side"]], f'{u["name"]} received movement orders.', "orders", pos(u))
+            continue
         t=tuple(o["path"][0]);step=edge_cost(tiles,roads,pos(u),t)
         if step is None:
             recalc_order(g,u);continue
@@ -684,6 +715,9 @@ def battlefield(g,side):
     for u in g["units"].values():
         if u["side"]!=side:continue
         detail=copy.deepcopy(u)
+        links = command_links(g, u)
+        detail["command_links"] = links
+        detail["command_delay"] = transmission_ticks(g, links)
         e=engagement_of(g,u["id"])
         detail["engaged"]=bool(e);detail["engagement_hex"]=e["hex"][:] if e else None
         if u["order"]["path"]:
@@ -728,7 +762,8 @@ def observation(g,side):
             "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],
             "result":copy.deepcopy(g["result"]),
             "order_schema":{"version":VERSION,"side":side,"turn":g["turn"],"orders":[{"unit_id":"<friendly unit id>","type":"march","target":[0,0],"stance":"balanced"}]},
-            "rules":{"control_delay_ticks":sc.get("control_delay_ticks", 1),
+            "rules":{"command":"New movement orders add the friendly unit command_delay in ticks. Hold, Defend and breaking contact are immediate.",
+                     "control_delay_ticks":sc.get("control_delay_ticks", 1),
                      "attack_tick":"Optional attack arrival tick this turn, starting at 1. Use the same tick and target to coordinate.",
                      "order_types":sorted(DO),"stances":sorted(STANCES),"terrain_travel_ticks":COST,"stack_limit_divisions":STACK_LIMIT,
                      "path":"Optional adjacent hex list ending at target; omitted = pathfinding. Hold and Defend have no target. Defend builds up to +20% over four hours. Hold recovers fatigue faster. Omitted units retain their existing orders."}}
@@ -778,6 +813,10 @@ def validate_state(g):
         if set(g["committed"])!=set(SIDES) or any(type(v) is not bool for v in g["committed"].values()):raise RuleError("Invalid commit state.")
         tiles,_=maps(g)
         if not tiles:raise RuleError("Empty map.")
+        for key in ("army_range", "corps_range", "command_delay_ticks"):
+            setting = g["scenario"].get(key, 0)
+            if type(setting) is not int or setting < 0:
+                raise RuleError("Command distances and delays must be nonnegative integers.")
         delay = g["scenario"].get("control_delay_ticks", 1)
         if type(delay) is not int or delay < 0:
             raise RuleError("Control delay must be a nonnegative tick count.")
@@ -802,6 +841,9 @@ def validate_state(g):
                     raise RuleError("Invalid defensive position.")
             elif "prepared_minutes" in o:
                 raise RuleError("Preparation requires Defend.")
+            pending = o.get("command_wait", 0)
+            if type(pending) is not int or pending < 0 or (pending and not o["path"]):
+                raise RuleError("Invalid transmission delay.")
             wait = o.get("control_wait", 0)
             if type(wait) is not int or not 0 <= wait <= delay:
                 raise RuleError("Invalid control delay.")

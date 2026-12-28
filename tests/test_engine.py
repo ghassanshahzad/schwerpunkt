@@ -290,6 +290,58 @@ class ControlTests(unittest.TestCase):
         self.assertTrue(e.engagement_of(self.game, "B"))
 
 
+class CommandTests(unittest.TestCase):
+    def setUp(self):
+        self.game = mini()
+        self.game["scenario"].update(corps_range=1, army_range=1, turn_hours=4)
+        self.unit = self.game["units"]["B"]
+        self.game["units"]["C"] = dict(self.unit, id="C", kind="corps", q=1, r=0, parent="A")
+        self.game["units"]["A"] = dict(self.unit, id="A", kind="army", q=3, r=0)
+        self.unit["parent"] = "C"
+        self.attack = dict(unit_id="B", type="attack", target=[2, 2])
+
+    def test_preview_and_scheduled_arrival_agree(self):
+        self.assertEqual(e.preview_route(self.game, "blue", self.attack)["minutes"], 210)
+        with self.assertRaises(e.RuleError):
+            e.submit_orders(self.game, "blue", [dict(self.attack, attack_tick=6)])
+        e.submit_orders(self.game, "blue", [dict(self.attack, attack_tick=7)])
+        for side in e.SIDES:
+            e.commit(self.game, side)
+        e.resolve_turn(self.game)
+        frames = self.game["replay"]["blue"]
+        self.assertEqual(frames[6]["units"][0]["q"], 1)
+        self.assertEqual(frames[7]["units"][0]["q"], 2)
+        self.assertEqual(frames[2]["units"][0]["fatigue"], 0)
+        self.assertNotIn("received movement orders", str(e.observation(self.game, "red")["events"]))
+
+    def test_ranges_at_boundary_and_persistent_orders(self):
+        e.submit_orders(self.game, "blue", [self.attack])
+        self.game["units"]["C"]["r"] = 1
+        self.game["units"]["A"]["q"] = 2
+        self.assertTrue(all(link["connected"] for link in e.command_links(self.game, self.unit)))
+        self.assertEqual(self.unit["order"]["command_wait"], 2)
+        self.assertEqual(e.preview_route(self.game, "blue", self.attack)["minutes"], 150)
+        e.resolve_movement(self.game)
+        game = json.loads(json.dumps(self.game))
+        e.validate_state(game)
+        self.assertEqual(game["units"]["B"]["order"]["command_wait"], 1)
+        e.resolve_movement(game)
+        self.assertNotIn("command_wait", game["units"]["B"]["order"])
+
+    def test_local_and_independent_orders(self):
+        for kind in ("hold", "defend"):
+            e.submit_orders(self.game, "blue", [{"type":kind, "unit_id":"B"}])
+            self.assertNotIn("command_wait", self.unit["order"])
+        self.unit["parent"] = None
+        self.assertEqual(e.command_links(self.game, self.unit), [])
+
+    def test_missing_or_enemy_hq_cannot_disclose_location(self):
+        for parent in ("missing", "R"):
+            self.unit["parent"] = parent
+            self.assertEqual(e.command_links(self.game, self.unit),
+                             [{"from":"B", "to":None, "connected":False}])
+
+
 class GeometryTests(unittest.TestCase):
     def test_hex_distance_and_neighbors(self):
         self.assertEqual(e.distance((0,0),(5,-5)),5)
