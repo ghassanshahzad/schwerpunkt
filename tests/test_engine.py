@@ -407,6 +407,38 @@ class IntelligenceTests(unittest.TestCase):
         g["units"]["R"]["q"]=4;g["units"]["R"]["r"]=4
         e.update_intelligence(g);c=e.observation(g,"blue")["contacts"][0]
         self.assertFalse(c["current"]);self.assertEqual((c["q"],c["r"]),(3,2))
+    def test_scout_reports_freeze_out_of_sight(self):
+        game = mini()
+        enemy = game["units"]["R"]
+        enemy.update(q=2, strength=83)
+        e.update_intelligence(game)
+        self.assertEqual(e.observation(game, "blue")["contacts"][0]["strength_range"], [75, 100])
+        order(game, "blue", "B", (2, 2), typ="probe")
+        e.update_intelligence(game)
+        contact = e.observation(game, "blue")["contacts"][0]
+        self.assertEqual(contact["strength_range"], [80, 90])
+        enemy.update(q=4, r=4, strength=12)
+        e.update_intelligence(game)
+        self.assertEqual(e.observation(game, "blue")["contacts"][0], dict(contact, current=False))
+
+    def test_cavalry_extends_sight(self):
+        game = mini()
+        game["units"]["R"]["q"] = 4
+        self.assertNotIn((4, 2), e.visibility(game, "blue"))
+        game["units"]["B"]["kind"] = "cavalry"
+        self.assertIn((4, 2), e.visibility(game, "blue"))
+
+    def test_engaged_strength_is_aggregate_and_banded(self):
+        game = mini()
+        game["units"]["R2"] = dict(game["units"]["R"], id="R2", strength=61)
+        e.start_contact(game, (2, 2), list(game["units"].values()))
+        e.resolve_combat(game, random.Random(42))
+        blue = e.observation(game, "blue")["battles"][-1]
+        red = e.observation(game, "red")["battles"][-1]
+        self.assertEqual(blue["enemy_strength"], [150, 175])
+        self.assertEqual(red["enemy_strength"], [75, 100])
+        self.assertNotIn("R2", json.dumps(blue))
+
     def test_hidden_event_not_exported(self):
         g=mini();e.event(g,["red"],"SECRET")
         self.assertNotIn("SECRET",json.dumps(e.observation(g,"blue")))

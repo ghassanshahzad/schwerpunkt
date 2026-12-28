@@ -58,7 +58,7 @@ function issueGroup(orders) {
 const meanings = {
   march: "Follow the route. Fight if intercepted.",
   attack: "Gain 12% combat power. Choose a shared arrival time or attack as soon as ready.",
-  probe: "Fight at 80% power. Attempt to leave after two engagement ticks.",
+  probe: "Refine adjacent enemy estimates. Fight at 80% power and try to leave after two combat intervals.",
   withdraw: "Try to break contact before following the route.",
   defend: "Prepare this hex for +5% defensive power per quiet hour, up to +20%. Resolving another order clears preparation.",
   hold: "Cancel movement and recover outside combat. Existing orders otherwise persist."
@@ -166,6 +166,7 @@ function renderDetail(){
   $("map-tip").textContent=replay ? "T" + state.turn + " · " + turnTime(state.tick) + " · " + state.events.length + " reports" : plotting?`Plotting ${title($("order-type").value)} for ${u.name}`:"Ctrl-click to group · right-click for orders";
 }
 function renderOperations(){
+  $("intel").textContent = "Enemy contacts · " + state.contacts.length;
   $("battle").hidden = !!replay;
   $("open-report").hidden = !!replay;
   $("phase-label").closest("section").hidden = !!replay;
@@ -357,10 +358,36 @@ function hexAt(clientX,clientY){
   if(dq>dr&&dq>ds)q=-rr-s;else if(dr>ds)rr=-q-s;
   return tiles.get(key(q,rr))||null;
 }
+function contactStrength(contact) {
+  return contact.strength_range?.join("–") ?? contact.strength_estimate ?? "unknown";
+}
+function showContacts(tile) {
+  if (replay) pauseReplay();
+  const list = $("sightings");
+  list.replaceChildren();
+  const reports = state.contacts.filter(c => !tile || (c.q === tile.q && c.r === tile.r));
+  if (!reports.length) list.append(node("p", "No sightings recorded."));
+  for (const c of reports.sort((a,b) => Number(b.current) - Number(a.current))) {
+    const row = node("button", undefined, "sighting");
+    row.append(node("strong", c.contact_id + " · " + title(c.kind) + " · " + contactStrength(c) + " pts"),
+      node("span", "Hex " + key(c.q,c.r) + " · " + (c.current ? "Current" : "Stale") +
+        " · T" + c.last_seen_turn + " " + turnTime(c.last_seen_tick) + " · " + (c.observation || "sighting")));
+    row.onclick = () => {
+      const p = locate(c.q, c.r);
+      camera.x = canvas.clientWidth / 2 - p.x * camera.z;
+      camera.y = canvas.clientHeight / 2 - p.y * camera.z;
+      $("contacts").close();
+      draw();
+    };
+    list.append(row);
+  }
+  $("contacts").showModal();
+}
+$("intel").onclick = () => showContacts(null);
 function showHover(t){
   hover=t;const tip=$("hex-tip");if(!t){tip.style.display="none";draw();return}
   const own=state.units.filter(u=>u.q===t.q&&u.r===t.r&&u.strength>0),cs=state.contacts.filter(c=>c.q===t.q&&c.r===t.r);
-  const text=[`Hex ${t.q},${t.r} · ${title(t.terrain)}`,...own.map(u=>u.name),...cs.map(c=>`${c.current?"Reported":"Stale"} ${c.kind} · ${c.strength_estimate} · T${c.last_seen_turn}`)];
+  const text=[`Hex ${t.q},${t.r} · ${title(t.terrain)}`,...own.map(u=>u.name),...cs.map(c=>`${c.current?"Reported":"Stale"} ${c.kind} · ${contactStrength(c)} · T${c.last_seen_turn}`)];
   tip.textContent=text.join(" | ");tip.style.display="block";draw();
 }
 async function hexClick(t, extend){
@@ -371,6 +398,7 @@ async function hexClick(t, extend){
   const own=state.units.filter(u=>u.q===t.q&&u.r===t.r&&u.strength>0);
   if(own.length){const i=own.findIndex(u=>u.id===selected);const next = extend ? own.find(v => !group.has(v.id)) || own[Math.max(i,0)] : own[(i+1)%own.length];
     selectUnit(next.id, false, extend)}
+  else if (state.contacts.some(c => c.q === t.q && c.r === t.r)) showContacts(t);
   else showHover(t);
 }
 function zoom(f,x=canvas.clientWidth/2,y=canvas.clientHeight/2){
@@ -516,6 +544,15 @@ function renderDispatch() {
   const stamp = entry => "T" + entry.turn + " " + turnTime(entry.tick);
   const last = entries.at(-1);
   body.append(node("h3", last.outcome), node("p", stamp(entries[0]) + " – " + stamp(last)));
+  const sightings = entries.filter(entry => entry.enemy_strength);
+  body.append(node("h3", "Estimated enemy strength"));
+  if (sightings.length) {
+    const first = sightings[0], latest = sightings.at(-1);
+    for (const entry of new Set([first, latest])) {
+      body.append(node("div", stamp(entry) + " · " + entry.enemy_strength.join("–") + " points engaged"));
+    }
+  } else body.append(node("p", "No strength estimate recorded."));
+  body.append(node("p", "Estimated enemy losses · " + (last.enemy_losses || "unknown"), "muted"));
   const totals = new Map();
   const factors = new Map();
   for (const entry of entries) {
@@ -545,8 +582,7 @@ function renderDispatch() {
       }
     }
     body.append(table);
-    const estimate = last.enemy_losses || "unknown";
-    body.append(node("p", "Estimated enemy losses · " + estimate, "muted"));
+
   }
   if ($("factors").checked) {
     body.append(node("h3", "Friendly power modifiers"));
@@ -681,7 +717,7 @@ $("speed").onchange = () => {
   if (playback) { pauseReplay(); playReplay(); }
 };
 document.addEventListener("keydown", event => {
-  if (replay && event.key === "Escape") exitReplay();
+  if (replay && !$("contacts").open && event.key === "Escape") exitReplay();
 });
 $("attack-time").title = "Elapsed time from turn start. Early units wait outside the target. As ready allows separate arrivals.";
 $("stance").title = "Stance affects combat power and losses. Movement speed stays the same.";

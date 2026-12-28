@@ -2,6 +2,7 @@
 from __future__ import annotations
 import copy
 import heapq
+import math
 import json
 import random
 from collections import Counter, defaultdict
@@ -465,6 +466,12 @@ def loss_estimate(loss):
     return "heavy"
 
 
+def strength_range(strength, width):
+    """Inclusive strength-point bands. A full division falls in the top band."""
+    upper = max(width, math.ceil(strength / width) * width)
+    return [upper - width, upper]
+
+
 def resolve_combat(g,rng):
     tiles,_=maps(g)
     for eid in list(g["engagements"]):
@@ -567,6 +574,9 @@ def resolve_combat(g,rng):
                 outcome = "Enemy contact broken"
             report = g["events"][-1]
             report.update(engagement=eid, details=details, outcome=outcome)
+            if any(uid in fought for uid in participants):
+                opposing = sum(u["strength"] for uid, u in before[enemy(side)].items() if uid in fought)
+                report["enemy_strength"] = strength_range(opposing, 25)
             if not all(e["members"].values()) and losses[enemy(side)] and not e.get("incomplete_losses"):
                 report["enemy_losses"] = loss_estimate(losses[enemy(side)])
         if not all(e["members"].values()):
@@ -580,7 +590,9 @@ def visibility(g,side):
     own=[u for u in g["units"].values() if u["side"]==side and alive(u)]
     visible=set()
     for u in own:
-        radius=1 if not regular(u) or tiles[pos(u)]["terrain"]=="forest" else 2
+        radius = 1 if not regular(u) or tiles[pos(u)]["terrain"] == "forest" else 2
+        if u["kind"] == "cavalry":
+            radius += 1
         for q in range(u["q"]-radius,u["q"]+radius+1):
             for r in range(u["r"]-radius,u["r"]+radius+1):
                 p=(q,r)
@@ -596,16 +608,24 @@ def update_intelligence(g, report=True):
     for side in SIDES:
         visible=visibility(g,side);contacts=g["contacts"][side]
         seen=set()
+        scouts = [pos(unit) for unit in g["units"].values()
+                  if unit["side"] == side and alive(unit)
+                  and (unit["kind"] == "cavalry" or unit["order"]["type"] == "probe")]
         for u in g["units"].values():
             if u["side"]==side or not alive(u) or pos(u) not in visible:continue
             uid=u["id"];seen.add(uid);first=uid not in contacts
             # Stable approximate observations; never export opponent's actual strength/order.
             fraction=u["strength"]/max(1,u["max_strength"])
             band="high" if fraction>=.7 else ("reduced" if fraction>=.3 else "low")
-            contacts[uid]={"contact_id":contacts[uid]["contact_id"] if not first else f"C-{len(contacts)+1:02d}","kind":u["kind"],"q":u["q"],"r":u["r"],
+            close = any(distance(p, pos(u)) <= 1 for p in scouts)
+            contacts[uid]={"strength_range":strength_range(u["strength"], 10 if close else 25),
+                           "observation":"close reconnaissance" if close else "sighting",
+                           "contact_id":contacts[uid]["contact_id"] if not first else f"C-{len(contacts)+1:02d}","kind":u["kind"],"q":u["q"],"r":u["r"],
                            "strength_estimate":band,"last_seen_turn":g["turn"],
                            "last_seen_tick":g["tick"],"current":True}
-            if first and report:event(g,[side],f'New reported {u["kind"]} contact.',"intelligence",pos(u))
+            if first and report:
+                low, high = contacts[uid]["strength_range"]
+                event(g, [side], f'{contacts[uid]["contact_id"]} · {u["kind"]} at {u["q"]},{u["r"]} · estimated strength {low}–{high}.', "intelligence", pos(u))
         for uid,c in contacts.items():
             if uid not in seen:c["current"]=False
 

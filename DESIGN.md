@@ -165,3 +165,13 @@ Separate movement tests exercise lateral movement and information filtering.
 | E | 14.20 | 14.03 | 11 | 0 | 89 |
 | F | 34.16 | 20.09 | 0 | 0 | 0 |
 | G | 30.78 | 27.94 | 88 | 12 | 12 |
+
+## Reconnaissance playtest
+
+Report strength as a 25-point interval rounded upwards, or 10 points for
+a sighting adjacent to friendly cavalry or a probing division. Cavalry
+adds one hex to its normal sight radius. Freeze both location and strength
+on losing sight. Preserve the qualitative band for existing clients.
+Record only a 25-point range for the combined strength of opponents that
+actually fight at the start of each combat interval. Friendly withdrawals
+before combat yield no new estimate. These values are prototype assumptions.

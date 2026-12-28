@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Wargame · Crossroads</title>
+  <title>Schwerpunkt · Crossroads</title>
   <link rel="stylesheet" href="/style.css">
   <script defer src="/app.js"></script>
 </head>
 <body>
   <header class="topbar">
-    <div class="wordmark"><span class="mark">◇</span><div><b>WARGAME</b><span>OPERATIONAL PROTOTYPE</span></div></div>
+    <div class="wordmark"><span class="mark">◇</span><div><b>SCHWERPUNKT</b><span>OPERATIONAL PROTOTYPE</span></div></div>
     <div class="scenario-head"><h1 id="scenario-name">Crossroads</h1><div id="turn-label" class="meta">Loading scenario</div></div>
     <div class="top-actions">
       <select id="side" aria-label="Commander viewpoint"><option value="blue">Western Army</option><option value="red">Eastern Army</option></select>
@@ -68,6 +68,7 @@
       </section>
       <section class="objectives"><div class="section-head">OBJECTIVES</div><div id="objectives-list"></div><div id="results"></div></section>
       <section class="report"><div class="section-head">BATTLE RECORD</div>
+        <button id="intel">Enemy contacts</button>
         <button id="open-report">View battle report</button>
         <select id="battle" aria-label="Battle record"><option>All reports</option></select><div class="section-head">REPORTS <span id="report-count"></span></div><div id="events"></div></section>
     </aside>
@@ -81,6 +82,12 @@
     <p id="meaning"></p>
     <div id="stances"></div>
     <button id="cancel">Cancel</button>
+  </dialog>
+  <dialog id="contacts">
+    <form method="dialog"><button>Close</button></form>
+    <h2>Enemy contacts</h2>
+    <p class="muted">Estimated strength in game points. Stale reports show the last sighting.</p>
+    <div id="sightings"></div>
   </dialog>
   <dialog id="dispatch">
     <form method="dialog"><button>Close</button></form>

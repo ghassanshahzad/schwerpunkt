@@ -1,4 +1,4 @@
-# Wargame 0.1 — Crossroads
+# Schwerpunkt — Crossroads
 
 A first original operational hex-and-counter wargame prototype. Two fictional
 armies compete for a river corridor. This is a testbed for the agreed Napoleonic
@@ -9,10 +9,9 @@ WEGO design, **not a historical Ulm reconstruction or a balanced finished game**
 Requires Python 3.10+ and a modern browser. No third-party dependencies, Node
 installation, subscription, or API key.
 
-Extract the archive. From a normal terminal (outside the agent sandbox):
+From the project directory, run
 
 ```sh
-cd wargame
 python3 run.py
 ```
 
@@ -40,13 +39,40 @@ resolution.
 
 Select one or more divisions and click **Defend here** to prepare the current
 hex. Each quiet hour adds 5% defensive power up to 20%. Combat pauses the
-work. Switching orders or retreating clears it. The JSON order is
+work. Planning edits preserve preparation. Resolving a different order or retreating clears it. The JSON order is
 `{"unit_id":"B-D1","type":"defend"}`.
 
 Use **Hold here** to rest. Per half-hour outside combat, Hold removes 2 fatigue
 and restores cohesion and morale. Defend removes 0.5 fatigue. Active travel
 adds 1 fatigue and fighting adds 3. Every 10 fatigue reduces combat power
 by 3%. Inspect a counter or open the battle report to see the effects.
+
+## Reading enemy strength
+
+**Enemy contacts** in Operations lists each sighting with a contact number,
+hex, time and strength range. Select a row to centre the map. Click a reported
+counter to inspect that hex, or hover for a quick estimate. Strength is in
+game points. A full Crossroads division has 100. A stale range describes
+the last sighting, even if the formation has since moved or taken losses.
+
+Ordinary sightings use 25-point bands. An adjacent division on Probe or
+adjacent cavalry narrows the range to 10 points. Cavalry sees one extra
+hex in scenarios that include it. A Probe attempts to disengage after its
+own second combat interval, including when it joins an existing engagement.
+
+**View battle report** shows estimated combined enemy strength at the first
+and latest recorded combat intervals. Reinforcements and departures affect
+these figures. The separate enemy-loss estimate appears when contact ends.
+Older saves can show qualitative sightings and missing historical estimates
+until new observations arrive. Export intelligence includes these same
+side-filtered reports.
+
+## Movement and enemy control
+
+Moving between two hexes adjacent to the same enemy division costs one
+extra half-hour in Crossroads. Withdraw and entry into an enemy-occupied
+hex are exempt. HQs can be delayed but exert no control. Previews assume
+clear passage. The replay shows delays and missed attack times.
 
 ## Play
 
@@ -64,7 +90,7 @@ by 3%. Inspect a counter or open the battle report to see the effects.
 - **View battle report** opens the engagement picker. Toggle formation changes,
   power modifiers and the chronology independently. Reports use the retained
   combat log. Older saves have plain log entries for earlier engagements.
-- Choose March, Attack, Probe, Hold or Withdraw and a stance. Plot a destination
+- Choose March, Attack, Probe, Hold, Defend or Withdraw and a stance. Plot a destination
   by clicking a reachable map hex, or right-click it directly. Review the route
   and turn-end estimate, then click a stance to issue the order. Escape cancels
   the preview. Travel estimates assume no interference or congestion.
