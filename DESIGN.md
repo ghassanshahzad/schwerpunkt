@@ -188,8 +188,13 @@ without a new delay. Contact response, Hold and Defend remain local actions.
 The baseline plans from its side's observation. HQs consider one adjacent
 step toward their subordinates while avoiding known threats. Divisions
 garrison occupied objectives, rest when depleted and prefer uncrowded goals.
-A stale report at an unseen objective prompts a probe. New attacks on the
-same observed objective share a time if both can arrive this turn.
+A stale report at an unseen objective prompts a probe. While there are
+unheld objectives, retain one garrison and release spare divisions. Prefer
+routes around observed enemies and full friendly stacks. Rank reachable
+attack pairs by objective value, approach separation and arrival time.
+Attackers below 50 cohesion rest before attempting a fresh assault except
+on the final turn. When all objectives are held, reported enemies within
+two hexes increase reinforcement priority.
 
 Corps missions produce a one-time draft of ordinary individual orders.
 The draft considers only eligible direct subordinates on Hold and reserves

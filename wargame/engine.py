@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import heapq
 import math
+from itertools import combinations
 import json
 import random
 from collections import Counter, defaultdict
@@ -79,7 +80,7 @@ def edge_cost(tiles, roads, a,b):
         return 4 if terrain=="ford" else 3
     return COST[terrain]
 
-def pathfind(g,start,goal):
+def pathfind(g,start,goal,*,avoid=()):
     """Return steps excluding start; raises RuleError on disconnected targets."""
     tiles,roads=maps(g)
     if start not in tiles or goal not in tiles or tiles[goal]["terrain"] not in COST:
@@ -99,6 +100,8 @@ def pathfind(g,start,goal):
                 path.append(list(p));p=parent[p]
             return list(reversed(path))
         for n in neighbors(p):
+            if n in avoid and n != goal:
+                continue
             step=edge_cost(tiles,roads,p,n)
             if step is None:
                 continue
@@ -860,14 +863,16 @@ def local_orders(g,side):
     if not objectives:
         return result
     claimed = Counter()
-    attacks = defaultdict(list)
     current = {pos(c) for c in obs["contacts"] if c["current"] and regular(c)}
     stale = {pos(c) for c in obs["contacts"] if not c["current"] and regular(c)}
     tiles, roads = maps(g)
     units = [u for u in obs["units"] if alive(u) and regular(u)]
-    # Allocate garrisons before assigning incoming formations.
-    objectives_by_hex = {pos(o): o for o in objectives}
-    for u in sorted(units, key=lambda unit: (pos(unit) not in objectives_by_hex, unit["id"])):
+    held = {pos(o) for o in objectives if o["observed_owner"] == side}
+    open_goals = [o for o in objectives if pos(o) not in held]
+    final_turn = g["turn"] == obs["scenario"]["max_turns"]
+    mobile = []
+    # Leave the less mobile division in place when a road objective is stacked.
+    for u in sorted(units, key=lambda unit: (unit["cohesion"] - unit["fatigue"], unit["id"])):
         uid = u["id"]
         here = pos(u)
         if u["engaged"]:
@@ -877,43 +882,104 @@ def local_orders(g,side):
                 if options:
                     target = max(options, key=lambda p: distance(p, tuple(u["engagement_hex"])))
                     result.append({"unit_id":uid, "type":"withdraw", "target":list(target), "stance":"cautious"})
+            else:
+                claimed[here] += 1
             continue
-        if here in objectives_by_hex:
+        tired = u["fatigue"] >= 75 or u["cohesion"] < 35
+        if here in held and (not claimed[here] or not open_goals):
             claimed[here] += 1
-        if u["fatigue"] >= 75 or u["cohesion"] < 35:
+            result.append({"unit_id":uid, "type":"hold" if tired else "defend"})
+        elif tired and not final_turn:
             result.append({"unit_id":uid, "type":"hold"})
-            continue
-        if here in objectives_by_hex:
-            result.append({"unit_id":uid, "type":"defend"})
-            continue
-        choices = [o for o in objectives if claimed[pos(o)] < STACK_LIMIT]
-        if not choices:
-            result.append({"unit_id":uid, "type":"hold"})
-            continue
-        goal = min(choices, key=lambda o: (distance(here, pos(o)) + 4 * claimed[pos(o)],
-                                          -o["points"], pos(o)))
+        else:
+            mobile.append(u)
+
+    # Try to bypass reported troops and full friendly stacks en route.
+    routes = {}
+    occupied = Counter(pos(u) for u in units)
+    obstacles = current | {p for p, count in occupied.items() if count >= STACK_LIMIT}
+    minutes = obs["scenario"]["tick_minutes"]
+    horizon = obs["scenario"]["turn_hours"] * 60
+    for goal in open_goals or objectives:
         target = pos(goal)
+        for unit in mobile:
+            try:
+                path = pathfind(g, pos(unit), target, avoid=obstacles)
+            except RuleError:
+                try:
+                    path = pathfind(g, pos(unit), target)
+                except RuleError:
+                    continue
+            route = preview_route(g, side, {"unit_id":unit["id"], "type":"march",
+                                            "path":path, "target":list(target)})
+            route["approach"] = tuple(route["path"][-2]) if len(route["path"]) > 1 else pos(unit)
+            routes[unit["id"], target] = route
+
+    def assign(unit, goal, attack_tick=None):
+        target = pos(goal)
+        uid = unit["id"]
+        mobile.remove(unit)
         claimed[target] += 1
-        kind = "march"
-        if target in current:
-            kind = "attack"
-        elif target in stale and goal["observed_owner"] == "unknown" and claimed[target] == 1:
+        kind = "attack" if target in current else "march"
+        if target in stale and goal["observed_owner"] == "unknown" and claimed[target] == 1:
             kind = "probe"
-        if u["order"]["target"] == list(target) and u["order"]["type"] == kind:
-            continue
-        order = {"unit_id":uid, "type":kind, "target":list(target)}
-        try:
-            route = preview_route(g, side, order)
-        except RuleError:
-            continue
-        if kind == "attack" and route["minutes"] <= obs["scenario"]["turn_hours"] * 60:
-            attacks[target].append((order, route["minutes"] // obs["scenario"]["tick_minutes"]))
+        path = routes[uid, target]["path"]
+        if attack_tick is None and unit["order"]["type"] == kind and unit["order"]["path"] == path:
+            return
+        order = {"unit_id":uid, "type":kind, "target":list(target), "path":path}
+        if attack_tick is not None:
+            order["attack_tick"] = attack_tick
         result.append(order)
-    for group in attacks.values():
-        if len(group) >= 2:
-            arrival = max(tick for _, tick in group)
-            for order, _ in group:
-                order["attack_tick"] = arrival
+
+    # Concentrate a ready pair against a reported position before distributing
+    # the rest. Prefer converging routes, valuable ground and prompt arrivals.
+    pairs = []
+    for goal in open_goals:
+        target = pos(goal)
+        if target not in current:
+            continue
+        ready = [u for u in mobile if (u["id"], target) in routes
+                 and (final_turn or u["cohesion"] >= 50)]
+        for left, right in combinations(ready, 2):
+            first, second = (routes[u["id"], target] for u in (left, right))
+            arrival = max(first["minutes"], second["minutes"])
+            if arrival > horizon:
+                continue
+            spread = distance(first["approach"], second["approach"])
+            readiness = min(left["cohesion"], right["cohesion"])
+            score = goal["points"] + 5 * spread - arrival / 60 + readiness / 4
+            pairs.append((score, goal, left, right, arrival // minutes))
+    for _, goal, left, right, tick in sorted(pairs, key=lambda item: -item[0]):
+        if claimed[pos(goal)] or left not in mobile or right not in mobile:
+            continue
+        assign(left, goal, tick)
+        assign(right, goal, tick)
+
+    def priority(unit, goal):
+        target = pos(goal)
+        hours = routes[unit["id"], target]["minutes"] / 60
+        threats = sum(distance(target, pos(contact)) <= 2 for contact in obs["contacts"]
+                      if contact["current"] and regular(contact))
+        urgency = 5 * min(2, threats) if target in held else 0
+        return hours + 4 * claimed[target] - goal["points"] / 4 - urgency, target
+
+    for unit in mobile[:]:
+        choices = [o for o in open_goals or objectives
+                   if claimed[pos(o)] < STACK_LIMIT and (unit["id"], pos(o)) in routes]
+        if not choices:
+            result.append({"unit_id":unit["id"], "type":"hold"})
+            continue
+        goal = min(choices, key=lambda o: priority(unit, o))
+        if pos(goal) in current and not final_turn:
+            # Wait for a nearby recovering partner rather than feeding a lone
+            # assault into an occupied objective just before relief arrives.
+            support = any(other is not unit and 35 <= other["cohesion"] < 50
+                          and not other["engaged"] and pos(other) not in held
+                          and distance(pos(other), pos(goal)) <= 2 for other in units)
+            if unit["cohesion"] < 50 or (support and not claimed[pos(goal)]):
+                result.append({"unit_id":unit["id"], "type":"hold"})
+                continue
+        assign(unit, goal)
     return result
 
 

@@ -474,6 +474,32 @@ class OpponentTests(unittest.TestCase):
         self.assertEqual([o["attack_tick"] for o in orders], [10, 10])
         e.submit_orders(game, "blue", orders)
 
+    def test_release_fresh_garrison_and_bypass_full_stack(self):
+        game = mini()
+        game["scenario"]["objectives"].append(dict(q=1, r=2, name="Road", points=10))
+        game["units"]["B2"] = dict(game["units"]["B"], id="B2", fatigue=60)
+        game["units"]["B3"] = dict(game["units"]["B"], id="B3", q=0)
+        orders = {o["unit_id"]:o for o in e.local_orders(game, "blue")}
+        self.assertEqual(orders["B2"]["type"], "defend")
+        self.assertEqual(orders["B"]["target"], [2, 2])
+        self.assertEqual(orders["B3"]["target"], [2, 2])
+        self.assertNotIn([1, 2], orders["B3"]["path"])
+        e.submit_orders(game, "blue", list(orders.values()))
+
+    def test_counterattack_prefers_valuable_objective(self):
+        game = mini()
+        game["turn"] = 3
+        game["scenario"]["turn_hours"] = 12
+        game["scenario"]["objectives"].append(dict(q=1, r=1, name="Outpost", points=5))
+        game["units"]["R"].update(q=2)
+        game["units"]["R2"] = dict(game["units"]["R"], id="R2", q=1, r=1)
+        game["units"]["B2"] = dict(game["units"]["B"], id="B2", q=3)
+        e.update_intelligence(game)
+        orders = e.local_orders(game, "blue")
+        self.assertEqual(len(orders), 2)
+        self.assertTrue(all(o["target"] == [2, 2] and o["attack_tick"] == 5 for o in orders))
+        e.submit_orders(game, "blue", orders)
+
     def test_staff_moves_toward_distant_subordinates(self):
         game = mini()
         game["units"]["C"] = dict(game["units"]["B"], id="C", kind="corps", q=4, r=4)
