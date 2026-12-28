@@ -25,9 +25,9 @@ let preview = null;
 const help = {
   Fatigue: "Each 10 fatigue costs 3% power. Per half-hour, travel adds 1 and combat adds 3. Hold removes 2 and Defend removes 0.5 outside contact.",
   Strength: "Combat power scales with strength. Below 8 after losses, the formation is removed.",
-  Cohesion: "Low cohesion reduces power. Below 25 after combat losses forces retreat. Hold outside combat to recover.",
-  Morale: "Low morale reduces power. Below 24 after combat losses forces retreat.",
-  balanced: "Standard combat power and losses.",
+  Cohesion: "Low cohesion reduces power. Below 25 forces retreat, below 15 causes rout. Flanked balanced units try to withdraw below 29. Hold outside combat to recover.",
+  Morale: "Low morale reduces power. Below 24 after combat losses triggers a rout.",
+  balanced: "Standard power and losses. Attempts to withdraw below 29 cohesion when flanked.",
   aggressive: "+12% power, +15% casualty and cohesion loss rates.",
   cautious: "−13% power, −15% casualty and cohesion loss rates. Attempts to disengage below 48 cohesion.",
 };
@@ -540,7 +540,9 @@ function renderDispatch() {
         row.insertCell().textContent = unit.changes[field]?.join(" → ") ?? "—";
       }
     }
-    body.append(table, node("p", "Enemy losses unknown.", "muted"));
+    body.append(table);
+    const estimate = last.enemy_losses || "unknown";
+    body.append(node("p", "Estimated enemy losses · " + estimate, "muted"));
   }
   if ($("factors").checked) {
     body.append(node("h3", "Friendly power modifiers"));

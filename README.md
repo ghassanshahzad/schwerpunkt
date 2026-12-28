@@ -152,3 +152,18 @@ no campaigns. Attack and probe are abstract combat modifiers;
 movement, combat balance, intelligence and scoring need real playtesting.
 A headless Firefox smoke test covered grouped attack orders, turn resolution
 and the battle report. Visual layout and combat balance still need playtesting.
+
+## Crossing balance experiments
+
+Run `python3 -m tests.crossing_balance --seeds 100` from the project root.
+The seven runs use matching seeds and balanced stance at the central ford.
+A attacks as ready. B schedules both attackers at +04h00. C adds prepared
+defence. D adds a flank to C. E uses C with 60 starting fatigue. F and G
+repeat C and D against two prepared divisions. Results show both armies'
+strength losses, defender departure, attacker occupation and unresolved
+contact at the end of turn one. These are developer statistics.
+
+In play, the battle viewer gives a broad enemy-loss estimate after contact
+ends. Defences reduce incoming losses. A flank weakens that protection and
+can prompt earlier withdrawal. A routed formation needs nine intervals to
+resume movement, compared with three after an orderly or forced retreat.

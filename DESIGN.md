@@ -104,3 +104,29 @@ and provides no cohesion or morale recovery. Fatigue multiplies combat
 power by 1 − 0.003 × fatigue. Combat adds fatigue after computing power.
 These rates are playtest assumptions. The baseline rests at 75 fatigue or
 below 35 cohesion outside combat and prepares when stationed at its goal.
+
+## Crossing playtest · 28 December 2026
+
+These are experimental balance values for Crossroads.
+
+- Divisions advancing from one hex share frontage. Each additional division
+  adds 70% of a division of frontage at a ford or 85% elsewhere. The group
+  shares the resulting power reduction equally. Occupants retain full power.
+- If outnumbered, a side spreads its fire across the larger force. Multiply
+  incoming casualties on the larger side by the smaller/larger division
+  count ratio. Apply the same scaling to 45% of cohesion loss.
+- At four hours of preparation, Defend also reduces casualty and cohesion
+  loss by 18% and 6%. Scale these protections with preparation time and
+  halve them under flanking pressure. The existing power bonus still applies.
+- A flank increases the opponent's cohesion loss by 8% and morale loss by
+  50%. Balanced units under flank pressure attempt an orderly withdrawal
+  below 29 cohesion. Cautious units attempt it below 48 on any approach.
+- Orderly withdrawal costs 3 cohesion. Forced retreat below 25 cohesion
+  costs 8. Below 15 cohesion or 24 morale a rout costs 15. Movement resumes
+  on the third interval after withdrawal or retreat, or the ninth after rout.
+  A formation below 8 strength is removed first.
+- At contact end, report cumulative enemy combat losses in broad bands.
+  Below 3 strength points is uncertain, below 10 light, below 25 moderate,
+  and 25 or more heavy. Figures exclude residual strength lost to removal.
+  Incomplete legacy engagements have no estimate. Only private game state
+  tracks numeric enemy losses. The report leaves interpretation to the player.

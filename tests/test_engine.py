@@ -165,6 +165,40 @@ class DefenceAndFatigueTests(unittest.TestCase):
             e.submit_orders(self.game, "blue", [{"unit_id":"B", "type":"defend"}])
 
 
+class BattleReportTests(unittest.TestCase):
+    def test_estimate_only_at_end_and_survives_reload(self):
+        game = mini()
+        e.start_contact(game, (2, 2), list(game["units"].values()))
+        rng = random.Random(17)
+        for _ in range(5):
+            e.resolve_combat(game, rng)
+        self.assertNotIn("enemy_losses", e.observation(game, "blue")["battles"][-1])
+        game = json.loads(json.dumps(game))
+        order(game, "red", "R", (4, 2), typ="withdraw")
+        e.resolve_combat(game, rng)
+        report = next(row for row in reversed(e.observation(game, "blue")["battles"]) if row["kind"] == "battle")
+        self.assertEqual(report["enemy_losses"], "light")
+        self.assertNotIn("Red division", json.dumps(report))
+        self.assertNotIn("losses", report)
+
+    def test_rout_delays_movement_longer_than_forced_retreat(self):
+        for morale, cooldown in [(20, 9), (90, 3)]:
+            game = mini()
+            unit = game["units"]["B"]
+            unit.update(cohesion=23, morale=morale)
+            e.start_contact(game, (2, 2), list(game["units"].values()))
+            e.resolve_combat(game, random.Random(5))
+            self.assertEqual(unit["cooldown"], cooldown)
+            self.assertEqual(unit["order"]["type"], "hold")
+
+    def test_ford_limits_stacked_power(self):
+        unit = mini()["units"]["B"]
+        stack = [unit, dict(unit, id="B2")]
+        self.assertLess(e.exposure(stack, "ford")[(1, 2)], e.exposure(stack, "plain")[(1, 2)])
+        stack[1]["r"] = 3
+        self.assertEqual(e.exposure(stack, "ford")[(1, 2)], 1)
+
+
 class GeometryTests(unittest.TestCase):
     def test_hex_distance_and_neighbors(self):
         self.assertEqual(e.distance((0,0),(5,-5)),5)

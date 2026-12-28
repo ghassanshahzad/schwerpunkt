@@ -4,7 +4,7 @@ import copy
 import heapq
 import json
 import random
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 SIDES = ("blue", "red")
@@ -281,12 +281,15 @@ def retreat(g,u,from_hex,forced=True):
             event(g,[u["side"]],f'{u["name"]} could not disengage and is removed.',"combat",pos(u))
         else:
             return False
-    u["cohesion"]=max(0,round(u["cohesion"]-(8 if forced else 3),2))
-    u["cooldown"]=3
+    routed = forced and (u["morale"] < 24 or u["cohesion"] < 15)
+    penalty = 15 if routed else 8 if forced else 3
+    u["cohesion"] = max(0, round(u["cohesion"] - penalty, 2))
+    u["cooldown"] = 9 if routed else 3
     if was_withdraw and alive(u):recalc_order(g,u)
     else:u["order"]=hold()
     if alive(u):
-        event(g, [u["side"]], f'{u["name"]} broke contact at {u["q"]},{u["r"]}.', "combat", from_hex)
+        action = "routed" if routed else "was forced back" if forced else "withdrew in good order"
+        event(g, [u["side"]], f'{u["name"]} {action} at {u["q"]},{u["r"]}.', "combat", from_hex)
     return True
 
 def start_contact(g,t,units):
@@ -409,6 +412,23 @@ def power(u,terrain,defending):
     return p
 
 
+def exposure(units, terrain):
+    # Divisions sharing one approach split its available frontage.
+    frontage = Counter(pos(unit) for unit in units)
+    width = .7 if terrain == "ford" else .85
+    return {origin: (1 + width * (count - 1)) / count for origin, count in frontage.items()}
+
+
+def loss_estimate(loss):
+    if loss < 3:
+        return "uncertain"
+    if loss < 10:
+        return "light"
+    if loss < 25:
+        return "moderate"
+    return "heavy"
+
+
 def resolve_combat(g,rng):
     tiles,_=maps(g)
     for eid in list(g["engagements"]):
@@ -424,24 +444,46 @@ def resolve_combat(g,rng):
                     if retreat(g,u,t,forced=False):e["members"][s].remove(uid)
         bonuses = {side: {} for side in SIDES}
         fought = set()
+        if "losses" not in e and e["ticks"] > 1:
+            # Saves from before loss accounting lack the first intervals.
+            e["incomplete_losses"] = True
+        losses = e.setdefault("losses", {side: 0 for side in SIDES})
         if all(e["members"].values()):
             units={s:[g["units"][uid] for uid in e["members"][s]] for s in SIDES}
-            p={s:sum(power(u,tiles[t]["terrain"],pos(u)==t) for u in units[s]) for s in SIDES}
+            terrain = tiles[t]["terrain"]
+            frontage = {}
+            p = {}
             for side in SIDES:
                 fought.update(e["members"][side])
                 bonuses[side] = approach_bonus(units[side], t)
+                frontage[side] = exposure(units[side], terrain)
+                frontage[side][t] = 1  # Occupants already hold the ground.
+                p[side] = sum(power(u, terrain, pos(u) == t) * frontage[side][pos(u)]
+                              for u in units[side])
                 for factor in bonuses[side].values():
                     p[side] *= factor
             for s in SIDES:
-                pressure=p[enemy(s)]/(p[s]+p[enemy(s)])
+                pressure = p[enemy(s)] / (p[s] + p[enemy(s)])
+                flanked = "flanking" in bonuses[enemy(s)]
+                # One opposing division cannot inflict a full division's losses on every target.
+                share = min(1, len(units[enemy(s)]) / len(units[s]))
                 for u in units[s]:
+                    preparation = u["order"].get("prepared_minutes", 0) / 240 if pos(u) == t else 0
+                    if flanked:
+                        preparation *= .5
                     change_fatigue(g, u, 3)
                     intensity={"cautious":.85,"balanced":1,"aggressive":1.15}[u["order"]["stance"]]
                     casualty=(.25+1.35*pressure)*rng.uniform(.7,1.3)*intensity
                     stress=(1.4+5.6*pressure)*rng.uniform(.8,1.2)*intensity
+                    casualty *= share * (1 - .18 * preparation)
+                    stress *= (.55 + .45 * share) * (1 - .06 * preparation)
+                    if flanked:
+                        stress *= 1.08
+                    losses[s] += min(casualty, u["strength"])
                     u["strength"]=max(0,round(u["strength"]-casualty,2))
                     u["cohesion"]=max(0,round(u["cohesion"]-stress,2))
-                    u["morale"]=max(0,round(u["morale"]-(.4+1.5*pressure)*rng.uniform(.8,1.2),2))
+                    morale_loss = (.4 + 1.5 * pressure) * rng.uniform(.8, 1.2)
+                    u["morale"] = max(0, round(u["morale"] - morale_loss * (1.5 if flanked else 1), 2))
                     if u["strength"]<8 or u["cohesion"]<25 or u["morale"]<24:
                         if u["strength"]<8:u["strength"]=0
                         e["members"][s].remove(u["id"])
@@ -450,7 +492,9 @@ def resolve_combat(g,rng):
                             event(g, [s], f'{u["name"]} forced to retreat due to {reason}.', "combat", t)
                             retreat(g,u,t)
                         else:event(g,[s],f'{u["name"]} is no longer combat effective.',"combat",pos(u))
-                    elif u["order"]["stance"]=="cautious" and u["cohesion"]<48:
+                    elif (u["order"]["stance"] == "cautious" and u["cohesion"] < 48) or (
+                        flanked and u["order"]["stance"] == "balanced" and u["cohesion"] < 29
+                    ):
                         if retreat(g,u,t,forced=False):e["members"][s].remove(u["id"])
         for side, participants in before.items():
             lines = []
@@ -464,6 +508,8 @@ def resolve_combat(g,rng):
                 factors = {}
                 if uid in fought:
                     factors = combat_modifiers(initial, tiles[t]["terrain"], pos(initial) == t)
+                    if frontage[side][pos(initial)] < 1:
+                        factors["shared frontage"] = frontage[side][pos(initial)]
                     factors.update(bonuses[side])
                 details.append({"id":uid, "name":unit["name"], "factors":factors,
                                 "changes":{field:[initial[field], unit[field]]
@@ -478,10 +524,13 @@ def resolve_combat(g,rng):
                 outcome = "Friendly formations out of contact"
             elif not e["members"][enemy(side)]:
                 outcome = "Enemy contact broken"
-            g["events"][-1].update(engagement=eid, details=details, outcome=outcome)
+            report = g["events"][-1]
+            report.update(engagement=eid, details=details, outcome=outcome)
+            if not all(e["members"].values()) and losses[enemy(side)] and not e.get("incomplete_losses"):
+                report["enemy_losses"] = loss_estimate(losses[enemy(side)])
         if not all(e["members"].values()):
             for s in SIDES:
-                msg="Enemy contact broken. Friendly formations remain available." if e["members"][s] else "Contact ended; friendly units disengaged."
+                msg="Enemy contact broken." if e["members"][s] else "Contact ended; friendly units disengaged."
                 event(g,[s],msg,"combat",t)
             del g["engagements"][eid]
 
