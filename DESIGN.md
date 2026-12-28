@@ -1,4 +1,4 @@
-# Wargame — prototype design specification (0.1)
+# Schwerpunkt — prototype design specification
 
 ## Purpose
 
@@ -56,7 +56,7 @@ contact, terrain, uncertainty and objective trade-offs without a large OOB.
 
 ## Deferred
 
-Historical map and order of battle research; detailed supply, weather and elevation; formation-level mission delegation; subdividing/combining
+Historical map and order of battle research; detailed supply, weather and elevation; standing formation missions; subdividing/combining
 units; configurable historical rulesets; campaign persistence; scenario editor;
 multi-player networking. The prototype is deliberately not
 balanced or historically calibrated.

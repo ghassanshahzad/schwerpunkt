@@ -217,6 +217,14 @@ function renderOperations(){
   if (locations.has(previous)) battle.value = previous;
   renderReports();
 }
+function appendEnemyReport(row, entry) {
+  if (entry.enemy_strength) {
+    row.append(node("div", "Enemy strength · " + entry.enemy_strength.join("–") + " pts", "estimate"));
+  }
+  if (entry.enemy_losses) {
+    row.append(node("div", "Estimated enemy losses · " + entry.enemy_losses, "estimate"));
+  }
+}
 function renderReports() {
   const location = $("battle").value;
   const reports = location ? state.battles.filter(e => e.hex?.join(",") === location) : replay ? state.events : [...state.events].reverse();
@@ -225,7 +233,10 @@ function renderReports() {
   for(const e of reports){
     const row=node("div",undefined,"event "+e.kind);
     const clock=`${Math.floor(e.tick*state.scenario.tick_minutes/60).toString().padStart(2,"0")}:${(e.tick*state.scenario.tick_minutes%60).toString().padStart(2,"0")}`;
-    row.append(node("time",`Turn ${e.turn} · +${clock}`),node("span",e.message));events.append(row);
+    row.append(node("time", "Turn " + e.turn + " · +" + clock));
+    appendEnemyReport(row, e);
+    row.append(node("span", e.message));
+    events.append(row);
   }
 }
 async function mutate(path,payload,message){
@@ -253,6 +264,8 @@ async function mutate(path,payload,message){
 async function switchSide(){
   if(busy)return;const next=$("side").value;
   busy=true;plotting=false;selected=null;
+  hover = null;
+  $("hex-tip").style.display = "none";
   try{state=await json("/api/view?side="+encodeURIComponent(next));setStatus("Commander viewpoint changed.");}
   catch(e){setStatus(e.message,true)}
   finally{busy=false;refresh()}
@@ -390,7 +403,9 @@ function hexAt(clientX,clientY){
   return tiles.get(key(q,rr))||null;
 }
 function contactStrength(contact) {
-  return contact.strength_range?.join("–") ?? contact.strength_estimate ?? "unknown";
+  if (contact.strength_range) return contact.strength_range.join("–") + " pts";
+  const legacy = {high:"70–100%", reduced:"30–70%", low:"under 30%"};
+  return legacy[contact.strength_estimate] || "unknown";
 }
 function showContacts(tile) {
   if (replay) pauseReplay();
@@ -400,7 +415,7 @@ function showContacts(tile) {
   if (!reports.length) list.append(node("p", "No sightings recorded."));
   for (const c of reports.sort((a,b) => Number(b.current) - Number(a.current))) {
     const row = node("button", undefined, "sighting");
-    row.append(node("strong", c.contact_id + " · " + title(c.kind) + " · " + contactStrength(c) + " pts"),
+    row.append(node("strong", c.contact_id + " · " + title(c.kind) + " · " + contactStrength(c)),
       node("span", "Hex " + key(c.q,c.r) + " · " + (c.current ? "Current" : "Stale") +
         " · T" + c.last_seen_turn + " " + turnTime(c.last_seen_tick) + " · " + (c.observation || "sighting")));
     row.onclick = () => {
@@ -633,7 +648,9 @@ function renderDispatch() {
   if ($("history").checked) {
     for (const entry of entries) {
       const row = node("div", undefined, "event battle");
-      row.append(node("time", stamp(entry)), node("span", entry.message));
+      row.append(node("time", stamp(entry)));
+      appendEnemyReport(row, entry);
+      row.append(node("span", entry.message));
       body.append(row);
     }
   }
@@ -673,6 +690,7 @@ function showFrame(index) {
   $("clock").textContent = turnTime(index);
   $("back").disabled = index === 0;
   $("forward").disabled = index === replay.frames.length - 1;
+  $("next-contact").disabled = $("forward").disabled;
   $("hex-tip").style.display = "none";
   hover = null;
   refresh();
@@ -683,6 +701,33 @@ function showFrame(index) {
     if (finish) replay.finish = setTimeout(exitReplay, 600);
   }
 }
+function nextContact() {
+  pauseReplay();
+  for (let index = state.tick + 1; index < replay.frames.length; index++) {
+    const frame = replay.frames[index];
+    const previous = replay.frames[index - 1];
+    const event = frame.events.find(entry => {
+      if (entry.kind === "combat" || entry.kind === "intelligence") return true;
+      if (entry.kind !== "battle") return false;
+      const prior = previous.events.find(row => row.kind === "battle" && row.engagement === entry.engagement);
+      return !prior || entry.enemy_losses || prior.enemy_strength?.[0] !== entry.enemy_strength?.[0];
+    });
+    if (!event) continue;
+    showFrame(index);
+    if (event.hex) {
+      const point = locate(...event.hex);
+      camera.x = canvas.clientWidth / 2 - point.x * camera.z;
+      camera.y = canvas.clientHeight / 2 - point.y * camera.z;
+      draw();
+    }
+    const report = $("events").children[frame.events.indexOf(event)];
+    if (report) $("events").scrollTop = report.offsetTop - $("events").firstElementChild.offsetTop;
+    setStatus("Contact · " + turnTime(index) + (event.hex ? " · Hex " + event.hex.join(",") : ""));
+    return;
+  }
+  setStatus("No further contact events this turn.");
+}
+$("next-contact").onclick = nextContact;
 function playReplay() {
   if ($("forward").disabled) showFrame(0);
   $("play").textContent = "Pause";

@@ -28,6 +28,10 @@ game returns to live play automatically.
 
 Select **Replay** above the map to review the turn again. The first frame shows
 the opening positions. Play, step, or drag the timeline to any interval.
+**Next contact** pauses at the next reported sighting, combat event or
+change of enemy strength band. The map centres on the report. Read the
+interval's estimates in the right panel or toggle Chronology in the battle
+viewer after playback.
 Lines mark friendly movement since the previous frame, and red hex outlines
 mark combat. Select a counter to inspect its order, movement progress and
 condition. The report panel shows events for that interval. Escape or
@@ -63,8 +67,9 @@ own second combat interval, including when it joins an existing engagement.
 **View battle report** shows estimated combined enemy strength at the first
 and latest recorded combat intervals. Reinforcements and departures affect
 these figures. The separate enemy-loss estimate appears when contact ends.
-Older saves can show qualitative sightings and missing historical estimates
-until new observations arrive. Export intelligence includes these same
+For older saves, the map shows the percentage band recorded at the time
+(under 30%, 30–70%, or 70–100% of full strength). Past battles without
+recorded estimates are marked unknown. Export intelligence includes these same
 side-filtered reports.
 
 ## Command and headquarters
@@ -204,8 +209,9 @@ Use a separate save for browser and file-only sessions.
 Command ranges, reconnaissance and combat modifiers are playtest values.
 Detailed supply, historical orders of battle, a map editor and campaigns
 remain future work.
-A headless Firefox smoke test covered grouped attack orders, turn resolution
-and the battle report. Visual layout and combat balance still need playtesting.
+
+Headless Firefox checks covered group orders, corps planning, HQ links,
+contact reports, turn playback and the battle viewer. Visual layout and combat balance still need playtesting.
 
 ## Crossing balance experiments
 
