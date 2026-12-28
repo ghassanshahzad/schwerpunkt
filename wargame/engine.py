@@ -768,6 +768,60 @@ def observation(g,side):
                      "order_types":sorted(DO),"stances":sorted(STANCES),"terrain_travel_ticks":COST,"stack_limit_divisions":STACK_LIMIT,
                      "path":"Optional adjacent hex list ending at target; omitted = pathfinding. Hold and Defend have no target. Defend builds up to +20% over four hours. Hold recovers fatigue faster. Omitted units retain their existing orders."}}
 
+def corps_plan(g, side, hq_id, destination, mission):
+    """Draft ordinary direct orders without committing or changing the plan."""
+    hq = g["units"].get(hq_id) if isinstance(hq_id, str) else None
+    if not hq or hq["side"] != side or hq["kind"] != "corps" or not alive(hq):
+        raise RuleError("Select an active friendly corps HQ.")
+    target = point(destination)
+    if not any(pos(o) == target for o in g["scenario"]["objectives"]):
+        raise RuleError("Select a scenario objective.")
+    if mission not in ("march", "attack", "probe"):
+        raise RuleError("Unknown corps mission.")
+    reserved = 0
+    candidates = []
+    notes = []
+    for unit in g["units"].values():
+        if unit["side"] != side or not regular(unit) or not alive(unit):
+            continue
+        here = pos(unit) == target
+        if here or unit["order"]["target"] == list(target):
+            reserved += 1
+        if unit.get("parent") != hq_id:
+            continue
+        if engagement_of(g, unit["id"]):
+            notes.append(unit["name"] + " · in contact")
+        elif unit["order"]["type"] != "hold":
+            notes.append(unit["name"] + " · existing " + unit["order"]["type"])
+        elif unit["fatigue"] >= 75 or unit["cohesion"] < 35:
+            notes.append(unit["name"] + " · resting")
+        elif here:
+            notes.append(unit["name"] + " · already on objective")
+        else:
+            order = {"unit_id":unit["id"], "type":mission, "target":list(target)}
+            try:
+                route = preview_route(g, side, order)
+            except RuleError:
+                notes.append(unit["name"] + " · no route")
+                continue
+            candidates.append({"name":unit["name"], "order":order, **route})
+    candidates.sort(key=lambda row: (row["minutes"], row["order"]["unit_id"]))
+    slots = max(0, STACK_LIMIT - reserved)
+    if mission == "probe":
+        slots = min(slots, 1)
+    for row in candidates[slots:]:
+        notes.append(row["name"] + " · reserve")
+    chosen = candidates[:slots]
+    if mission == "attack" and len(chosen) > 1:
+        latest = chosen[-1]["minutes"]
+        if latest <= g["scenario"]["turn_hours"] * 60:
+            for row in chosen:
+                row["order"]["attack_tick"] = latest // g["scenario"]["tick_minutes"]
+        else:
+            notes.append("No common time this turn. Attack on arrival.")
+    return {"proposals": chosen, "notes": notes, "turn": g["turn"]}
+
+
 def staff_moves(g, obs):
     """Keep HQs near their own subordinates and clear of reported enemies."""
     tiles, roads = maps(g)

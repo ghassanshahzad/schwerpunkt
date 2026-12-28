@@ -30,6 +30,7 @@
       <div class="section-head">SELECTED FORMATION</div>
       <div id="unit-detail" class="unit-detail"><p class="muted">Select a counter or formation.</p></div>
       <div id="order-form" class="order-form" hidden>
+        <button id="staff" hidden>Plan corps orders</button>
         <label for="order-type">Order</label>
         <select id="order-type"><option value="march">March</option><option value="attack">Attack</option><option value="probe">Probe</option><option value="withdraw">Withdraw</option><option value="defend">Defend</option><option value="hold">Hold</option></select>
         <label for="stance">Stance</label>
@@ -82,6 +83,14 @@
     <p id="meaning"></p>
     <div id="stances"></div>
     <button id="cancel">Cancel</button>
+  </dialog>
+  <dialog id="mission">
+    <form method="dialog"><button>Cancel</button></form>
+    <h2 id="mission-name">Corps orders</h2>
+    <label>Objective <select id="mission-target"></select></label>
+    <label>Mission <select id="mission-type"><option value="march">March</option><option value="attack">Attack</option><option value="probe">Probe</option></select></label>
+    <div id="draft"></div>
+    <button id="approve" class="primary">Issue checked orders</button>
   </dialog>
   <dialog id="contacts">
     <form method="dialog"><button>Close</button></form>

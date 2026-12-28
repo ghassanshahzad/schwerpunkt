@@ -170,6 +170,8 @@ function renderDetail(){
   const includesHQ = formations().some(v => v.kind === "army" || v.kind === "corps");
   for(const el of $("order-type").options)el.disabled=includesHQ&&(el.value==="attack"||el.value==="probe"||el.value==="defend");
   if($("order-type").selectedOptions[0]?.disabled)$("order-type").value="march";
+  $("staff").hidden = u.kind !== "corps" || group.size !== 1;
+  $("staff").disabled = !canEdit() || !state.objectives.length;
   $("defend").disabled = !canEdit() || includesHQ;
   $("plot").disabled=!canEdit();$("hold").disabled=!canEdit();$("order-type").disabled=!canEdit();$("stance").disabled=!canEdit();
   $("plot").textContent=plotting?"Cancel plotting":stationary()?"Issue " + $("order-type").value + " order":"Plot destination";
@@ -763,3 +765,53 @@ $("hold").title = "Cancel the selected orders. Recover cohesion and morale outsi
 $("toggle-fog").title = "Toggle visibility shading. Enemy information always comes from your side’s reports.";
 $("auto").title = "Commit your orders and resolve the entire turn against the local opponent.";
 $("plot").title = "Click a destination to preview the route and check timing before issuing orders.";
+
+let draftRequest = 0;
+async function draftOrders() {
+  const request = ++draftRequest;
+  const objective = state.objectives[Number($("mission-target").value)];
+  const target = [objective.q, objective.r];
+  const draft = $("draft");
+  draft.textContent = "Planning…";
+  $("approve").disabled = true;
+  try {
+    const plan = await json("/api/corps-plan", {
+      side:state.side, hq:selected, target, mission:$("mission-type").value
+    });
+    if (request !== draftRequest || !$("mission").open) return;
+    if (plan.turn !== state.turn) throw Error("Turn changed. Refresh the game.");
+    draft.replaceChildren();
+    const choices = [];
+    const checkedOrders = () => choices.filter(item => item.box.checked).map(item => item.order);
+    for (const row of plan.proposals) {
+      const label = node("label");
+      const box = node("input");
+      box.type = "checkbox";
+      box.checked = true;
+      box.onchange = () => $("approve").disabled = !checkedOrders().length;
+      choices.push({box, order:row.order});
+      const timing = row.order.attack_tick ? " · attack " + turnTime(row.order.attack_tick) : "";
+      label.append(box, node("span", row.name + " · " + row.minutes / 60 + " h travel" + timing));
+      draft.append(label);
+    }
+    for (const note of plan.notes) draft.append(node("div", note, "muted"));
+    if (!choices.length) draft.append(node("p", "No available divisions for this mission."));
+    $("approve").disabled = !choices.length;
+    $("approve").onclick = () => {
+      const orders = checkedOrders();
+      if (!orders.length) return;
+      $("mission").close();
+      issueGroup(orders);
+    };
+  } catch (error) {
+    if (request === draftRequest) draft.textContent = error.message;
+  }
+}
+$("staff").onclick = () => {
+  $("mission-name").textContent = selectedUnit().name;
+  $("mission-target").replaceChildren(...state.objectives.map((o, i) =>
+    new Option(o.name + " · " + key(o.q, o.r), i)));
+  $("mission").showModal();
+  return draftOrders();
+};
+$("mission-type").onchange = $("mission-target").onchange = draftOrders;

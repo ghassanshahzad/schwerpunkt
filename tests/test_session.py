@@ -58,6 +58,34 @@ class SessionTests(unittest.TestCase):
         restored.action("/api/local-opponent", {"side":"blue"})
         self.assertEqual(restored.action("/api/replay", {"side":"blue"})[0]["turn"], 2)
 
+    def test_corps_plan_is_optional_and_respects_existing_routes(self):
+        session = Session()
+        session.action("/api/order", {"side":"blue", "order":{
+            "unit_id":"B-D1", "type":"march", "target":[4, 3]}})
+        before = copy.deepcopy(session.game)
+        request = {"side":"blue", "hq":"B-C1", "mission":"attack", "target":[8, 3]}
+        plan = session.action("/api/corps-plan", request)
+        self.assertEqual(session.game, before)
+        orders = [row["order"] for row in plan["proposals"]]
+        self.assertEqual({o["unit_id"] for o in orders}, {"B-D2", "B-D3"})
+        session.action("/api/import", {"side":"blue", "packet":{
+            "side":"blue", "turn":plan["turn"], "orders":orders[:1]}})
+        untouched = {"B-D1", orders[1]["unit_id"]}
+        for uid in untouched:
+            self.assertEqual(session.game["units"][uid], before["units"][uid])
+        with self.assertRaises(RuleError):
+            session.action("/api/corps-plan", dict(request, hq="R-C1"))
+
+    def test_corps_plan_sync_and_recon(self):
+        session = Session()
+        request = {"side":"blue", "hq":"B-C1", "mission":"attack", "target":[8, 3]}
+        plan = session.action("/api/corps-plan", request)
+        self.assertEqual(len(plan["proposals"]), 2)
+        self.assertEqual({row["order"]["attack_tick"] for row in plan["proposals"]}, {20})
+        probe = session.action("/api/corps-plan", dict(request, mission="probe"))
+        self.assertEqual(len(probe["proposals"]), 1)
+        self.assertEqual(probe["proposals"][0]["order"]["type"], "probe")
+
     def test_save_restore(self):
         s=Session();saved=copy.deepcopy(s.game)
         s.action("/api/local-opponent",{"side":"blue"});self.assertEqual(s.game["turn"],2)

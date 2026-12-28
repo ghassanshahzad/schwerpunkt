@@ -24,6 +24,9 @@ class Session:
         if side not in engine.SIDES:raise engine.RuleError("Unknown side.")
         if path == "/api/replay":
             return copy.deepcopy(self.game.get("replay", {}).get(side, []))
+        if path == "/api/corps-plan":
+            return engine.corps_plan(self.game, side, payload.get("hq"), payload.get("target"),
+                                     payload.get("mission"))
         if path == "/api/preview":
             return engine.preview_route(self.game, side, payload.get("order"))
         old=self.game

@@ -190,3 +190,9 @@ step toward their subordinates while avoiding known threats. Divisions
 garrison occupied objectives, rest when depleted and prefer uncrowded goals.
 A stale report at an unseen objective prompts a probe. New attacks on the
 same observed objective share a time if both can arrive this turn.
+
+Corps missions produce a one-time draft of ordinary individual orders.
+The draft considers only eligible direct subordinates on Hold and reserves
+space for friendly occupants and inbound orders. Ranking uses public routes
+and friendly command delays. The player chooses which proposals to submit
+through the existing atomic order packet. No standing automation is created.

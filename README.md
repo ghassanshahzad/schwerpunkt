@@ -82,6 +82,19 @@ The delay is fixed when you issue the order. A continuing march pays once.
 Hold, Defend and breaking contact remain immediate. Withdrawal movement
 after disengagement still pays transmission and recovery time.
 
+### Corps planning
+
+Select one friendly corps HQ, then **Plan corps orders**. Choose a scenario
+objective and March, Attack or Probe. Review the proposed divisions, uncheck
+any you want to keep in reserve, and click **Issue checked orders**. Cancel
+discards the proposal. Each accepted order remains editable on its counter.
+
+The planner considers resting divisions on Hold, skipping those in contact,
+below 35 cohesion or at 75 fatigue or higher. It fills open division slots
+by estimated arrival time. Probe sends one division. Attack proposes a shared
+time when both can arrive this turn. Unchecking a formation preserves the
+displayed time for the other. You can revise it manually before committing.
+
 ## Movement and enemy control
 
 Moving between two hexes adjacent to the same enemy division costs one
