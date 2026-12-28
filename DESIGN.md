@@ -134,3 +134,34 @@ These are experimental balance values for Crossroads.
 A Probe attempts to disengage after its own second combat interval, even
 when reinforcing an older fight. Legacy saves use engagement age for
 probes already present when the save was made.
+
+## Zones of control · movement trial
+
+Scenario field `control_delay_ticks` defaults to 1. Set it to 0 to disable.
+At completion of a movement step, check the positions at the start of that
+interval. Moving between two neighbours of the same living enemy division
+costs the delay once, regardless of how many divisions cover the edge.
+Headquarters cannot project control. They can be delayed. Withdrawal orders
+are exempt, as is entry into an enemy division's occupied hex.
+
+The delay adds no travel fatigue. A scheduled attack can absorb the delay
+while waiting or miss its time and continue as ready. Remaining delay
+persists with the step across turns and saves. The route estimate assumes
+clear passage. Only the moving side sees the actual delay in its event log.
+
+### Regression comparison
+
+Crossroads, seeds 0–99, each case measured after one turn. The pre-trial
+combat checkpoint and the new rules produced the same aggregate results
+at displayed precision. These attacks enter an occupied objective directly.
+Separate movement tests exercise lateral movement and information filtering.
+
+| Case | Blue loss | Red loss | Red gone % | Blue holds % | Fighting % |
+|---|---:|---:|---:|---:|---:|
+| A | 11.10 | 17.33 | 100 | 100 | 0 |
+| B | 10.31 | 17.42 | 100 | 99 | 0 |
+| C | 12.63 | 14.96 | 88 | 22 | 12 |
+| D | 8.49 | 14.42 | 100 | 100 | 0 |
+| E | 14.20 | 14.03 | 11 | 0 | 89 |
+| F | 34.16 | 20.09 | 0 | 0 | 0 |
+| G | 30.78 | 27.94 | 88 | 12 | 12 |

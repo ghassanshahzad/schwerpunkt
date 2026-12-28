@@ -249,6 +249,7 @@ def recalc_order(g,u):
     if o["type"]=="hold" or o["target"] is None:return
     if pos(u)==tuple(o["target"]):
         u["order"]=hold();return
+    o.pop("control_wait", None)
     try:o["path"]=pathfind(g,pos(u),tuple(o["target"]));o["progress"]=0
     except RuleError:u["order"]=hold()
 
@@ -320,6 +321,22 @@ def start_contact(g,t,units):
     event(g,list(SIDES),f"Engagement at hex {t[0]},{t[1]}.","combat",t)
     return e
 
+def control_delay(g, unit, dest, occupants):
+    """Check one lateral move using tick-start positions, only during resolution."""
+    delay = g["scenario"].get("control_delay_ticks", 1)
+    if not delay or unit["order"]["type"] == "withdraw":
+        return 0
+    opposing = enemy(unit["side"])
+    if any(other["side"] == opposing and regular(other) for other in occupants.get(dest, [])):
+        return 0
+    for origin in neighbors(pos(unit)):
+        if distance(origin, dest) != 1:
+            continue
+        if any(other["side"] == opposing and regular(other) for other in occupants.get(origin, [])):
+            return delay
+    return 0
+
+
 def resolve_movement(g):
     tiles,roads=maps(g)
     occ=occupancy(g)
@@ -333,9 +350,20 @@ def resolve_movement(g):
         if o["progress"] < step:
             change_fatigue(g, u, 1)
             o["progress"] += 1
+        if o["progress"] < step:
+            continue
+        if "control_wait" not in o:
+            delay = control_delay(g, u, t, occ)
+            if delay:
+                o["control_wait"] = delay
+                minutes = delay * g["scenario"]["tick_minutes"]
+                event(g, [u["side"]], f'{u["name"]} delayed {minutes} min by enemy control moving to {t[0]},{t[1]}.', "movement", t)
+        if o.get("control_wait", 0):
+            o["control_wait"] -= 1
+            continue
         if len(o["path"]) == 1 and g["tick"] < o.get("attack_tick", 0):
             continue
-        if o["progress"]>=step:arrivals[t].append(u)
+        arrivals[t].append(u)
     blocked=set()
     # Contacts are detected against tick-start occupants before ordinary movement.
     for t in sorted(arrivals):
@@ -361,6 +389,7 @@ def resolve_movement(g):
                 continue
             u["q"],u["r"]=t
             o=u["order"];o["path"].pop(0);o["progress"]=0
+            o.pop("control_wait", None)
             u["cohesion"]=max(0,round(u["cohesion"]-.6,2))
             event(g,[u["side"]],f'{u["name"]} moved to {t[0]},{t[1]}.',"movement",t)
             if not o["path"]:
@@ -679,7 +708,8 @@ def observation(g,side):
             "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],
             "result":copy.deepcopy(g["result"]),
             "order_schema":{"version":VERSION,"side":side,"turn":g["turn"],"orders":[{"unit_id":"<friendly unit id>","type":"march","target":[0,0],"stance":"balanced"}]},
-            "rules":{"attack_tick":"Optional attack arrival tick this turn, starting at 1. Use the same tick and target to coordinate.",
+            "rules":{"control_delay_ticks":sc.get("control_delay_ticks", 1),
+                     "attack_tick":"Optional attack arrival tick this turn, starting at 1. Use the same tick and target to coordinate.",
                      "order_types":sorted(DO),"stances":sorted(STANCES),"terrain_travel_ticks":COST,"stack_limit_divisions":STACK_LIMIT,
                      "path":"Optional adjacent hex list ending at target; omitted = pathfinding. Hold and Defend have no target. Defend builds up to +20% over four hours. Hold recovers fatigue faster. Omitted units retain their existing orders."}}
 
@@ -728,6 +758,9 @@ def validate_state(g):
         if set(g["committed"])!=set(SIDES) or any(type(v) is not bool for v in g["committed"].values()):raise RuleError("Invalid commit state.")
         tiles,_=maps(g)
         if not tiles:raise RuleError("Empty map.")
+        delay = g["scenario"].get("control_delay_ticks", 1)
+        if type(delay) is not int or delay < 0:
+            raise RuleError("Control delay must be a nonnegative tick count.")
         seen=set()
         for uid,u in g["units"].items():
             if uid!=u["id"] or u["side"] not in SIDES or u["kind"] not in KINDS:raise RuleError("Invalid unit identity.")
@@ -749,6 +782,9 @@ def validate_state(g):
                     raise RuleError("Invalid defensive position.")
             elif "prepared_minutes" in o:
                 raise RuleError("Preparation requires Defend.")
+            wait = o.get("control_wait", 0)
+            if type(wait) is not int or not 0 <= wait <= delay:
+                raise RuleError("Invalid control delay.")
             check_attack_time(g, o)
             prev=pos(u)
             for step in o["path"]:

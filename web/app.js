@@ -421,6 +421,10 @@ async function plan(tile) {
     preview = new Map(units.map((u, i) => [u.id, routes[i]]));
     $("destination").textContent = units.length + " formation(s) → " + target.join(",");
     $("estimate").replaceChildren(node("div", "Earliest arrival · clear passage"));
+    if (state.rules.control_delay_ticks) {
+      const minutes = state.rules.control_delay_ticks * state.scenario.tick_minutes;
+      $("estimate").append(node("p", "Moving between two hexes controlled by the same enemy division adds " + minutes + " min. Withdraw is exempt.", "muted"));
+    }
     for (const u of units) {
       const route = preview.get(u.id);
       const eta = u.engaged ? "in contact" : route.minutes / 60 + " h · turn end " + route.end.join(",");

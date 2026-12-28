@@ -228,6 +228,68 @@ class BattleReportTests(unittest.TestCase):
         self.assertEqual(e.exposure(stack, "ford")[(1, 2)], 1)
 
 
+class ControlTests(unittest.TestCase):
+    def setUp(self):
+        self.game = mini()
+        self.game["units"]["R"].update(q=2, r=1)
+        self.blue = self.game["units"]["B"]
+        self.target = (2, 2)
+
+    def test_delayed_once_and_reported_only_to_mover(self):
+        order(self.game, "blue", "B", self.target)
+        self.blue["order"]["progress"] = 4
+        e.resolve_movement(self.game)
+        self.assertEqual(e.pos(self.blue), (1, 2))
+        self.assertIn("enemy control", str(e.observation(self.game, "blue")["events"]))
+        self.assertNotIn("enemy control", str(e.observation(self.game, "red")["events"]))
+        e.resolve_movement(self.game)
+        self.assertEqual(e.pos(self.blue), self.target)
+        self.assertEqual(self.blue["fatigue"], 1)
+
+    def test_withdraw_hq_and_disabled_rule(self):
+        for kind, command, delay in [("infantry", "withdraw", 1), ("army", "march", 1),
+                                     ("infantry", "march", 0)]:
+            game = copy.deepcopy(self.game)
+            game["units"]["R"]["kind"] = kind
+            game["scenario"]["control_delay_ticks"] = delay
+            order(game, "blue", "B", self.target, command)
+            game["units"]["B"]["order"]["progress"] = 4
+            e.resolve_movement(game)
+            self.assertEqual(e.pos(game["units"]["B"]), self.target)
+
+    def test_preview_ignores_hidden_positions(self):
+        self.game["units"]["R"].update(q=4, r=1)
+        data = dict(unit_id="B", type="march", target=[4, 2])
+        self.assertNotIn([4, 1], e.observation(self.game, "blue")["visible_hexes"])
+        preview = e.preview_route(self.game, "blue", data)
+        self.game["units"]["R"].update(q=4, r=4)
+        self.assertEqual(e.preview_route(self.game, "blue", data), preview)
+
+    def test_scheduled_delay_survives_turn_and_save(self):
+        self.game["scenario"].update(turn_hours=2.5, control_delay_ticks=2)
+        e.submit_orders(self.game, "blue", [
+            dict(unit_id="B", type="attack", target=list(self.target), attack_tick=5)])
+        for side in e.SIDES:
+            e.commit(self.game, side)
+        e.resolve_turn(self.game)
+        self.assertIn("missed the attack time", str(e.observation(self.game, "blue")["events"]))
+        restored = json.loads(json.dumps(self.game))
+        e.validate_state(restored)
+        for game in (restored, self.game):
+            e.resolve_movement(game)
+            self.assertEqual(e.pos(game["units"]["B"]), (1, 2))
+            e.resolve_movement(game)
+            self.assertEqual(e.pos(game["units"]["B"]), self.target)
+        self.assertEqual(restored, self.game)
+
+    def test_direct_contact_takes_priority(self):
+        self.game["units"]["R2"] = dict(self.game["units"]["R"], id="R2", r=2)
+        order(self.game, "blue", "B", self.target, "attack")
+        self.blue["order"]["progress"] = 4
+        e.resolve_movement(self.game)
+        self.assertTrue(e.engagement_of(self.game, "B"))
+
+
 class GeometryTests(unittest.TestCase):
     def test_hex_distance_and_neighbors(self):
         self.assertEqual(e.distance((0,0),(5,-5)),5)
