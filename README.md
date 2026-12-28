@@ -1,4 +1,4 @@
-# Schwerpunkt — Crossroads
+# Schwerpunkt
 
 A first original operational hex-and-counter wargame prototype. Two fictional
 armies compete for a river corridor. This is a testbed for the agreed Napoleonic
@@ -18,6 +18,35 @@ python3 run.py
 A browser should open at http://127.0.0.1:8765. If not, open the address
 manually. Use `python3 run.py --no-browser --port 8766` if you prefer another
 port. Stop the server with Ctrl+C. Save before stopping it.
+
+## The Long Hook
+
+Launch the second fictional scenario from the project directory.
+
+```sh
+python3 run.py --scenario scenarios/long-hook.json
+```
+
+The Grey Guard must keep the east road open for three days. The Army of
+the West has six infantry divisions and light horse against four infantry
+divisions and guard cavalry. The defenders begin on all three objectives.
+Switch viewpoints before issuing orders to command the Guard.
+
+| Objective | Hex | VP |
+|---|---|---:|
+| Tollhouse | 6,7 | 14 |
+| Linden | 10,7 | 24 |
+| East Gate | 14,7 | 32 |
+
+The western main body can reach the Tollhouse in three hours. Its detached
+Flying Column can turn south at Old Ferry or stay on the north road for
+Reed Ford and the gate. The Guard can reinforce the ridge, prepare Linden,
+or send its grenadiers east. Both armies have cavalry for scouting.
+
+Only occupation at the end of turn six scores territory. Force preservation
+adds up to 30 points. A force holding the Tollhouse and Linden leads the gate
+holder by just six territorial points. Launch the same scenario to reload a
+save. The default Crossroads game lasts ten turns.
 
 ## Turn replay
 
@@ -141,7 +170,7 @@ clear passage. The replay shows delays and missed attack times.
   orders, and commit those. Resolution occurs once both sides commit. Unfinished
   orders persist, and reports describe the resolution. This is local hotseat,
   not secure network multiplayer.
-- The game ends after ten turns. Territorial objective points and force
+- Crossroads ends after ten turns. Territorial objective points and force
   preservation determine the test scenario's result.
 
 ## Play against an external LLM without an API key
