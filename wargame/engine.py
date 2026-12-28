@@ -209,7 +209,13 @@ def submit_orders(g,side,orders,*, turn=None):
         if uid in validated:raise RuleError("Duplicate unit order.")
         validated[uid]=o
     # A bad order cannot partially update the plan.
-    for uid,o in validated.items():g["units"][uid]["order"]=o
+    for uid, order in validated.items():
+        unit = g["units"][uid]
+        if unit["order"]["type"] == "defend":
+            unit["saved_preparation"] = unit["order"]["prepared_minutes"]
+        if order["type"] == "defend":
+            order["prepared_minutes"] = unit.pop("saved_preparation", 0)
+        unit["order"] = order
 
 def import_orders(g,side,packet):
     if not isinstance(packet,dict) or packet.get("side")!=side or "turn" not in packet:
@@ -304,11 +310,12 @@ def start_contact(g,t,units):
             for uid in members[s]:
                 if uid not in existing["members"][s]:
                     existing["members"][s].append(uid)
+                    existing["probe_ticks"].pop(uid, None)
                     event(g,[s],f'{g["units"][uid]["name"]} joined an engagement.',"combat",t)
         return existing
     if not all(members.values()):return None
     eid=str(g["next_engagement"]);g["next_engagement"]+=1
-    e={"id":eid,"hex":list(t),"members":members,"ticks":0}
+    e={"id":eid,"hex":list(t),"members":members,"ticks":0,"probe_ticks":{}}
     g["engagements"][eid]=e
     event(g,list(SIDES),f"Engagement at hex {t[0]},{t[1]}.","combat",t)
     return e
@@ -433,6 +440,7 @@ def resolve_combat(g,rng):
     tiles,_=maps(g)
     for eid in list(g["engagements"]):
         e=g["engagements"][eid];t=tuple(e["hex"]);e["ticks"]+=1
+        probes = e["probe_ticks"]
         before = {side: {uid: dict(g["units"][uid]) for uid in ids}
                   for side, ids in e["members"].items()}
         for s in SIDES:
@@ -440,7 +448,9 @@ def resolve_combat(g,rng):
                 u=g["units"][uid]
                 if not alive(u):
                     e["members"][s].remove(uid);continue
-                if u["order"]["type"]=="withdraw" or (u["order"]["type"]=="probe" and e["ticks"]>2):
+                if u["order"]["type"] != "probe":
+                    probes.pop(uid, None)
+                if u["order"]["type"] == "withdraw" or probes.get(uid, 0) >= 2:
                     if retreat(g,u,t,forced=False):e["members"][s].remove(uid)
         bonuses = {side: {} for side in SIDES}
         fought = set()
@@ -468,6 +478,8 @@ def resolve_combat(g,rng):
                 # One opposing division cannot inflict a full division's losses on every target.
                 share = min(1, len(units[enemy(s)]) / len(units[s]))
                 for u in units[s]:
+                    if u["order"]["type"] == "probe":
+                        probes[u["id"]] = probes.get(u["id"], 0) + 1
                     preparation = u["order"].get("prepared_minutes", 0) / 240 if pos(u) == t else 0
                     if flanked:
                         preparation *= .5
@@ -583,6 +595,8 @@ def resolve_turn(g):
     g["phase"]="resolving";g["tick"]=0
     ticks=int(g["scenario"]["turn_hours"]*60/g["scenario"]["tick_minutes"])
     rng=random.Random(g["seed"]*1000003+g["turn"])
+    for unit in g["units"].values():
+        unit.pop("saved_preparation", None)
     g["replay"] = {side: [] for side in SIDES}
     record_frame(g)
     for t in range(1,ticks+1):
@@ -723,6 +737,9 @@ def validate_state(g):
             if u["strength"]>u["max_strength"] or any(u[k]>100 for k in ("cohesion","morale","experience")):raise RuleError("Invalid unit bounds.")
             o=u["order"]
             if o["type"] not in DO or o["stance"] not in STANCES or not isinstance(o["path"],list):raise RuleError("Invalid saved order.")
+            saved = u.get("saved_preparation", 0)
+            if type(saved) not in (int, float) or not 0 <= saved <= 240:
+                raise RuleError("Invalid saved preparation.")
             fatigue = u.setdefault("fatigue", 0)
             if type(fatigue) not in (int, float) or not 0 <= fatigue <= 100:
                 raise RuleError("Invalid fatigue.")
@@ -739,6 +756,11 @@ def validate_state(g):
                 if p not in tiles or tiles[p]["terrain"] not in COST or distance(prev,p)!=1:raise RuleError("Invalid saved route.")
                 prev=p
         for e in g["engagements"].values():
+            if "probe_ticks" not in e:
+                e["probe_ticks"] = {uid: e["ticks"] for ids in e["members"].values()
+                                    for uid in ids if g["units"][uid]["order"]["type"] == "probe"}
+            if any(type(count) is not int or count < 0 for count in e["probe_ticks"].values()):
+                raise RuleError("Invalid probe duration.")
             if not all(e["members"].get(s) for s in SIDES):raise RuleError("Empty engagement.")
             if tuple(e["hex"]) not in tiles:raise RuleError("Invalid engagement location.")
             for s in SIDES:

@@ -131,6 +131,35 @@ class DefenceAndFatigueTests(unittest.TestCase):
         order(self.game, "blue", "B", (2, 2))
         self.assertNotIn("prepared_minutes", self.unit["order"])
 
+    def test_planning_revisions_preserve_preparation_until_resolution(self):
+        defend = [{"unit_id":"B", "type":"defend"}]
+        e.submit_orders(self.game, "blue", defend)
+        self.resolve()
+        order(self.game, "blue", "B", (2, 2))
+        game = json.loads(json.dumps(self.game))
+        e.validate_state(game)
+        e.submit_orders(game, "blue", defend)
+        self.assertEqual(game["units"]["B"]["order"]["prepared_minutes"], 60)
+        self.resolve()
+        e.submit_orders(self.game, "blue", defend)
+        self.assertEqual(self.unit["order"]["prepared_minutes"], 0)
+
+    def test_late_probe_fights_two_intervals(self):
+        game = self.game
+        rng = random.Random(5)
+        e.start_contact(game, (2, 2), list(game["units"].values()))
+        for _ in range(3):
+            e.resolve_combat(game, rng)
+        probe = dict(self.unit, id="B2", r=3)
+        game["units"]["B2"] = probe
+        order(game, "blue", "B2", (2, 2), typ="probe")
+        e.start_contact(game, (2, 2), [probe])
+        for _ in range(2):
+            e.resolve_combat(game, rng)
+            self.assertTrue(e.engagement_of(game, "B2"))
+        e.resolve_combat(game, rng)
+        self.assertIsNone(e.engagement_of(game, "B2"))
+
     def test_contact_stops_preparation_and_adds_fatigue(self):
         e.submit_orders(self.game, "blue", [{"unit_id":"B", "type":"defend"}])
         self.resolve()

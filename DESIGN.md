@@ -93,8 +93,8 @@ tracking unit facing. Reports disclose only friendly modifiers and changes.
 Defend is a stationary division order. Each interval starting outside contact
 adds its duration to preparation, capped at 240 minutes. Prepared power
 multiplies terrain defence by 1 + prepared minutes / 1200 when fighting on
-the occupied hex. Reissuing Defend preserves progress. Changing orders or
-retreating clears it. Contact freezes preparation.
+the occupied hex. Reissuing Defend preserves progress. Resolving another order or
+retreating clears it. Planning revisions preserve preparation until resolution. Contact freezes preparation.
 
 Fatigue ranges from 0 to 100 and persists across turns. Per 30 minutes,
 movement progress adds 1 and fighting adds 3. Both may apply on contact.
@@ -130,3 +130,7 @@ These are experimental balance values for Crossroads.
   and 25 or more heavy. Figures exclude residual strength lost to removal.
   Incomplete legacy engagements have no estimate. Only private game state
   tracks numeric enemy losses. The report leaves interpretation to the player.
+
+A Probe attempts to disengage after its own second combat interval, even
+when reinforcing an older fight. Legacy saves use engagement age for
+probes already present when the save was made.

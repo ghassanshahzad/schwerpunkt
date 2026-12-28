@@ -60,7 +60,7 @@ const meanings = {
   attack: "Gain 12% combat power. Choose a shared arrival time or attack as soon as ready.",
   probe: "Fight at 80% power. Attempt to leave after two engagement ticks.",
   withdraw: "Try to break contact before following the route.",
-  defend: "Prepare this hex for +5% defensive power per quiet hour, up to +20%. Changing orders clears preparation.",
+  defend: "Prepare this hex for +5% defensive power per quiet hour, up to +20%. Resolving another order clears preparation.",
   hold: "Cancel movement and recover outside combat. Existing orders otherwise persist."
 };
 function selectedUnit(){return state?.units.find(u=>u.id===selected&&u.strength>0)}
