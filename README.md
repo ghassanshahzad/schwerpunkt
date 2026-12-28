@@ -116,8 +116,9 @@ clear passage. The replay shows delays and missed attack times.
   it never reveals hidden units. Click a stacked friendly hex repeatedly to
   cycle units. Hover over contact counters for the approximate report.
 - Choose **Resolve with local opponent** to commit your plan, let the test
-  opponent commit its plan, and resolve a turn. This opponent is deliberately
-  simple and is not the intended long-term AI.
+  opponent commit its plan, and resolve a turn. The opponent moves HQs toward subordinates,
+  assigns garrisons first, probes stale objective sightings and coordinates
+  fresh attacks when two divisions can reach a reported enemy this turn.
 - Or use **Commit orders**, change the viewpoint to the other army, issue its
   orders, and commit those. Resolution occurs once both sides commit. Unfinished
   orders persist, and reports describe the resolution. This is local hotseat,

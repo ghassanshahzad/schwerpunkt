@@ -768,42 +768,98 @@ def observation(g,side):
                      "order_types":sorted(DO),"stances":sorted(STANCES),"terrain_travel_ticks":COST,"stack_limit_divisions":STACK_LIMIT,
                      "path":"Optional adjacent hex list ending at target; omitted = pathfinding. Hold and Defend have no target. Defend builds up to +20% over four hours. Hold recovers fatigue faster. Omitted units retain their existing orders."}}
 
+def staff_moves(g, obs):
+    """Keep HQs near their own subordinates and clear of reported enemies."""
+    tiles, roads = maps(g)
+    threats = [pos(c) for c in obs["contacts"] if c["current"] and regular(c)]
+    friendly = [u for u in obs["units"] if alive(u)]
+    for hq in friendly:
+        if regular(hq):
+            continue
+        children = [unit for unit in friendly if unit.get("parent") == hq["id"]]
+        if not children:
+            continue
+        start = pos(hq)
+        radius = children[0]["command_links"][0]["range"]
+        def rank(hex_):
+            distances = [distance(hex_, pos(unit)) for unit in children]
+            exposed = any(distance(hex_, threat) <= 1 for threat in threats)
+            return (exposed, sum(d > radius for d in distances),
+                    sum(max(0, d - 2) for d in distances), distance(start, hex_), hex_)
+
+        options = [point for point in neighbors(start)
+                   if edge_cost(tiles, roads, start, point) and point not in threats]
+        best = min([start, *options], key=rank)
+        if best != start:
+            yield {"unit_id": hq["id"], "type": "march", "target": list(best)}
+        elif hq["order"]["path"]:
+            yield {"unit_id": hq["id"], "type": "hold"}
+
+
 def local_orders(g,side):
-    """Transparent test opponent using only side observation and public map."""
-    obs=observation(g,side)
-    result=[]
-    objs=obs["objectives"]
-    if not objs:return result
-    claimed=defaultdict(int)
-    for u in sorted(obs["units"],key=lambda x:x["id"]):
-        if not alive(u) or not regular(u):continue
+    """Plan from friendly observations and public terrain using normal orders."""
+    obs = observation(g, side)
+    result = list(staff_moves(g, obs))
+    objectives = obs["objectives"]
+    if not objectives:
+        return result
+    claimed = Counter()
+    attacks = defaultdict(list)
+    current = {pos(c) for c in obs["contacts"] if c["current"] and regular(c)}
+    stale = {pos(c) for c in obs["contacts"] if not c["current"] and regular(c)}
+    tiles, roads = maps(g)
+    units = [u for u in obs["units"] if alive(u) and regular(u)]
+    # Allocate garrisons before assigning incoming formations.
+    objectives_by_hex = {pos(o): o for o in objectives}
+    for u in sorted(units, key=lambda unit: (pos(unit) not in objectives_by_hex, unit["id"])):
+        uid = u["id"]
+        here = pos(u)
         if u["engaged"]:
-            if u["cohesion"]<35:
-                tiles,roads=maps(g)
-                opts=[p for p in neighbors(pos(u)) if edge_cost(tiles,roads,pos(u),p) is not None]
-                if opts:
-                    result.append({"unit_id":u["id"],"type":"withdraw","target":list(min(opts,key=lambda p:distance(p,tuple(u["engagement_hex"]))*-1)),"stance":"cautious"})
+            if u["cohesion"] < 35:
+                options = [p for p in neighbors(here)
+                           if edge_cost(tiles, roads, here, p) and p not in current]
+                if options:
+                    target = max(options, key=lambda p: distance(p, tuple(u["engagement_hex"])))
+                    result.append({"unit_id":uid, "type":"withdraw", "target":list(target), "stance":"cautious"})
             continue
-        goal=min(objs,key=lambda o:(distance(pos(u),pos(o))+4*claimed[pos(o)],-o["points"],pos(o)))
-        claimed[pos(goal)]+=1
+        if here in objectives_by_hex:
+            claimed[here] += 1
         if u["fatigue"] >= 75 or u["cohesion"] < 35:
-            result.append({"unit_id":u["id"], "type":"hold"})
+            result.append({"unit_id":uid, "type":"hold"})
             continue
-        if pos(u)==pos(goal):
-            result.append({"unit_id":u["id"], "type":"defend"})
+        if here in objectives_by_hex:
+            result.append({"unit_id":uid, "type":"defend"})
             continue
-        # Limit allocations and choose nearby passable positions if goal is already crowded.
-        target=pos(goal)
-        if claimed[target]>2:
-            tiles,roads=maps(g)
-            opts=[p for p in neighbors(target) if p in tiles and tiles[p]["terrain"] in COST and claimed[p]<2]
-            if opts:target=min(opts,key=lambda p:(distance(pos(u),p),p));claimed[target]+=1
-        if target==pos(u):continue
-        try:pathfind(g,pos(u),target)
-        except RuleError:continue
-        if u["order"]["target"]==list(target):continue
-        result.append({"unit_id":u["id"],"type":"march","target":list(target),"stance":"balanced"})
+        choices = [o for o in objectives if claimed[pos(o)] < STACK_LIMIT]
+        if not choices:
+            result.append({"unit_id":uid, "type":"hold"})
+            continue
+        goal = min(choices, key=lambda o: (distance(here, pos(o)) + 4 * claimed[pos(o)],
+                                          -o["points"], pos(o)))
+        target = pos(goal)
+        claimed[target] += 1
+        kind = "march"
+        if target in current:
+            kind = "attack"
+        elif target in stale and goal["observed_owner"] == "unknown" and claimed[target] == 1:
+            kind = "probe"
+        if u["order"]["target"] == list(target) and u["order"]["type"] == kind:
+            continue
+        order = {"unit_id":uid, "type":kind, "target":list(target)}
+        try:
+            route = preview_route(g, side, order)
+        except RuleError:
+            continue
+        if kind == "attack" and route["minutes"] <= obs["scenario"]["turn_hours"] * 60:
+            attacks[target].append((order, route["minutes"] // obs["scenario"]["tick_minutes"]))
+        result.append(order)
+    for group in attacks.values():
+        if len(group) >= 2:
+            arrival = max(tick for _, tick in group)
+            for order, _ in group:
+                order["attack_tick"] = arrival
     return result
+
 
 def validate_state(g):
     """Invariant checks also used for local save import."""

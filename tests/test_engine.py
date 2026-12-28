@@ -447,6 +447,40 @@ class ResolutionTests(unittest.TestCase):
                 e.resolve_turn(g)
             self.assertEqual(g["phase"],"ended")
 
+class OpponentTests(unittest.TestCase):
+    def test_coordinates_friendly_pair_on_observed_objective(self):
+        game = mini()
+        game["scenario"]["turn_hours"] = 6
+        game["units"]["R"]["q"] = 2
+        game["units"]["B2"] = dict(game["units"]["B"], id="B2", q=0)
+        e.update_intelligence(game)
+        orders = e.local_orders(game, "blue")
+        self.assertEqual([o["type"] for o in orders], ["attack", "attack"])
+        self.assertEqual([o["attack_tick"] for o in orders], [10, 10])
+        e.submit_orders(game, "blue", orders)
+
+    def test_staff_moves_toward_distant_subordinates(self):
+        game = mini()
+        game["units"]["C"] = dict(game["units"]["B"], id="C", kind="corps", q=4, r=4)
+        game["units"]["B"]["parent"] = "C"
+        orders = e.local_orders(game, "blue")
+        staff = next(o for o in orders if o["unit_id"] == "C")
+        self.assertLess(e.distance(staff["target"], (1, 2)), e.distance((4, 4), (1, 2)))
+        e.submit_orders(game, "blue", orders)
+
+    def test_stale_report_triggers_probe_without_hidden_information(self):
+        game = mini()
+        game["units"]["R"]["q"] = 2
+        e.update_intelligence(game)
+        game["units"]["B"].update(q=0, r=0)
+        e.update_intelligence(game)
+        orders = e.local_orders(game, "blue")
+        self.assertEqual(orders[0]["type"], "probe")
+        game["units"]["R"].update(q=4, r=4, strength=8)
+        e.update_intelligence(game)
+        self.assertEqual(e.local_orders(game, "blue"), orders)
+
+
 class IntelligenceTests(unittest.TestCase):
     def test_initial_observation_contains_no_opponent_units(self):
         g=e.new_game(scenario());obs=e.observation(g,"blue")

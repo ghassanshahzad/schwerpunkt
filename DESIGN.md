@@ -184,3 +184,9 @@ the link. Units without a parent act independently. Range is inclusive.
 A fresh route records its initial delay. Recovery and disengagement precede
 transmission, which consumes no travel fatigue. An unchanged order continues
 without a new delay. Contact response, Hold and Defend remain local actions.
+
+The baseline plans from its side's observation. HQs consider one adjacent
+step toward their subordinates while avoiding known threats. Divisions
+garrison occupied objectives, rest when depleted and prefer uncrowded goals.
+A stale report at an unseen objective prompts a probe. New attacks on the
+same observed objective share a time if both can arrive this turn.
