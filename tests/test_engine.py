@@ -1,0 +1,292 @@
+import copy
+import json
+import random
+import unittest
+from pathlib import Path
+from wargame import engine as e
+
+ROOT=Path(__file__).resolve().parents[1]
+def scenario():
+    return e.load_scenario(ROOT/"scenarios"/"crossroads.json")
+
+def mini():
+    sc=scenario()
+    sc.update(width=5,height=5,tiles=[{"q":q,"r":r,"terrain":"plain"} for q in range(5) for r in range(5)],roads=[],max_turns=10,turn_hours=1,tick_minutes=30,objectives=[{"q":2,"r":2,"name":"Central","points":30}])
+    base={"kind":"infantry","strength":100,"max_strength":100,"experience":60,"cohesion":100,"morale":90,"parent":None}
+    sc["units"]=[dict(base,id="B",name="Blue division",side="blue",q=1,r=2),dict(base,id="R",name="Red division",side="red",q=3,r=2)]
+    return e.new_game(sc)
+
+def order(g,s,uid,target,typ="march",stance="balanced",path=None):
+    o={"unit_id":uid,"type":typ,"target":list(target),"stance":stance}
+    if path is not None:o["path"]=path
+    e.submit_orders(g,s,[o])
+
+class PlanningTests(unittest.TestCase):
+    def test_preview_does_not_issue_order(self):
+        game = mini()
+        game["scenario"]["turn_hours"] = 3
+        before = copy.deepcopy(game)
+        data = {"unit_id": "B", "type": "march", "target": [3, 2]}
+        route = e.preview_route(game, "blue", data)
+        self.assertEqual(route["minutes"], 300)
+        self.assertEqual(route["end"], [2, 2])
+        self.assertEqual(game, before)
+        with self.assertRaises(e.RuleError):
+            e.preview_route(game, "red", data)
+
+    def test_defender_retreats_clear_of_attacker(self):
+        game = mini()
+        defender = game["units"]["R"]
+        defender["q"] = 2
+        e.retreat(game, defender, (2, 2))
+        self.assertEqual(e.distance(e.pos(defender), (1, 2)), 2)
+
+    def test_battle_figures_are_private(self):
+        game = mini()
+        e.start_contact(game, (2, 2), list(game["units"].values()))
+        e.resolve_combat(game, random.Random(8))
+        for side in e.SIDES:
+            reports = e.observation(game, side)["battles"]
+            text = json.dumps(reports)
+            self.assertIn(side.title() + " division", text)
+            self.assertIn("cohesion 100", text)
+            self.assertNotIn(e.enemy(side).title() + " division", text)
+
+
+class CoordinatedAttackTests(unittest.TestCase):
+    def setUp(self):
+        self.game = mini()
+        self.game["scenario"]["turn_hours"] = 6
+        self.game["units"]["B2"] = dict(self.game["units"]["B"], id="B2", name="Second", q=4)
+        self.orders = [{"unit_id": uid, "type": "attack", "target": [3, 2], "attack_tick": 11}
+                       for uid in ("B", "B2")]
+
+    def test_different_routes_make_contact_together(self):
+        e.submit_orders(self.game, "blue", self.orders)
+        game = json.loads(json.dumps(self.game))
+        e.validate_state(game)
+        for side in e.SIDES:
+            e.commit(game, side)
+        e.resolve_turn(game)
+        rows = [r for r in e.observation(game, "blue")["battles"] if r["kind"] == "battle"]
+        self.assertEqual([r["tick"] for r in rows], [11, 12])
+        self.assertEqual({d["id"] for d in rows[0]["details"]}, {"B", "B2"})
+        self.assertEqual(rows[0]["details"][0]["factors"]["flanking"], 1.15)
+        self.assertNotIn("flanking", json.dumps(e.observation(game, "red")["battles"]))
+        self.assertNotIn("attack_tick", game["units"]["B"]["order"])
+
+    def test_stacked_low_cohesion_units_can_attack_together(self):
+        game = self.game
+        game["units"]["B2"].update(q=1, r=2, cohesion=20)
+        e.submit_orders(game, "blue", self.orders)
+        for side in e.SIDES:
+            e.commit(game, side)
+        e.resolve_turn(game)
+        frame = game["replay"]["blue"][11]
+        fight = next(entry for entry in frame["events"] if entry["kind"] == "battle")
+        self.assertEqual({d["id"] for d in fight["details"]}, {"B", "B2"})
+        self.assertFalse(next(u for u in frame["units"] if u["id"] == "B2")["engaged"])
+        self.assertTrue(next(u for u in frame["units"] if u["id"] == "B")["engaged"])
+
+    def test_invalid_time_rejects_entire_packet(self):
+        before = copy.deepcopy(self.game)
+        for value in (True, 0, 4, 13, "11", 6.5):
+            self.orders[1]["attack_tick"] = value
+            with self.assertRaises(e.RuleError):
+                e.submit_orders(self.game, "blue", self.orders)
+            self.assertEqual(self.game, before)
+
+    def test_only_distinct_attack_directions_count(self):
+        e.submit_orders(self.game, "blue", self.orders)
+        left, right = (self.game["units"][uid] for uid in ("B", "B2"))
+        left.update(q=4, r=2)
+        self.assertEqual(e.approach_bonus([left, right], (3, 2)), {})
+        left.update(q=4, r=1)
+        self.assertEqual(e.approach_bonus([left, right], (3, 2)), {"converging attack": 1.05})
+        left["order"]["type"] = "march"
+        self.assertEqual(e.approach_bonus([left, right], (3, 2)), {})
+
+
+class DefenceAndFatigueTests(unittest.TestCase):
+    def setUp(self):
+        self.game = mini()
+        self.unit = self.game["units"]["B"]
+
+    def resolve(self):
+        for side in e.SIDES:
+            e.commit(self.game, side)
+        e.resolve_turn(self.game)
+
+    def test_defence_builds_persists_and_clears(self):
+        defend = {"unit_id":"B", "type":"defend"}
+        e.submit_orders(self.game, "blue", [defend])
+        self.resolve()
+        self.assertEqual(self.unit["order"]["prepared_minutes"], 60)
+        self.assertEqual(e.combat_modifiers(self.unit, "hill", True)["prepared defence"], 1.05)
+        self.assertNotIn("prepared defence", e.combat_modifiers(self.unit, "hill", False))
+        e.submit_orders(self.game, "blue", [defend])
+        for _ in range(4):
+            self.resolve()
+        self.assertEqual(self.unit["order"]["prepared_minutes"], 240)
+        order(self.game, "blue", "B", (2, 2))
+        self.assertNotIn("prepared_minutes", self.unit["order"])
+
+    def test_contact_stops_preparation_and_adds_fatigue(self):
+        e.submit_orders(self.game, "blue", [{"unit_id":"B", "type":"defend"}])
+        self.resolve()
+        self.game["units"]["R"]["q"] = 2
+        e.start_contact(self.game, (1, 2), list(self.game["units"].values()))
+        self.resolve()
+        self.assertEqual(self.unit["order"]["prepared_minutes"], 60)
+        self.assertEqual(self.unit["fatigue"], 6)
+        report = e.observation(self.game, "blue")["battles"][-1]["details"][0]
+        self.assertEqual(report["changes"]["fatigue"], [3, 6])
+        self.assertEqual(report["factors"]["prepared defence"], 1.05)
+
+    def test_travel_and_recovery(self):
+        self.unit["fatigue"] = 98
+        order(self.game, "blue", "B", (2, 2))
+        self.resolve()
+        self.assertEqual(self.unit["fatigue"], 100)
+        self.assertAlmostEqual(e.combat_modifiers(self.unit, "plain", False)["fatigue"], .7)
+        e.submit_orders(self.game, "blue", [{"unit_id":"B", "type":"defend"}])
+        self.resolve()
+        self.assertEqual(self.unit["fatigue"], 99)
+        e.submit_orders(self.game, "blue", [{"unit_id":"B", "type":"hold"}])
+        self.resolve()
+        self.assertEqual(self.unit["fatigue"], 95)
+
+    def test_legacy_fatigue_and_hq_restriction(self):
+        del self.unit["fatigue"]
+        e.validate_state(self.game)
+        self.assertEqual(self.unit["fatigue"], 0)
+        self.unit["kind"] = "army"
+        with self.assertRaises(e.RuleError):
+            e.submit_orders(self.game, "blue", [{"unit_id":"B", "type":"defend"}])
+
+
+class GeometryTests(unittest.TestCase):
+    def test_hex_distance_and_neighbors(self):
+        self.assertEqual(e.distance((0,0),(5,-5)),5)
+        self.assertTrue(all(e.distance((2,2),p)==1 for p in e.neighbors((2,2))))
+    def test_best_route_is_contiguous(self):
+        g=e.new_game(scenario());a=e.pos(g["units"]["B-D1"]);b=(9,7)
+        route=e.pathfind(g,a,b);self.assertEqual(route[-1],list(b))
+        tiles,roads=e.maps(g);p=a
+        for step in route:
+            t=tuple(step);self.assertIsNotNone(e.edge_cost(tiles,roads,p,t));p=t
+    def test_river_impassable(self):
+        g=e.new_game(scenario());r=next(t for t in g["scenario"]["tiles"] if t["terrain"]=="river")
+        with self.assertRaises(e.RuleError):e.pathfind(g,(1,1),e.pos(r))
+    def test_road_faster(self):
+        g=e.new_game(scenario());tiles,roads=e.maps(g)
+        self.assertLess(e.edge_cost(tiles,roads,(2,3),(3,3)),e.COST[tiles[(3,3)]["terrain"]])
+
+class OrderTests(unittest.TestCase):
+    def test_wrong_side_invalid(self):
+        g=mini()
+        with self.assertRaises(e.RuleError):order(g,"blue","R",(2,2))
+    def test_bad_turn_invalid(self):
+        g=mini()
+        with self.assertRaises(e.RuleError):e.import_orders(g,"blue",{"side":"blue","turn":2,"orders":[]})
+    def test_packet_validates_atomically(self):
+        g=mini();before=copy.deepcopy(g)
+        with self.assertRaises(e.RuleError):
+            e.submit_orders(g,"blue",[{"unit_id":"B","type":"march","target":[2,2]},{"unit_id":"R","type":"hold"}])
+        self.assertEqual(g,before)
+    def test_explicit_path_validation(self):
+        g=mini()
+        with self.assertRaises(e.RuleError):order(g,"blue","B",(4,4),path=[[4,4]])
+        order(g,"blue","B",(2,3),path=[[2,2],[2,3]])
+        self.assertEqual(g["units"]["B"]["order"]["path"],[[2,2],[2,3]])
+    def test_lock_and_revise(self):
+        g=mini();e.commit(g,"blue")
+        with self.assertRaises(e.RuleError):order(g,"blue","B",(2,2))
+        e.uncommit(g,"blue");order(g,"blue","B",(2,2))
+    def test_requires_both_commitments(self):
+        g=mini();e.commit(g,"blue")
+        with self.assertRaises(e.RuleError):e.resolve_turn(g)
+    def test_hq_cannot_attack(self):
+        g=e.new_game(scenario())
+        with self.assertRaises(e.RuleError):order(g,"blue","B-A",(3,7),typ="attack")
+
+class ResolutionTests(unittest.TestCase):
+    def test_orders_persist_and_progress(self):
+        g=mini();order(g,"blue","B",(2,2))
+        e.commit(g,"blue");e.commit(g,"red");e.resolve_turn(g)
+        self.assertEqual(g["turn"],2)
+        self.assertEqual(g["units"]["B"]["order"]["progress"],2)
+        self.assertEqual(e.pos(g["units"]["B"]),(1,2))
+    def test_meeting_contact(self):
+        g=mini()
+        for s,uid in [("blue","B"),("red","R")]:
+            order(g,s,uid,(2,2));g["units"][uid]["order"]["progress"]=4
+        e.resolve_movement(g)
+        self.assertEqual(len(g["engagements"]),1)
+        self.assertEqual(e.pos(g["units"]["B"]),(1,2))
+        self.assertEqual(e.pos(g["units"]["R"]),(3,2))
+        e.resolve_combat(g,random.Random(5))
+        self.assertLess(g["units"]["B"]["cohesion"],100);e.validate_state(g)
+    def test_opposing_swap_is_contact(self):
+        g=mini();g["units"]["R"]["q"]=2
+        order(g,"blue","B",(2,2));order(g,"red","R",(1,2))
+        for u in g["units"].values():u["order"]["progress"]=4
+        e.resolve_movement(g)
+        self.assertEqual(len(g["engagements"]),1)
+        self.assertEqual(e.pos(g["units"]["B"]),(1,2))
+        self.assertEqual(e.pos(g["units"]["R"]),(2,2));e.validate_state(g)
+    def test_engagement_persists_over_turn_boundary(self):
+        g=mini();order(g,"blue","B",(2,2));order(g,"red","R",(2,2))
+        for u in g["units"].values():u["order"]["progress"]=4
+        e.commit(g,"blue");e.commit(g,"red");e.resolve_turn(g)
+        self.assertEqual(len(g["engagements"]),1)
+        self.assertEqual(g["turn"],2)
+    def test_withdrawal_breaks_contact(self):
+        g=mini();order(g,"blue","B",(2,2));order(g,"red","R",(2,2))
+        for u in g["units"].values():u["order"]["progress"]=4
+        e.resolve_movement(g);order(g,"blue","B",(0,2),typ="withdraw")
+        e.resolve_combat(g,random.Random(99))
+        self.assertEqual(len(g["engagements"]),0)
+        self.assertEqual(g["units"]["B"]["order"]["type"],"withdraw")
+    def test_stacking_blocks_move(self):
+        g=mini()
+        for uid in ["B2","B3"]:
+            u=copy.deepcopy(g["units"]["B"]);u.update(id=uid,q=2,r=2);g["units"][uid]=u
+        order(g,"blue","B",(2,2));g["units"]["B"]["order"]["progress"]=4;e.resolve_movement(g)
+        self.assertEqual(e.pos(g["units"]["B"]),(1,2));e.validate_state(g)
+    def test_reproducible_and_scenario_end(self):
+        a=e.new_game(scenario());b=json.loads(json.dumps(a))
+        for i in range(a["scenario"]["max_turns"]):
+            for g in [a,b]:
+                for s in e.SIDES:e.submit_orders(g,s,e.local_orders(g,s));e.commit(g,s)
+                e.resolve_turn(g)
+            self.assertEqual(a,b)
+        self.assertEqual(a["phase"],"ended");self.assertIsNotNone(a["result"])
+    def test_batched_seed_stress(self):
+        for seed in range(12):
+            g=e.new_game(scenario(),seed)
+            for i in range(g["scenario"]["max_turns"]):
+                for s in e.SIDES:e.submit_orders(g,s,e.local_orders(g,s));e.commit(g,s)
+                e.resolve_turn(g)
+            self.assertEqual(g["phase"],"ended")
+
+class IntelligenceTests(unittest.TestCase):
+    def test_initial_observation_contains_no_opponent_units(self):
+        g=e.new_game(scenario());obs=e.observation(g,"blue")
+        self.assertTrue(all(u["side"]=="blue" for u in obs["units"]))
+        self.assertNotIn("units",obs["scenario"])
+        self.assertEqual(obs["contacts"],[])
+    def test_contact_is_approximate_and_becomes_stale(self):
+        g=mini();obs=e.observation(g,"blue");c=obs["contacts"][0]
+        self.assertNotIn("strength",c);self.assertNotIn("order",c);self.assertNotEqual(c["contact_id"],"R")
+        g["units"]["R"]["q"]=4;g["units"]["R"]["r"]=4
+        e.update_intelligence(g);c=e.observation(g,"blue")["contacts"][0]
+        self.assertFalse(c["current"]);self.assertEqual((c["q"],c["r"]),(3,2))
+    def test_hidden_event_not_exported(self):
+        g=mini();e.event(g,["red"],"SECRET")
+        self.assertNotIn("SECRET",json.dumps(e.observation(g,"blue")))
+    def test_hidden_objective_owner_unknown(self):
+        g=e.new_game(scenario());obs=e.observation(g,"blue")
+        self.assertTrue(all(o["observed_owner"]=="unknown" for o in obs["objectives"]))
+
+if __name__=="__main__":unittest.main()

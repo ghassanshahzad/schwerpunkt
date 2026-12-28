@@ -1,0 +1,714 @@
+"""Headless, deterministic prototype rules; no browser or networking dependency."""
+from __future__ import annotations
+import copy
+import heapq
+import json
+import random
+from collections import defaultdict
+from pathlib import Path
+
+SIDES = ("blue", "red")
+KINDS = {"infantry", "cavalry", "army", "corps"}
+DO = {"march", "attack", "probe", "hold", "defend", "withdraw"}
+STANCES = {"cautious", "balanced", "aggressive"}
+NEIGHBORS = ((1,0),(1,-1),(0,-1),(-1,0),(-1,1),(0,1))
+COST = {"plain":5, "forest":7, "hill":8, "town":5, "ford":6}
+STACK_LIMIT = 2
+VERSION = 1
+
+class RuleError(ValueError):
+    pass
+
+def pos(item):
+    return (item["q"], item["r"])
+
+def distance(a,b):
+    dq,dr=a[0]-b[0],a[1]-b[1]
+    return max(abs(dq),abs(dr),abs(dq+dr))
+
+def neighbors(a):
+    return [(a[0]+q,a[1]+r) for q,r in NEIGHBORS]
+
+def enemy(side):
+    return SIDES[1-SIDES.index(side)]
+
+def regular(u):
+    return u["kind"] not in {"army","corps"}
+
+def alive(u):
+    return u["strength"] > 0
+
+def point(x):
+    if not isinstance(x,(tuple,list)) or len(x)!=2 or any(type(n) is not int for n in x):
+        raise RuleError("A hex must be [q,r] with integer coordinates.")
+    return tuple(x)
+
+def hold():
+    return {"type":"hold","stance":"balanced","target":None,"path":[],"progress":0}
+
+def load_scenario(path):
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+def new_game(scenario, seed=None):
+    scenario=copy.deepcopy(scenario)
+    units={}
+    for u in scenario.pop("units"):
+        u.update(order=hold(), cooldown=0)
+        units[u["id"]]=u
+    g={"version":VERSION,"scenario":scenario,"seed":scenario["seed"] if seed is None else int(seed),
+       "turn":1,"tick":0,"phase":"planning","committed":{s:False for s in SIDES},
+       "units":units,"engagements":{},"contacts":{s:{} for s in SIDES},"events":[],
+       "next_engagement":1,"result":None}
+    validate_state(g)
+    update_intelligence(g, report=False)
+    return g
+
+def maps(g):
+    sc=g["scenario"]
+    return ({pos(t):t for t in sc["tiles"]},
+            {frozenset((tuple(a),tuple(b))) for a,b in sc["roads"]})
+
+def edge_cost(tiles, roads, a,b):
+    if b not in tiles or a not in tiles or distance(a,b)!=1:
+        return None
+    terrain=tiles[b]["terrain"]
+    if terrain not in COST:
+        return None
+    if frozenset((a,b)) in roads:
+        return 4 if terrain=="ford" else 3
+    return COST[terrain]
+
+def pathfind(g,start,goal):
+    """Return steps excluding start; raises RuleError on disconnected targets."""
+    tiles,roads=maps(g)
+    if start not in tiles or goal not in tiles or tiles[goal]["terrain"] not in COST:
+        raise RuleError("Destination is outside the map or impassable.")
+    if start==goal:
+        return []
+    best={start:0}
+    parent={}
+    queue=[(distance(start,goal)*3,0,start)]
+    while queue:
+        _,cost,p=heapq.heappop(queue)
+        if cost!=best.get(p):
+            continue
+        if p==goal:
+            path=[]
+            while p!=start:
+                path.append(list(p));p=parent[p]
+            return list(reversed(path))
+        for n in neighbors(p):
+            step=edge_cost(tiles,roads,p,n)
+            if step is None:
+                continue
+            nc=cost+step
+            if nc<best.get(n,float("inf")):
+                best[n]=nc;parent[n]=p
+                heapq.heappush(queue,(nc+distance(n,goal)*3,nc,n))
+    raise RuleError("No traversable route to destination.")
+
+def event(g,sides,message,kind="info",hex_=None):
+    e={"turn":g["turn"],"tick":g["tick"],"sides":list(sides),"kind":kind,"message":message}
+    if hex_ is not None:e["hex"]=list(hex_)
+    g["events"].append(e)
+    if len(g["events"])>1800:g["events"]=g["events"][-1800:]
+
+def check_attack_time(g, order):
+    if "attack_tick" not in order:
+        return
+    tick = order["attack_tick"]
+    scenario = g["scenario"]
+    limit = scenario["turn_hours"] * 60 // scenario["tick_minutes"]
+    if order["type"] != "attack" or type(tick) is not int or not 1 <= tick <= limit:
+        raise RuleError("Choose an attack time within this turn.")
+
+
+def validate_order(g,side,data):
+    if not isinstance(data,dict):
+        raise RuleError("Each order must be an object.")
+    uid=data.get("unit_id")
+    u=g["units"].get(uid) if isinstance(uid,str) else None
+    if not u or not alive(u) or u["side"]!=side:
+        raise RuleError(f"Unavailable friendly unit: {uid!r}")
+    typ=data.get("type")
+    stance=data.get("stance","balanced")
+    if not isinstance(typ,str) or typ not in DO:
+        raise RuleError("Unknown order type.")
+    if not isinstance(stance,str) or stance not in STANCES:
+        raise RuleError("Unknown stance.")
+    if not regular(u) and typ in {"attack","probe","defend"}:
+        raise RuleError("HQs cannot attack, probe or prepare defences.")
+    check_attack_time(g, data)
+    if typ in ("hold", "defend"):
+        order = hold()
+        order.update(type=typ, stance=stance)
+        if typ == "defend":
+            order["prepared_minutes"] = u["order"].get("prepared_minutes", 0)
+        return uid, order
+    dest=point(data.get("target"))
+    if dest==pos(u):
+        raise RuleError("Choose a different destination or Hold.")
+    path=data.get("path")
+    if path is None:
+        path=pathfind(g,pos(u),dest)
+    else:
+        if not isinstance(path,list) or len(path)>len(g["scenario"]["tiles"])*2:
+            raise RuleError("Invalid explicit path.")
+        path=[point(p) for p in path]
+        if path and path[0]==pos(u):path=path[1:]
+        if not path or path[-1]!=dest:
+            raise RuleError("Explicit route must end at the target.")
+        prev=pos(u);tiles,roads=maps(g)
+        for nxt in path:
+            if edge_cost(tiles,roads,prev,nxt) is None:
+                raise RuleError("Explicit route contains a non-adjacent or impassable step.")
+            prev=nxt
+        path=[list(p) for p in path]
+    order = {"type":typ,"stance":stance,"target":list(dest),"path":path,"progress":0}
+    if "attack_tick" in data:
+        if engagement_of(g, uid):
+            raise RuleError("A formation in contact cannot schedule an attack.")
+        tiles, roads = maps(g)
+        earliest = max(0, u["cooldown"] - 1)
+        previous = pos(u)
+        for step in path:
+            earliest += edge_cost(tiles, roads, previous, tuple(step))
+            previous = tuple(step)
+        if earliest > data["attack_tick"]:
+            raise RuleError(f'{u["name"]} cannot reach the target by that time.')
+        order["attack_tick"] = data["attack_tick"]
+    return uid, order
+
+def preview_route(g, side, data):
+    uid, order = validate_order(g, side, data)
+    unit = g["units"][uid]
+    tiles, roads = maps(g)
+    minutes = g["scenario"]["tick_minutes"]
+    elapsed = max(0, unit["cooldown"] - 1) * minutes
+    previous = end = pos(unit)
+    for step in order["path"]:
+        dest = tuple(step)
+        elapsed += edge_cost(tiles, roads, previous, dest) * minutes
+        if elapsed <= g["scenario"]["turn_hours"] * 60:
+            end = dest
+        previous = dest
+    return {"path": order["path"], "minutes": elapsed, "end": list(end)}
+
+
+def submit_orders(g,side,orders,*, turn=None):
+    if side not in SIDES:raise RuleError("Unknown side.")
+    if g["phase"]!="planning" or g["committed"][side]:
+        raise RuleError("This side is not accepting orders.")
+    if turn is not None and (type(turn) is not int or turn!=g["turn"]):
+        raise RuleError("Order file is for a different turn.")
+    if not isinstance(orders,list) or len(orders)>len(g["units"]):
+        raise RuleError("Orders must be a list of friendly unit orders.")
+    validated={}
+    for data in orders:
+        uid,o=validate_order(g,side,data)
+        if uid in validated:raise RuleError("Duplicate unit order.")
+        validated[uid]=o
+    # A bad order cannot partially update the plan.
+    for uid,o in validated.items():g["units"][uid]["order"]=o
+
+def import_orders(g,side,packet):
+    if not isinstance(packet,dict) or packet.get("side")!=side or "turn" not in packet:
+        raise RuleError("Order packet must specify the selected side and current turn.")
+    if packet.get("version",VERSION)!=VERSION:raise RuleError("Unsupported order version.")
+    submit_orders(g,side,packet.get("orders"),turn=packet["turn"])
+
+def commit(g,side):
+    if side not in SIDES or g["phase"]!="planning":raise RuleError("Cannot commit now.")
+    g["committed"][side]=True
+
+def uncommit(g,side):
+    if side not in SIDES or g["phase"]!="planning":raise RuleError("Cannot revise now.")
+    if all(g["committed"].values()):raise RuleError("Both plans are already committed.")
+    g["committed"][side]=False
+
+def engagement_of(g,uid):
+    for e in g["engagements"].values():
+        if any(uid in e["members"][s] for s in SIDES):
+            return e
+    return None
+
+def occupancy(g):
+    result=defaultdict(list)
+    for u in g["units"].values():
+        if alive(u):result[pos(u)].append(u)
+    return result
+
+def recalc_order(g,u):
+    o=u["order"]
+    if o["type"]=="hold" or o["target"] is None:return
+    if pos(u)==tuple(o["target"]):
+        u["order"]=hold();return
+    try:o["path"]=pathfind(g,pos(u),tuple(o["target"]));o["progress"]=0
+    except RuleError:u["order"]=hold()
+
+def can_enter(g,u,dest,occ=None):
+    occ=occupancy(g) if occ is None else occ
+    there=occ.get(dest,[])
+    if any(x["side"]!=u["side"] for x in there):return False
+    return not regular(u) or sum(regular(x) for x in there)<STACK_LIMIT
+
+def retreat(g,u,from_hex,forced=True):
+    """Abstract withdrawal: units already outside contact may simply break off."""
+    was_withdraw=u["order"]["type"]=="withdraw"
+    if pos(u)==tuple(from_hex):
+        tiles,roads=maps(g)
+        candidates=[p for p in neighbors(pos(u)) if edge_cost(tiles,roads,pos(u),p) is not None and can_enter(g,u,p)]
+        if candidates:
+            friends = []
+            threats = []
+            for other in g["units"].values():
+                if not alive(other) or other is u:
+                    continue
+                if other["side"] == u["side"]:
+                    friends.append(pos(other))
+                elif regular(other) and distance(pos(other), pos(u)) == 1:
+                    threats.append(pos(other))
+
+            def retreat_rank(dest):
+                exposure = sum(distance(dest, threat) <= 1 for threat in threats)
+                support = min((distance(dest, ally) for ally in friends), default=0)
+                return exposure, support, edge_cost(tiles, roads, pos(u), dest), dest
+
+            p = min(candidates, key=retreat_rank)
+            u["q"],u["r"]=p
+        elif forced:
+            u["strength"]=0
+            event(g,[u["side"]],f'{u["name"]} could not disengage and is removed.',"combat",pos(u))
+        else:
+            return False
+    u["cohesion"]=max(0,round(u["cohesion"]-(8 if forced else 3),2))
+    u["cooldown"]=3
+    if was_withdraw and alive(u):recalc_order(g,u)
+    else:u["order"]=hold()
+    if alive(u):
+        event(g, [u["side"]], f'{u["name"]} broke contact at {u["q"]},{u["r"]}.', "combat", from_hex)
+    return True
+
+def start_contact(g,t,units):
+    existing=next((e for e in g["engagements"].values() if tuple(e["hex"])==t),None)
+    members={s:[] for s in SIDES}
+    for u in units:
+        current=engagement_of(g,u["id"])
+        if alive(u) and regular(u) and (current is None or current is existing):
+            if u["id"] not in members[u["side"]]:members[u["side"]].append(u["id"])
+    if existing:
+        for s in SIDES:
+            for uid in members[s]:
+                if uid not in existing["members"][s]:
+                    existing["members"][s].append(uid)
+                    event(g,[s],f'{g["units"][uid]["name"]} joined an engagement.',"combat",t)
+        return existing
+    if not all(members.values()):return None
+    eid=str(g["next_engagement"]);g["next_engagement"]+=1
+    e={"id":eid,"hex":list(t),"members":members,"ticks":0}
+    g["engagements"][eid]=e
+    event(g,list(SIDES),f"Engagement at hex {t[0]},{t[1]}.","combat",t)
+    return e
+
+def resolve_movement(g):
+    tiles,roads=maps(g)
+    occ=occupancy(g)
+    arrivals=defaultdict(list)
+    for uid in sorted(g["units"]):
+        u=g["units"][uid];o=u["order"]
+        if not alive(u) or engagement_of(g,uid) or u["cooldown"] or not o["path"]:continue
+        t=tuple(o["path"][0]);step=edge_cost(tiles,roads,pos(u),t)
+        if step is None:
+            recalc_order(g,u);continue
+        if o["progress"] < step:
+            change_fatigue(g, u, 1)
+            o["progress"] += 1
+        if len(o["path"]) == 1 and g["tick"] < o.get("attack_tick", 0):
+            continue
+        if o["progress"]>=step:arrivals[t].append(u)
+    blocked=set()
+    # Contacts are detected against tick-start occupants before ordinary movement.
+    for t in sorted(arrivals):
+        here=occ.get(t,[]); incoming=arrivals[t]
+        everybody=here+incoming
+        sides={u["side"] for u in everybody if regular(u)}
+        existing=next((e for e in g["engagements"].values() if tuple(e["hex"])==t),None)
+        if len(sides)==2 or existing:
+            start_contact(g,t,everybody)
+            blocked.update(u["id"] for u in incoming)
+        elif len({u["side"] for u in everybody})==2:
+            # Noncombat HQs may not contest a hex. An HQ in the way evades.
+            for u in here:
+                if not regular(u) and any(regular(v) and v["side"]!=u["side"] for v in incoming):
+                    retreat(g,u,t)
+            for u in incoming:
+                if not regular(u):blocked.add(u["id"])
+    for t in sorted(arrivals):
+        for u in sorted(arrivals[t],key=lambda x:x["id"]):
+            if u["id"] in blocked or not alive(u) or engagement_of(g,u["id"]):continue
+            if not can_enter(g,u,t):
+                event(g, [u["side"]], f'{u["name"]} waiting for space at {t[0]},{t[1]}.', "movement", t)
+                continue
+            u["q"],u["r"]=t
+            o=u["order"];o["path"].pop(0);o["progress"]=0
+            u["cohesion"]=max(0,round(u["cohesion"]-.6,2))
+            event(g,[u["side"]],f'{u["name"]} moved to {t[0]},{t[1]}.',"movement",t)
+            if not o["path"]:
+                u["order"]=hold()
+                event(g,[u["side"]],f'{u["name"]} reached its destination.',"orders",t)
+
+def change_fatigue(g, unit, amount):
+    delta = amount * g["scenario"]["tick_minutes"] / 30
+    unit["fatigue"] = round(max(0, min(100, unit["fatigue"] + delta)), 2)
+
+
+def rest_or_prepare(g, unit):
+    order = unit["order"]
+    if order["type"] == "hold":
+        change_fatigue(g, unit, -2)
+        unit["cohesion"] = min(100, round(unit["cohesion"] + .55, 2))
+        unit["morale"] = min(100, round(unit["morale"] + .12, 2))
+    elif order["type"] == "defend":
+        change_fatigue(g, unit, -.5)
+        if order["prepared_minutes"] < 240:
+            order["prepared_minutes"] = min(240, order["prepared_minutes"] + g["scenario"]["tick_minutes"])
+            if order["prepared_minutes"] == 240:
+                event(g, [unit["side"]], f'{unit["name"]} completed defences (+20%).', "orders", pos(unit))
+
+
+def combat_modifiers(u, terrain, defending):
+    factors = {}
+    order = u["order"]
+    if order["type"] in ("attack", "probe"):
+        factors[order["type"]] = 1.12 if order["type"] == "attack" else .8
+    if order["stance"] != "balanced":
+        factors[order["stance"]] = 1.12 if order["stance"] == "aggressive" else .87
+    if u.get("fatigue"):
+        factors["fatigue"] = 1 - .003 * u["fatigue"]
+    if defending:
+        if order.get("prepared_minutes"):
+            factors["prepared defence"] = 1 + .2 * order["prepared_minutes"] / 240
+        factors[terrain] = {"forest":1.25, "hill":1.3, "town":1.35, "ford":1.1}.get(terrain,1.06)
+    return factors
+
+
+def approach_bonus(units, target):
+    approaches = {pos(u) for u in units if u["order"]["type"] == "attack"
+                  and distance(pos(u), target) == 1}
+    if any(distance(a, b) == 2 for a in approaches for b in approaches):
+        return {"flanking": 1.15}
+    if len(approaches) > 1:
+        return {"converging attack": 1.05}
+    return {}
+
+
+def power(u,terrain,defending):
+    p=max(.1,u["strength"]*(.45+.55*u["cohesion"]/100)*(.55+.45*u["morale"]/100)*(.8+.4*u["experience"]/100))
+    for factor in combat_modifiers(u, terrain, defending).values():
+        p *= factor
+    return p
+
+
+def resolve_combat(g,rng):
+    tiles,_=maps(g)
+    for eid in list(g["engagements"]):
+        e=g["engagements"][eid];t=tuple(e["hex"]);e["ticks"]+=1
+        before = {side: {uid: dict(g["units"][uid]) for uid in ids}
+                  for side, ids in e["members"].items()}
+        for s in SIDES:
+            for uid in list(e["members"][s]):
+                u=g["units"][uid]
+                if not alive(u):
+                    e["members"][s].remove(uid);continue
+                if u["order"]["type"]=="withdraw" or (u["order"]["type"]=="probe" and e["ticks"]>2):
+                    if retreat(g,u,t,forced=False):e["members"][s].remove(uid)
+        bonuses = {side: {} for side in SIDES}
+        fought = set()
+        if all(e["members"].values()):
+            units={s:[g["units"][uid] for uid in e["members"][s]] for s in SIDES}
+            p={s:sum(power(u,tiles[t]["terrain"],pos(u)==t) for u in units[s]) for s in SIDES}
+            for side in SIDES:
+                fought.update(e["members"][side])
+                bonuses[side] = approach_bonus(units[side], t)
+                for factor in bonuses[side].values():
+                    p[side] *= factor
+            for s in SIDES:
+                pressure=p[enemy(s)]/(p[s]+p[enemy(s)])
+                for u in units[s]:
+                    change_fatigue(g, u, 3)
+                    intensity={"cautious":.85,"balanced":1,"aggressive":1.15}[u["order"]["stance"]]
+                    casualty=(.25+1.35*pressure)*rng.uniform(.7,1.3)*intensity
+                    stress=(1.4+5.6*pressure)*rng.uniform(.8,1.2)*intensity
+                    u["strength"]=max(0,round(u["strength"]-casualty,2))
+                    u["cohesion"]=max(0,round(u["cohesion"]-stress,2))
+                    u["morale"]=max(0,round(u["morale"]-(.4+1.5*pressure)*rng.uniform(.8,1.2),2))
+                    if u["strength"]<8 or u["cohesion"]<25 or u["morale"]<24:
+                        if u["strength"]<8:u["strength"]=0
+                        e["members"][s].remove(u["id"])
+                        if alive(u):
+                            reason = "cohesion below 25" if u["cohesion"] < 25 else "morale below 24"
+                            event(g, [s], f'{u["name"]} forced to retreat due to {reason}.', "combat", t)
+                            retreat(g,u,t)
+                        else:event(g,[s],f'{u["name"]} is no longer combat effective.',"combat",pos(u))
+                    elif u["order"]["stance"]=="cautious" and u["cohesion"]<48:
+                        if retreat(g,u,t,forced=False):e["members"][s].remove(u["id"])
+        for side, participants in before.items():
+            lines = []
+            details = []
+            for uid, initial in participants.items():
+                unit = g["units"][uid]
+                changes = " · ".join(
+                    f"{field} {initial[field]:g} → {unit[field]:g}"
+                    for field in ("strength", "cohesion", "morale", "fatigue")
+                )
+                factors = {}
+                if uid in fought:
+                    factors = combat_modifiers(initial, tiles[t]["terrain"], pos(initial) == t)
+                    factors.update(bonuses[side])
+                details.append({"id":uid, "name":unit["name"], "factors":factors,
+                                "changes":{field:[initial[field], unit[field]]
+                                           for field in ("strength", "cohesion", "morale", "fatigue")}})
+                role = initial["order"]["type"]
+                if pos(initial) == t:
+                    role += " defending " + tiles[t]["terrain"]
+                lines.append(f'{unit["name"]} ({role}, {initial["order"]["stance"]}) · {changes}')
+            event(g, [side], " / ".join(lines), "battle", t)
+            outcome = "In contact"
+            if not e["members"][side]:
+                outcome = "Friendly formations out of contact"
+            elif not e["members"][enemy(side)]:
+                outcome = "Enemy contact broken"
+            g["events"][-1].update(engagement=eid, details=details, outcome=outcome)
+        if not all(e["members"].values()):
+            for s in SIDES:
+                msg="Enemy contact broken. Friendly formations remain available." if e["members"][s] else "Contact ended; friendly units disengaged."
+                event(g,[s],msg,"combat",t)
+            del g["engagements"][eid]
+
+def visibility(g,side):
+    tiles,_=maps(g)
+    own=[u for u in g["units"].values() if u["side"]==side and alive(u)]
+    visible=set()
+    for u in own:
+        radius=1 if not regular(u) or tiles[pos(u)]["terrain"]=="forest" else 2
+        for q in range(u["q"]-radius,u["q"]+radius+1):
+            for r in range(u["r"]-radius,u["r"]+radius+1):
+                p=(q,r)
+                if p in tiles and distance(p,pos(u))<=radius:visible.add(p)
+    # Engagements are contacts even if their participants are not on the target.
+    for e in g["engagements"].values():
+        if e["members"][side]:
+            for uid in e["members"][enemy(side)]:
+                if alive(g["units"][uid]):visible.add(pos(g["units"][uid]))
+    return visible
+
+def update_intelligence(g, report=True):
+    for side in SIDES:
+        visible=visibility(g,side);contacts=g["contacts"][side]
+        seen=set()
+        for u in g["units"].values():
+            if u["side"]==side or not alive(u) or pos(u) not in visible:continue
+            uid=u["id"];seen.add(uid);first=uid not in contacts
+            # Stable approximate observations; never export opponent's actual strength/order.
+            fraction=u["strength"]/max(1,u["max_strength"])
+            band="high" if fraction>=.7 else ("reduced" if fraction>=.3 else "low")
+            contacts[uid]={"contact_id":contacts[uid]["contact_id"] if not first else f"C-{len(contacts)+1:02d}","kind":u["kind"],"q":u["q"],"r":u["r"],
+                           "strength_estimate":band,"last_seen_turn":g["turn"],
+                           "last_seen_tick":g["tick"],"current":True}
+            if first and report:event(g,[side],f'New reported {u["kind"]} contact.',"intelligence",pos(u))
+        for uid,c in contacts.items():
+            if uid not in seen:c["current"]=False
+
+def scores(g):
+    occ=occupancy(g);result={}
+    for s in SIDES:
+        held=[o for o in g["scenario"]["objectives"] if any(u["side"]==s and regular(u) for u in occ.get(pos(o),[]))]
+        units=[u for u in g["units"].values() if u["side"]==s and regular(u)]
+        preserve=round(30*sum(u["strength"] for u in units)/max(1,sum(u["max_strength"] for u in units)),1)
+        result[s]={"objectives":sum(o["points"] for o in held),"preservation":preserve,"total":round(sum(o["points"] for o in held)+preserve,1)}
+    return result
+
+def resolve_turn(g):
+    if g["phase"]!="planning" or not all(g["committed"].values()):
+        raise RuleError("Both sides must commit before resolution.")
+    g["phase"]="resolving";g["tick"]=0
+    ticks=int(g["scenario"]["turn_hours"]*60/g["scenario"]["tick_minutes"])
+    rng=random.Random(g["seed"]*1000003+g["turn"])
+    g["replay"] = {side: [] for side in SIDES}
+    record_frame(g)
+    for t in range(1,ticks+1):
+        g["tick"]=t
+        for u in g["units"].values():
+            if not alive(u):continue
+            if u["cooldown"]:u["cooldown"]-=1
+            if not engagement_of(g, u["id"]):
+                rest_or_prepare(g, u)
+        resolve_movement(g)
+        for unit in g["units"].values():
+            order = unit["order"]
+            if order.get("attack_tick") == t:
+                del order["attack_tick"]
+                contact = engagement_of(g, unit["id"])
+                if not contact or contact["hex"] != order["target"]:
+                    event(g, [unit["side"]], f'{unit["name"]} missed the attack time.', "orders", order["target"])
+        resolve_combat(g,rng)
+        update_intelligence(g)
+        record_frame(g)
+    for s in SIDES:
+        event(g,[s],f'Turn {g["turn"]} resolved.',"turn")
+    if g["turn"]>=g["scenario"]["max_turns"]:
+        g["phase"]="ended";g["result"]=scores(g)
+    else:
+        g["turn"]+=1;g["tick"]=0;g["phase"]="planning"
+        g["committed"]={s:False for s in SIDES}
+    validate_state(g)
+    return g
+
+def battlefield(g,side):
+    if side not in SIDES:raise RuleError("Unknown side.")
+    sc=g["scenario"]
+    own=[]
+    tiles, roads = maps(g)
+    for u in g["units"].values():
+        if u["side"]!=side:continue
+        detail=copy.deepcopy(u)
+        e=engagement_of(g,u["id"])
+        detail["engaged"]=bool(e);detail["engagement_hex"]=e["hex"][:] if e else None
+        if u["order"]["path"]:
+            detail["step_ticks"] = edge_cost(tiles, roads, pos(u), tuple(u["order"]["path"][0]))
+        own.append(detail)
+    vis=visibility(g,side)
+    objectives=[]
+    occ=occupancy(g)
+    for o in sc["objectives"]:
+        item=copy.deepcopy(o);p=pos(o)
+        if any(u["side"]==side and regular(u) for u in occ.get(p,[])):owner=side
+        elif p in vis:
+            owner=next((u["side"] for u in occ.get(p,[]) if regular(u)),None)
+        else:owner="unknown"
+        item["observed_owner"]=owner;objectives.append(item)
+    return {"turn":g["turn"], "tick":g["tick"], "objectives":objectives, "units":own,
+            "contacts":copy.deepcopy(list(g["contacts"][side].values())),
+            "visible_hexes":[list(p) for p in sorted(vis)]}
+
+
+def record_frame(g):
+    for side in SIDES:
+        frame = battlefield(g, side)
+        entries = []
+        for entry in reversed(g["events"]):
+            if (entry["turn"], entry["tick"]) != (g["turn"], g["tick"]):
+                break
+            if side in entry["sides"] and g["tick"]:
+                entries.append({k:copy.deepcopy(v) for k,v in entry.items() if k != "sides"})
+        frame["events"] = entries[::-1]
+        g["replay"][side].append(frame)
+
+
+def observation(g,side):
+    sc = g["scenario"]
+    return {**battlefield(g,side), "version":VERSION, "side":side,
+            "replay_turn":g["replay"][side][0]["turn"] if g.get("replay", {}).get(side) else None,
+            "phase":g["phase"],"committed":dict(g["committed"]),
+            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides")},
+            "battles":[{k:copy.deepcopy(v) for k,v in entry.items() if k!="sides"}
+                       for entry in g["events"] if side in entry["sides"] and entry["kind"] in ("combat", "battle")][-300:],
+            "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],
+            "result":copy.deepcopy(g["result"]),
+            "order_schema":{"version":VERSION,"side":side,"turn":g["turn"],"orders":[{"unit_id":"<friendly unit id>","type":"march","target":[0,0],"stance":"balanced"}]},
+            "rules":{"attack_tick":"Optional attack arrival tick this turn, starting at 1. Use the same tick and target to coordinate.",
+                     "order_types":sorted(DO),"stances":sorted(STANCES),"terrain_travel_ticks":COST,"stack_limit_divisions":STACK_LIMIT,
+                     "path":"Optional adjacent hex list ending at target; omitted = pathfinding. Hold and Defend have no target. Defend builds up to +20% over four hours. Hold recovers fatigue faster. Omitted units retain their existing orders."}}
+
+def local_orders(g,side):
+    """Transparent test opponent using only side observation and public map."""
+    obs=observation(g,side)
+    result=[]
+    objs=obs["objectives"]
+    if not objs:return result
+    claimed=defaultdict(int)
+    for u in sorted(obs["units"],key=lambda x:x["id"]):
+        if not alive(u) or not regular(u):continue
+        if u["engaged"]:
+            if u["cohesion"]<35:
+                tiles,roads=maps(g)
+                opts=[p for p in neighbors(pos(u)) if edge_cost(tiles,roads,pos(u),p) is not None]
+                if opts:
+                    result.append({"unit_id":u["id"],"type":"withdraw","target":list(min(opts,key=lambda p:distance(p,tuple(u["engagement_hex"]))*-1)),"stance":"cautious"})
+            continue
+        goal=min(objs,key=lambda o:(distance(pos(u),pos(o))+4*claimed[pos(o)],-o["points"],pos(o)))
+        claimed[pos(goal)]+=1
+        if u["fatigue"] >= 75 or u["cohesion"] < 35:
+            result.append({"unit_id":u["id"], "type":"hold"})
+            continue
+        if pos(u)==pos(goal):
+            result.append({"unit_id":u["id"], "type":"defend"})
+            continue
+        # Limit allocations and choose nearby passable positions if goal is already crowded.
+        target=pos(goal)
+        if claimed[target]>2:
+            tiles,roads=maps(g)
+            opts=[p for p in neighbors(target) if p in tiles and tiles[p]["terrain"] in COST and claimed[p]<2]
+            if opts:target=min(opts,key=lambda p:(distance(pos(u),p),p));claimed[target]+=1
+        if target==pos(u):continue
+        try:pathfind(g,pos(u),target)
+        except RuleError:continue
+        if u["order"]["target"]==list(target):continue
+        result.append({"unit_id":u["id"],"type":"march","target":list(target),"stance":"balanced"})
+    return result
+
+def validate_state(g):
+    """Invariant checks also used for local save import."""
+    try:
+        if g["version"]!=VERSION or g["phase"] not in ("planning","resolving","ended"):raise RuleError("Unsupported save.")
+        if not isinstance(g["turn"],int) or g["turn"]<1:raise RuleError("Invalid turn.")
+        if set(g["committed"])!=set(SIDES) or any(type(v) is not bool for v in g["committed"].values()):raise RuleError("Invalid commit state.")
+        tiles,_=maps(g)
+        if not tiles:raise RuleError("Empty map.")
+        seen=set()
+        for uid,u in g["units"].items():
+            if uid!=u["id"] or u["side"] not in SIDES or u["kind"] not in KINDS:raise RuleError("Invalid unit identity.")
+            if pos(u) not in tiles or tiles[pos(u)]["terrain"] not in COST:raise RuleError("Unit is off map or impassable terrain.")
+            for field in ("strength","cohesion","morale","experience","max_strength"):
+                if not isinstance(u[field],(int,float)) or not 0<=u[field]<=10000:raise RuleError("Invalid unit metric.")
+            if u["strength"]>u["max_strength"] or any(u[k]>100 for k in ("cohesion","morale","experience")):raise RuleError("Invalid unit bounds.")
+            o=u["order"]
+            if o["type"] not in DO or o["stance"] not in STANCES or not isinstance(o["path"],list):raise RuleError("Invalid saved order.")
+            fatigue = u.setdefault("fatigue", 0)
+            if type(fatigue) not in (int, float) or not 0 <= fatigue <= 100:
+                raise RuleError("Invalid fatigue.")
+            if o["type"] == "defend":
+                minutes = o.get("prepared_minutes")
+                if not regular(u) or o["path"] or o["target"] is not None or type(minutes) not in (int, float) or not 0 <= minutes <= 240:
+                    raise RuleError("Invalid defensive position.")
+            elif "prepared_minutes" in o:
+                raise RuleError("Preparation requires Defend.")
+            check_attack_time(g, o)
+            prev=pos(u)
+            for step in o["path"]:
+                p=point(step)
+                if p not in tiles or tiles[p]["terrain"] not in COST or distance(prev,p)!=1:raise RuleError("Invalid saved route.")
+                prev=p
+        for e in g["engagements"].values():
+            if not all(e["members"].get(s) for s in SIDES):raise RuleError("Empty engagement.")
+            if tuple(e["hex"]) not in tiles:raise RuleError("Invalid engagement location.")
+            for s in SIDES:
+                for uid in e["members"][s]:
+                    u=g["units"][uid]
+                    if uid in seen or not regular(u) or not alive(u) or u["side"]!=s:raise RuleError("Invalid engagement membership.")
+                    seen.add(uid)
+        for p,units in occupancy(g).items():
+            if len({u["side"] for u in units})>1:raise RuleError("Opposing units share a hex.")
+            if sum(regular(u) for u in units)>STACK_LIMIT:raise RuleError("Stacking violation.")
+        if "replay" in g:
+            for side in SIDES:
+                frames = g["replay"][side]
+                if not isinstance(frames, list):
+                    raise RuleError("Invalid replay.")
+                for tick, frame in enumerate(frames):
+                    if frame["tick"] != tick or any(u["side"] != side for u in frame["units"]):
+                        raise RuleError("Invalid replay frame.")
+        if set(g["contacts"])!=set(SIDES) or not isinstance(g["events"],list):raise RuleError("Invalid intelligence data.")
+    except (KeyError,TypeError,AttributeError,IndexError) as exc:
+        raise RuleError("Malformed game state.") from exc
+    return True

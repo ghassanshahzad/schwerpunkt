@@ -1,0 +1,686 @@
+"use strict";
+const $=id=>document.getElementById(id);
+const SIDE_COL={blue:"#426983",red:"#a2615c"};
+const TERRAIN={plain:"#d0c8aa",forest:"#9ba685",hill:"#bdb19b",town:"#b9b39e",river:"#87a4ad",ford:"#9db5b2"};
+const S=28, SQ=Math.sqrt(3);
+let state=null,selected=null,plotting=false,busy=false,fog=true,coords=false;
+let tiles=new Map(),visible=new Set(),camera={x:0,y:0,z:1},drag=null,hover=null,firstFit=true;
+const canvas=$("map"), ctx=canvas.getContext("2d");
+const key=(q,r)=>q+","+r;
+const title=s=>s?String(s).replace(/(^|\s)\S/g,c=>c.toUpperCase()):"";
+function node(tag,text,cls){
+  const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;
+}
+function locate(q,r){return {x:S*SQ*(q+r/2),y:S*1.5*r}}
+function setStatus(text,error=false){$("status").textContent=text;$("status").classList.toggle("error",error)}
+async function json(url,body){
+  const res=await fetch(url,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const data=await res.json();
+  if(!res.ok)throw Error(data.error||"Request failed.");
+  return data;
+}
+let replay = null;
+let playback = null;
+let preview = null;
+const help = {
+  Fatigue: "Each 10 fatigue costs 3% power. Per half-hour, travel adds 1 and combat adds 3. Hold removes 2 and Defend removes 0.5 outside contact.",
+  Strength: "Combat power scales with strength. Below 8 after losses, the formation is removed.",
+  Cohesion: "Low cohesion reduces power. Below 25 after combat losses forces retreat. Hold outside combat to recover.",
+  Morale: "Low morale reduces power. Below 24 after combat losses forces retreat.",
+  balanced: "Standard combat power and losses.",
+  aggressive: "+12% power, +15% casualty and cohesion loss rates.",
+  cautious: "−13% power, −15% casualty and cohesion loss rates. Attempts to disengage below 48 cohesion.",
+};
+function guidance() {
+  if (replay) return "Replay · Select a counter to inspect its state. Escape returns to live play.";
+  if (!canEdit()) return state.phase === "ended" ? "Scenario complete." : "Revise committed orders to edit this side’s plan.";
+  const units = formations();
+  const hqs = units.filter(u => ["army", "corps"].includes(u.kind));
+  if (hqs.length) return hqs.map(u => u.name).join(", ") + " · HQs cannot attack, probe or prepare defences. Ctrl-click roster entries to change the group.";
+  const engaged = units.filter(u => u.engaged);
+  if (engaged.length) return engaged.map(u => u.name).join(", ") + " · In contact. Timed attacks require disengagement first.";
+  if (units.some(u => u.cohesion < 25)) return "Attack allowed. Cohesion below 25 after losses forces retreat. Hold to recover outside combat.";
+  if (units.length > 1) return units.length + " selected · A shared attack time works from one hex. Flanking needs different approaches.";
+  return "Ctrl-click to group · Click again to cycle a stack · Right-click a destination to preview orders";
+}
+let group = new Set();
+function formations() {
+  return state.units.filter(unit => group.has(unit.id) && unit.strength > 0);
+}
+function turnTime(tick) {
+  const minutes = tick * state.scenario.tick_minutes;
+  return "+" + Math.floor(minutes / 60) + "h" + String(minutes % 60).padStart(2, "0");
+}
+function issueGroup(orders) {
+  const packet = {side: state.side, turn: state.turn, orders};
+  mutate("/api/import", {packet}, "Orders issued to " + orders.length + " formation(s).");
+}
+const meanings = {
+  march: "Follow the route. Fight if intercepted.",
+  attack: "Gain 12% combat power. Choose a shared arrival time or attack as soon as ready.",
+  probe: "Fight at 80% power. Attempt to leave after two engagement ticks.",
+  withdraw: "Try to break contact before following the route.",
+  defend: "Prepare this hex for +5% defensive power per quiet hour, up to +20%. Changing orders clears preparation.",
+  hold: "Cancel movement and recover outside combat. Existing orders otherwise persist."
+};
+function selectedUnit(){return state?.units.find(u=>u.id===selected&&u.strength>0)}
+function canEdit(){return state&&state.phase==="planning"&&!state.committed[state.side]&&!busy}
+function refresh(){
+  if(!state)return;
+  if(!selectedUnit()){selected=state.units.find(u=>u.strength>0&&u.kind==="infantry")?.id||null;plotting=false;}
+  if (!group.has(selected)) group.clear();
+  if (selected) group.add(selected);
+  group = new Set(formations().map(unit => unit.id));
+  $("scenario-name").textContent=state.scenario.name;
+  $("turn-label").textContent=state.phase==="ended"?"Scenario complete":`Turn ${state.turn} / ${state.scenario.max_turns} · ${state.scenario.turn_hours}h planning interval`;
+  $("scale-label").textContent=`${state.scenario.hex_km} km / hex`;
+  $("side").value=state.side;
+  for(const o of $("side").options)o.textContent=state.scenario.sides[o.value].name;
+  $("brief").textContent=state.scenario.sides[state.side].brief;
+  $("army-count").textContent=`${state.units.filter(u=>u.strength>0).length} counters`;
+  tiles=new Map(state.scenario.tiles.map(t=>[key(t.q,t.r),t]));
+  visible=new Set(state.visible_hexes.map(p=>key(...p)));
+  renderUnits();renderDetail();renderOperations();
+  $("replay").disabled = busy || !state.replay_turn;
+  $("replay").textContent = replay ? (replay.auto ? "Skip" : "Exit replay") : state.replay_turn ? "Replay T" + state.replay_turn : "Replay";
+  $("replay").title = state.replay_turn ? "Review the last resolved turn from your side" : "Available after the first resolution";
+  $("side").disabled=busy || !!replay;
+  $("export").disabled=busy;$("import").disabled=!canEdit();$("save").disabled=busy;$("load").disabled=busy;$("reset").disabled=busy;
+  if (replay) {
+    for (const id of ["save","load","reset","export"]) $(id).disabled = true;
+    $("turn-label").textContent = "Replay · Turn " + state.turn + " · " + turnTime(state.tick);
+  }
+  if(firstFit){fitMap();firstFit=false}else draw();
+}
+function renderUnits(){
+  const list=$("unit-list");list.replaceChildren();
+  function add(u,level){
+    const row=node("button",undefined,"unit-row"+(level===2?" division":"")+(group.has(u.id)?" selected":""));
+    const symbol=node("span",u.kind==="army"?"A":u.kind==="corps"?"HQ":u.kind==="cavalry"?"C":"×","unit-symbol "+u.side);
+    row.append(symbol,node("span",u.name,"unit-name"),node("span",u.strength<=0?"lost":u.engaged?"contact":u.order.type==="hold"?"hold":u.order.type,"info"));
+    row.disabled=u.strength<=0;row.addEventListener("click",event=>selectUnit(u.id,true,event.ctrlKey || event.metaKey));list.append(row);
+  }
+  const us=state.units,roots=us.filter(u=>!u.parent||!us.some(v=>v.id===u.parent));
+  const added=new Set();
+  function tree(u,level){if(added.has(u.id))return;added.add(u.id);add(u,level);us.filter(v=>v.parent===u.id).forEach(v=>tree(v,level+1))}
+  roots.forEach(u=>tree(u,0));us.filter(u=>!added.has(u.id)).forEach(u=>add(u,0));
+}
+function selectUnit(id,center=false,extend=false){
+  if (!extend) group.clear();
+  if (group.has(id) && group.size > 1) group.delete(id);
+  else group.add(id);
+  selected = [...group].at(-1);plotting=false;const u=selectedUnit();
+  if(u){
+    $("order-type").value=u.order.type==="hold"?"march":u.order.type;
+    if (group.size > 1) $("order-type").value = "attack";
+    $("stance").value=u.order.stance;
+    if(center){
+      const p=locate(u.q,u.r),w=canvas.clientWidth,h=canvas.clientHeight;
+      const x=p.x*camera.z+camera.x,y=p.y*camera.z+camera.y;
+      if(x<60||y<60||x>w-60||y>h-60){camera.x=w/2-p.x*camera.z;camera.y=h/2-p.y*camera.z}
+    }
+  }
+  renderUnits();renderDetail();draw();
+}
+function metric(parent,name,amount,max=100){
+  const wrap=node("div",undefined,"metric"),lab=node("div",undefined,"metric-label");
+  wrap.title = help[name];
+  wrap.tabIndex = 0;
+  wrap.onmouseenter = wrap.onfocus = () => $("guidance").textContent = wrap.title;
+  wrap.onmouseleave = wrap.onblur = () => $("guidance").textContent = guidance();
+  lab.append(node("span",name),node("span",amount+"/"+max));
+  const track=node("div",undefined,"track"),bar=node("span");bar.style.width=Math.max(0,Math.min(100,amount/max*100))+"%";if(name === "Fatigue" ? amount >= 60 : amount/max < .4)bar.className="warn";
+  track.append(bar);wrap.append(lab,track);parent.append(wrap);
+}
+function renderDetail(){
+  const panel=$("unit-detail"),u=selectedUnit();panel.replaceChildren();
+  $("guidance").textContent = guidance();
+  $("order-form").hidden=!u || !!replay;
+  if(!u){panel.append(node("p","Select a counter or formation.","muted"));return}
+  if (group.size > 1) panel.append(node("strong", group.size + " selected · " + formations().map(v=>v.name).join(", ")));
+  panel.append(node("h3",u.name),node("div",`${title(u.kind)} · Hex ${u.q},${u.r}${u.engaged?" · IN CONTACT":""}`,"sub"));
+  metric(panel,"Strength",u.strength,u.max_strength);metric(panel,"Cohesion",u.cohesion);metric(panel,"Morale",u.morale);
+  metric(panel, "Fatigue", u.fatigue ?? 0);
+  const o=u.order;
+  if (o.type === "defend") {
+    panel.append(node("div", "Prepared defence +" + o.prepared_minutes / 12 + "% of 20%"));
+  }
+  panel.append(node("div",`Experience ${Math.round(u.experience)} · ${title(o.stance)}`,"muted"),
+    node("div",`Order: ${title(o.type)}${o.target?" → "+o.target.join(", "):""}`,"order-current"));
+  if (u.step_ticks && !u.engaged) {
+    const step = o.path[0].join(",");
+    const progress = o.progress * state.scenario.tick_minutes;
+    const total = u.step_ticks * state.scenario.tick_minutes;
+    const waiting = o.attack_tick > state.tick && o.path.length === 1 && progress >= total;
+    panel.append(node("div", waiting ? "Waiting for attack time" : "To " + step + " · " + progress + "/" + total + " min"));
+  }
+  if (o.attack_tick) panel.append(node("div", "Attack at " + turnTime(o.attack_tick)));
+  const includesHQ = formations().some(v => v.kind === "army" || v.kind === "corps");
+  for(const el of $("order-type").options)el.disabled=includesHQ&&(el.value==="attack"||el.value==="probe"||el.value==="defend");
+  if($("order-type").selectedOptions[0]?.disabled)$("order-type").value="march";
+  $("defend").disabled = !canEdit() || includesHQ;
+  $("plot").disabled=!canEdit();$("hold").disabled=!canEdit();$("order-type").disabled=!canEdit();$("stance").disabled=!canEdit();
+  $("plot").textContent=plotting?"Cancel plotting":stationary()?"Issue " + $("order-type").value + " order":"Plot destination";
+  canvas.classList.toggle("plotting",plotting);
+  $("order-hint").textContent=plotting?"Click the destination hex. The engine finds a route.":meanings[$("order-type").value];
+  $("map-tip").textContent=replay ? "T" + state.turn + " · " + turnTime(state.tick) + " · " + state.events.length + " reports" : plotting?`Plotting ${title($("order-type").value)} for ${u.name}`:"Ctrl-click to group · right-click for orders";
+}
+function renderOperations(){
+  $("battle").hidden = !!replay;
+  $("open-report").hidden = !!replay;
+  $("phase-label").closest("section").hidden = !!replay;
+  $("phase-label").textContent=state.phase==="ended"?"SCENARIO COMPLETE":"PLANNING PHASE";
+  const cs=$("commit-status");cs.replaceChildren();
+  for(const side of ["blue","red"]){
+    const r=node("div",undefined,"commit-status-row"),name=node("span");name.append(node("i",undefined,"dot "+side),document.createTextNode(state.scenario.sides[side].name));r.append(name,node("b",state.committed[side]?"Committed":"Planning"));cs.append(r);
+  }
+  $("commit").disabled=busy||state.phase!=="planning";
+  $("commit").textContent=state.committed[state.side]?"Revise orders":"Commit orders";
+  $("auto").disabled=busy||state.phase!=="planning";
+  const obj=$("objectives-list");obj.replaceChildren();
+  for(const o of state.objectives){
+    const row=node("button",undefined,"objective-row unit-row");
+    const owner=o.observed_owner,own=owner==="unknown"?"Unobserved":owner===null?"Unoccupied":state.scenario.sides[owner].name;
+    const name=node("span",undefined,"name");name.append(node("span",o.name),node("div",own,"owner"));row.append(node("i",undefined,"dot "+(owner==="blue"||owner==="red"?owner:"")),name,node("span",o.points+" VP","pts"));
+    row.addEventListener("click",()=>{const p=locate(o.q,o.r);camera.x=canvas.clientWidth/2-p.x*camera.z;camera.y=canvas.clientHeight/2-p.y*camera.z;draw()});obj.append(row);
+  }
+  const res=$("results");res.replaceChildren();
+  if(state.result){res.append(node("h3","Final score"));for(const [s,v] of Object.entries(state.result)){const row=node("div",undefined,"score");row.append(node("span",state.scenario.sides[s].name),node("b",v.total.toFixed(1)));res.append(row,node("div",`Objectives ${v.objectives} · Preservation ${v.preservation}`,"muted"))}}
+  $("open-report").disabled = !state.battles.some(entry => entry.engagement);
+  const battle = $("battle");
+  const previous = replay ? "" : battle.value;
+  battle.replaceChildren(new Option("All reports", ""));
+  const locations = new Set();
+  for (const entry of [...state.battles].reverse()) {
+    if (!entry.hex || entry.kind !== "battle") continue;
+    const id = entry.hex.join(",");
+    if (locations.has(id)) continue;
+    locations.add(id);
+    const objective = state.objectives.find(o => key(o.q, o.r) === id);
+    battle.add(new Option(objective?.name || "Hex " + id, id));
+  }
+  if (locations.has(previous)) battle.value = previous;
+  renderReports();
+}
+function renderReports() {
+  const location = $("battle").value;
+  const reports = location ? state.battles.filter(e => e.hex?.join(",") === location) : replay ? state.events : [...state.events].reverse();
+  const events=$("events");events.replaceChildren();$("report-count").textContent=reports.length;
+  if(!reports.length)events.append(node("p",replay ? "No new reports this interval." : "No reports yet. Submit orders to resolve the first turn.","muted"));
+  for(const e of reports){
+    const row=node("div",undefined,"event "+e.kind);
+    const clock=`${Math.floor(e.tick*state.scenario.tick_minutes/60).toString().padStart(2,"0")}:${(e.tick*state.scenario.tick_minutes%60).toString().padStart(2,"0")}`;
+    row.append(node("time",`Turn ${e.turn} · +${clock}`),node("span",e.message));events.append(row);
+  }
+}
+async function mutate(path,payload,message){
+  if(busy || replay)return;
+  busy=true;refresh();setStatus("Working…");
+  const oldTurn = state.turn;
+  try {
+    state = await json(path, {side:state.side, ...payload});
+    plotting = false;
+    if (["/api/commit", "/api/local-opponent"].includes(path) && state.replay_turn === oldTurn) {
+      await loadReplay(true);
+    } else {
+      setStatus(message || "Orders updated.");
+    }
+  }
+  catch(e){setStatus(e.message,true)}
+  finally {
+    busy = false;
+    if (replay) {
+      showFrame(0);
+      playReplay();
+    } else refresh();
+  }
+}
+async function switchSide(){
+  if(busy)return;const next=$("side").value;
+  busy=true;plotting=false;selected=null;
+  try{state=await json("/api/view?side="+encodeURIComponent(next));setStatus("Commander viewpoint changed.");}
+  catch(e){setStatus(e.message,true)}
+  finally{busy=false;refresh()}
+}
+function hexPath(x,y,size=S){
+  ctx.beginPath();for(let i=0;i<6;i++){const a=(i*60-30)*Math.PI/180,px=x+Math.cos(a)*size,py=y+Math.sin(a)*size;i?ctx.lineTo(px,py):ctx.moveTo(px,py)}ctx.closePath();
+}
+function fitMap(){
+  if(!state)return;
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  if(!w||!h)return;
+  const a=locate(0,0),b=locate(state.scenario.width-1,state.scenario.height-1);
+  camera.z=Math.min((w-32)/(b.x-a.x+2*S),(h-32)/(b.y-a.y+2*S));
+  camera.x=w/2-(a.x+b.x)/2*camera.z;camera.y=h/2-(a.y+b.y)/2*camera.z;draw();
+}
+function draw(){
+  const w=canvas.clientWidth,h=canvas.clientHeight,ratio=window.devicePixelRatio||1;
+  if(!w||!h)return;
+  if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio)}
+  ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);ctx.fillStyle="#a8a993";ctx.fillRect(0,0,w,h);
+  if(!state)return;
+  ctx.translate(camera.x,camera.y);ctx.scale(camera.z,camera.z);
+  for(const t of state.scenario.tiles){
+    const p=locate(t.q,t.r);
+    hexPath(p.x,p.y);ctx.fillStyle=TERRAIN[t.terrain]||TERRAIN.plain;ctx.fill();ctx.strokeStyle="#808676";ctx.lineWidth=.65;ctx.stroke();
+    // Restrained cartographic hatching, purely illustrative and generated.
+    ctx.save();hexPath(p.x,p.y,S-1);ctx.clip();
+    if(t.terrain==="forest"){
+      ctx.fillStyle="#738568";for(let j=0;j<5;j++){const x=p.x+((t.q*17+t.r*13+j*23)%37)-18,y=p.y+((t.r*19+j*11)%37)-18;ctx.beginPath();ctx.moveTo(x,y-4);ctx.lineTo(x-3,y+3);ctx.lineTo(x+3,y+3);ctx.closePath();ctx.fill()}
+    }else if(t.terrain==="hill"){
+      ctx.strokeStyle="#94866e";ctx.lineWidth=.8;for(let j=0;j<3;j++){ctx.beginPath();ctx.ellipse(p.x,p.y+2,7+j*5,3+j*3,0,3.1,6.15);ctx.stroke()}
+    }else if(t.terrain==="town"){
+      ctx.fillStyle="#827965";for(let j=0;j<4;j++)ctx.fillRect(p.x-9+(j%2)*11,p.y-8+Math.floor(j/2)*10,7,6);
+    }else if(t.terrain==="river"||t.terrain==="ford"){
+      ctx.strokeStyle="#6e919a";ctx.lineWidth=.9;for(let j=-1;j<2;j++){ctx.beginPath();ctx.moveTo(p.x-15,p.y+j*10);ctx.quadraticCurveTo(p.x,p.y+j*10-4,p.x+15,p.y+j*10);ctx.stroke()}
+    }
+    ctx.restore();
+  }
+  ctx.lineCap="round";
+  for(const [a,b] of state.scenario.roads){const p=locate(...a),q=locate(...b);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.strokeStyle="#8d8067";ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle="#e6d9a8";ctx.lineWidth=2.9;ctx.stroke()}
+  if(fog){ctx.fillStyle="rgba(49,61,60,.21)";for(const t of state.scenario.tiles)if(!visible.has(key(t.q,t.r))){const p=locate(t.q,t.r);hexPath(p.x,p.y);ctx.fill()}}
+  for(const t of state.scenario.tiles){
+    const p=locate(t.q,t.r);
+    if(coords){ctx.font="9px monospace";ctx.fillStyle="#4c554c";ctx.textAlign="center";ctx.fillText(key(t.q,t.r),p.x,p.y-15)}
+    if(t.name){ctx.font="bold 10px system-ui";ctx.textAlign="center";ctx.strokeStyle="#ded8c0";ctx.lineWidth=2.4;ctx.strokeText(t.name,p.x,p.y+20);ctx.fillStyle="#41453a";ctx.fillText(t.name,p.x,p.y+20)}
+  }
+  for(const o of state.objectives){
+    const p=locate(o.q,o.r);ctx.beginPath();ctx.arc(p.x,p.y,19,0,2*Math.PI);ctx.lineWidth=2;ctx.strokeStyle=o.observed_owner in SIDE_COL?SIDE_COL[o.observed_owner]:"#735b35";ctx.setLineDash([4,3]);ctx.stroke();ctx.setLineDash([]);
+    ctx.font="bold 10px system-ui";ctx.textAlign="center";ctx.fillStyle="#4f421e";ctx.fillText(o.points+" VP",p.x,p.y-20);
+  }
+  if (replay) {
+    const previous = replay.frames[state.tick - 1];
+    for (const unit of state.units) {
+      const prior = previous?.units.find(v => v.id === unit.id);
+      if (prior && (prior.q !== unit.q || prior.r !== unit.r)) {
+        const start = locate(prior.q, prior.r), end = locate(unit.q, unit.r);
+        ctx.beginPath();
+        ctx.moveTo(start.x, start.y);
+        ctx.lineTo(end.x, end.y);
+        ctx.strokeStyle = SIDE_COL[state.side];
+        ctx.lineWidth = 5;
+        ctx.stroke();
+      }
+    }
+    for (const entry of state.events) {
+      if (entry.kind !== "battle" || !entry.hex) continue;
+      const point = locate(...entry.hex);
+      hexPath(point.x, point.y, S - 3);
+      ctx.strokeStyle = "#953d2b";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+  }
+  for (const u of formations()) {const p=locate(u.q,u.r);hexPath(p.x,p.y,S-2);ctx.strokeStyle="#2d4f66";ctx.lineWidth=2.5;ctx.stroke();
+    const path=preview?.get(u.id)?.path ?? u.order.path;if(path.length){
+      ctx.beginPath();ctx.moveTo(p.x,p.y);for(const step of path){const q=locate(...step);ctx.lineTo(q.x,q.y)}ctx.strokeStyle=SIDE_COL[u.side];ctx.lineWidth=3;ctx.setLineDash([7,4]);ctx.stroke();ctx.setLineDash([]);
+      const target=locate(...path[path.length-1]);ctx.beginPath();ctx.arc(target.x,target.y,9,0,2*Math.PI);ctx.strokeStyle=SIDE_COL[u.side];ctx.lineWidth=2;ctx.stroke();
+    }
+  }
+  const groups=new Map();
+  for(const c of state.contacts){const k=key(c.q,c.r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push({...c,opponent:true,side:state.side==="blue"?"red":"blue"})}
+  for (const unit of state.units.filter(u => u.strength > 0)) {
+    let q = unit.q, r = unit.r;
+    const next = replay?.destinations?.get(unit.id);
+    if (next) {
+      q += (next.q - q) * replay.fraction;
+      r += (next.r - r) * replay.fraction;
+    }
+    const k = key(q, r);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(unit);
+  }
+  for(const [k,g] of groups){
+    const [q,r]=k.split(",").map(Number),p=locate(q,r);
+    // Selected friendly unit is drawn on top of a stack.
+    g.sort((a,b)=>(group.has(a.id)?1:0)-(group.has(b.id)?1:0)||Number(!a.opponent)-Number(!b.opponent));
+    const top=g[g.length-1],n=g.length;
+    for(let i=0;i<Math.min(n-1,3);i++){ctx.fillStyle="#52605c";ctx.fillRect(p.x-19+i*3,p.y-12+i*3,39,23);ctx.strokeStyle="#d9d4c0";ctx.lineWidth=.7;ctx.strokeRect(p.x-19+i*3,p.y-12+i*3,39,23)}
+    const x=p.x-19+(n>1?4:0),y=p.y-12+(n>1?3:0);
+    ctx.save();if(top.opponent&&!top.current)ctx.globalAlpha=.61;
+    ctx.fillStyle=SIDE_COL[top.side];ctx.fillRect(x,y,38,23);ctx.lineWidth=group.has(top.id)?2:1;ctx.strokeStyle=group.has(top.id)?"#f3e6b7":"#263b3e";if(top.opponent&&!top.current)ctx.setLineDash([3,2]);ctx.strokeRect(x,y,38,23);ctx.setLineDash([]);
+    ctx.strokeStyle="#e8eee4";ctx.lineWidth=1.3;
+    if(top.opponent){ctx.fillStyle="#f3e5d4";ctx.font="bold 14px system-ui";ctx.textAlign="center";ctx.fillText("?",x+19,y+17)}
+    else if(top.kind==="army"||top.kind==="corps"){ctx.fillStyle="#f1f0e4";ctx.font="bold 10px system-ui";ctx.textAlign="center";ctx.fillText(top.kind==="army"?"ARMY":"HQ",x+19,y+15)}
+    else{ctx.beginPath();ctx.moveTo(x+4,y+4);ctx.lineTo(x+34,y+19);ctx.moveTo(x+34,y+4);ctx.lineTo(x+4,y+19);ctx.stroke();ctx.fillStyle="#e9eee6";ctx.font="bold 9px monospace";ctx.textAlign="center";ctx.fillText(top.id.split("-").at(-1),x+19,y-3)}
+    if(n>1){ctx.fillStyle="#263a3d";ctx.fillRect(x+29,y+13,13,12);ctx.fillStyle="#fff";ctx.font="bold 9px system-ui";ctx.textAlign="center";ctx.fillText(n,x+35,y+22)}
+    if(top.engaged){ctx.fillStyle="#e9a77b";ctx.beginPath();ctx.arc(x+1,y+1,4,0,2*Math.PI);ctx.fill()}
+    ctx.restore();
+  }
+  if(hover){const p=locate(hover.q,hover.r);hexPath(p.x,p.y,S-1);ctx.strokeStyle=plotting?"#f2df9c":"#f0e6c3";ctx.lineWidth=1.7;ctx.stroke()}
+}
+function hexAt(clientX,clientY){
+  const r=canvas.getBoundingClientRect(),x=(clientX-r.left-camera.x)/camera.z,y=(clientY-r.top-camera.y)/camera.z;
+  const fq=(SQ/3*x-y/3)/S,fr=(2/3*y)/S,fs=-fq-fr;
+  let q=Math.round(fq),rr=Math.round(fr),s=Math.round(fs);
+  const dq=Math.abs(q-fq),dr=Math.abs(rr-fr),ds=Math.abs(s-fs);
+  if(dq>dr&&dq>ds)q=-rr-s;else if(dr>ds)rr=-q-s;
+  return tiles.get(key(q,rr))||null;
+}
+function showHover(t){
+  hover=t;const tip=$("hex-tip");if(!t){tip.style.display="none";draw();return}
+  const own=state.units.filter(u=>u.q===t.q&&u.r===t.r&&u.strength>0),cs=state.contacts.filter(c=>c.q===t.q&&c.r===t.r);
+  const text=[`Hex ${t.q},${t.r} · ${title(t.terrain)}`,...own.map(u=>u.name),...cs.map(c=>`${c.current?"Reported":"Stale"} ${c.kind} · ${c.strength_estimate} · T${c.last_seen_turn}`)];
+  tip.textContent=text.join(" | ");tip.style.display="block";draw();
+}
+async function hexClick(t, extend){
+  if(!t||!state)return;
+  if(!extend&&plotting&&canEdit()&&selectedUnit()){
+    await plan(t);return;
+  }
+  const own=state.units.filter(u=>u.q===t.q&&u.r===t.r&&u.strength>0);
+  if(own.length){const i=own.findIndex(u=>u.id===selected);const next = extend ? own.find(v => !group.has(v.id)) || own[Math.max(i,0)] : own[(i+1)%own.length];
+    selectUnit(next.id, false, extend)}
+  else showHover(t);
+}
+function zoom(f,x=canvas.clientWidth/2,y=canvas.clientHeight/2){
+  const old=camera.z;camera.z=Math.max(.22,Math.min(2.8,old*f));camera.x=x-(x-camera.x)*camera.z/old;camera.y=y-(y-camera.y)*camera.z/old;draw();
+}
+canvas.addEventListener("pointerdown",e=>{if(e.button!==0)return;drag={x:e.clientX,y:e.clientY,cx:camera.x,cy:camera.y,moved:false};canvas.setPointerCapture(e.pointerId)});
+canvas.addEventListener("pointermove",e=>{
+  if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>4)drag.moved=true;if(drag.moved){camera.x=drag.cx+dx;camera.y=drag.cy+dy;canvas.classList.add("dragging");draw()}}
+  else if(state)showHover(hexAt(e.clientX,e.clientY));
+});
+canvas.addEventListener("pointerup",e=>{if(e.button!==0||!drag)return;const moved=drag.moved;drag=null;canvas.classList.remove("dragging");if(!moved)hexClick(hexAt(e.clientX,e.clientY), e.ctrlKey || e.metaKey)});
+canvas.addEventListener("pointercancel",()=>{drag=null;canvas.classList.remove("dragging")});
+canvas.addEventListener("pointerleave",()=>{if(!drag)showHover(null)});
+canvas.addEventListener("wheel",e=>{e.preventDefault();const r=canvas.getBoundingClientRect();zoom(Math.exp(-e.deltaY*.0015),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+new ResizeObserver(()=>{if(firstFit||!state)draw();else fitMap()}).observe($("map-wrap"));
+$("fit").onclick=fitMap;$("zoom-in").onclick=()=>zoom(1.2);$("zoom-out").onclick=()=>zoom(1/1.2);
+$("toggle-fog").onclick=()=>{fog=!fog;$("toggle-fog").textContent=fog?"Fog on":"Fog off";$("toggle-fog").setAttribute("aria-pressed",fog);draw()};
+$("toggle-grid").onclick=()=>{coords=!coords;$("toggle-grid").textContent=coords?"Coords on":"Coords off";$("toggle-grid").setAttribute("aria-pressed",coords);draw()};
+$("battle").onchange = renderReports;
+const menu = $("orders");
+$("cancel").onclick = () => menu.close();
+menu.onclose = () => {
+  preview = null;
+  plotting = false;
+  renderDetail();
+  draw();
+};
+$("intent").onchange = () => {
+  $("timing").hidden = $("intent").value !== "attack";
+  $("meaning").textContent = meanings[$("intent").value];
+};
+async function plan(tile) {
+  const unit = selectedUnit();
+  if (!canEdit() || !unit || !tile || menu.open) return;
+  const target = [tile.q, tile.r];
+  const units = formations();
+  const current = state;
+  const selection = [...group].join();
+  try {
+    const alreadyThere = units.filter(u => u.q === tile.q && u.r === tile.r);
+    if (alreadyThere.length) {
+      throw Error(alreadyThere.map(u => u.name).join(", ") + " already at destination. Remove from group or choose another hex.");
+    }
+    const routes = await Promise.all(units.map(u => json("/api/preview", {
+      side: state.side, order: {unit_id: u.id, type: "march", target}
+    })));
+    if (state !== current || !canEdit() || selection !== [...group].join() || menu.open) return;
+    preview = new Map(units.map((u, i) => [u.id, routes[i]]));
+    $("destination").textContent = units.length + " formation(s) → " + target.join(",");
+    $("estimate").replaceChildren(node("div", "Earliest arrival · clear passage"));
+    for (const u of units) {
+      const route = preview.get(u.id);
+      const eta = u.engaged ? "in contact" : route.minutes / 60 + " h · turn end " + route.end.join(",");
+      $("estimate").append(node("div", u.name + " · " + eta));
+    }
+    const timing = $("attack-time");
+    timing.replaceChildren(new Option("As ready", ""));
+    const tick = state.scenario.tick_minutes;
+    const first = Math.max(...routes.map(route => route.minutes / tick));
+    const last = state.scenario.turn_hours * 60 / tick;
+    if (!units.some(u => u.engaged)) {
+      for (let i = first; i <= last; i++) timing.add(new Option(turnTime(i), i));
+    }
+    if (units.length > 1 && timing.options.length > 1) timing.selectedIndex = 1;
+    const reasons = [];
+    for (const u of units) {
+      if (["army","corps"].includes(u.kind)) reasons.push(u.name + " is an HQ. Remove it to attack.");
+      else if (u.engaged) reasons.push(u.name + " must break contact before scheduling an attack.");
+      else if (preview.get(u.id).minutes > last * tick) reasons.push(u.name + " cannot arrive this turn. As ready continues next turn.");
+      if (u.cooldown > 1) reasons.push(u.name + " · recovery adds " + (u.cooldown - 1) * tick + " min.");
+    }
+    $("constraints").textContent = reasons.join(" ");
+    const intent = $("intent");
+    intent.replaceChildren();
+    for (const option of $("order-type").options) {
+      if (!option.disabled && !["hold","defend"].includes(option.value)) intent.add(new Option(option.text, option.value));
+    }
+    intent.value = stationary() ? "march" : $("order-type").value;
+    intent.onchange();
+    $("stances").replaceChildren();
+    for (const stance of state.rules.stances) {
+      const button = node("button", title(stance));
+      button.title = help[stance];
+      button.onclick = () => {
+        menu.close();
+        issueGroup(units.map(u => {
+          const order = {unit_id: u.id, type: intent.value, target, stance};
+          if (intent.value === "attack" && timing.value) order.attack_tick = Number(timing.value);
+          return order;
+        }));
+      };
+      $("stances").append(button);
+    }
+    draw();
+    menu.showModal();
+  } catch (error) {
+    setStatus(error.message, true);
+  }
+}
+canvas.addEventListener("contextmenu", event => {
+  event.preventDefault();
+  plan(hexAt(event.clientX, event.clientY));
+});
+$("side").onchange=switchSide;
+$("order-type").onchange=()=>{plotting=false;renderDetail()};
+function stationary() {
+  return ["hold", "defend"].includes($("order-type").value);
+}
+function issuePosition(type) {
+  if (!canEdit() || !selectedUnit()) return;
+  issueGroup(formations().map(u => ({unit_id:u.id, type, stance:$("stance").value})));
+}
+$("plot").onclick = () => {
+  if (!canEdit() || !selectedUnit()) return;
+  if (stationary()) return issuePosition($("order-type").value);
+  plotting = !plotting;
+  renderDetail();
+};
+$("defend").onclick = () => issuePosition("defend");
+$("defend").title = meanings.defend;
+$("hold").onclick = () => issuePosition("hold");
+$("commit").onclick=()=>mutate(state.committed[state.side]?"/api/uncommit":"/api/commit",{},state.committed[state.side]?"Orders open for revision.":"Orders committed.");
+$("auto").onclick=()=>mutate("/api/local-opponent",{},"Resolved with the local rules opponent.");
+$("reset").onclick=()=>{if(confirm("Start a new scenario? Unsaved progress will be lost."))mutate("/api/reset",{},"New scenario started.")};
+function download(name,data){const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=node("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+$("export").onclick=()=>{if(state){download(`observation-${state.side}-turn${state.turn}.json`,state);setStatus("Exported the selected side's intelligence.")}};
+$("save").onclick=async()=>{try{download(`wargame-save-turn${state.turn}.json`,await json("/api/save"));setStatus("Full private save exported.")}catch(e){setStatus(e.message,true)}};
+$("import").onclick=()=>$("order-file").click();$("load").onclick=()=>$("save-file").click();
+$("order-file").onchange=async e=>{const file=e.target.files[0];e.target.value="";if(!file)return;try{await mutate("/api/import",{packet:JSON.parse(await file.text())},"External orders imported.")}catch(err){setStatus(err.message,true)}};
+$("save-file").onchange=async e=>{const file=e.target.files[0];e.target.value="";if(!file)return;try{await mutate("/api/load",{save:JSON.parse(await file.text())},"Save loaded.")}catch(err){setStatus(err.message,true)}};
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&plotting){plotting=false;renderDetail()}});
+(async()=>{try{state=await json("/api/view?side=blue");refresh();setStatus("Ready. Select a division and plot a destination.")}catch(e){setStatus("Unable to connect: "+e.message,true)}})();
+
+function renderDispatch() {
+  const entries = state.battles.filter(entry => entry.engagement === $("fight").value);
+  const body = $("dispatch-body");
+  body.replaceChildren();
+  if (!entries.length) return;
+  const stamp = entry => "T" + entry.turn + " " + turnTime(entry.tick);
+  const last = entries.at(-1);
+  body.append(node("h3", last.outcome), node("p", stamp(entries[0]) + " – " + stamp(last)));
+  const totals = new Map();
+  const factors = new Map();
+  for (const entry of entries) {
+    for (const detail of entry.details) {
+      if (!totals.has(detail.id)) totals.set(detail.id, {name: detail.name, changes: {}});
+      const changes = totals.get(detail.id).changes;
+      for (const [field, [start, end]] of Object.entries(detail.changes)) {
+        changes[field] = [changes[field]?.[0] ?? start, end];
+      }
+      for (const [name, value] of Object.entries(detail.factors)) {
+        const percent = Math.round((value - 1) * 100);
+        const label = detail.name + " · " + name + " " + (percent > 0 ? "+" : "") + percent + "%";
+        if (!factors.has(label)) factors.set(label, []);
+        factors.get(label).push(stamp(entry));
+      }
+    }
+  }
+  if ($("losses").checked) {
+    const table = node("table");
+    const header = table.insertRow();
+    for (const col of ["Formation", "Strength", "Cohesion", "Morale", "Fatigue"]) header.append(node("th", col));
+    for (const unit of totals.values()) {
+      const row = table.insertRow();
+      row.insertCell().textContent = unit.name;
+      for (const field of ["strength", "cohesion", "morale", "fatigue"]) {
+        row.insertCell().textContent = unit.changes[field]?.join(" → ") ?? "—";
+      }
+    }
+    body.append(table, node("p", "Enemy losses unknown.", "muted"));
+  }
+  if ($("factors").checked) {
+    body.append(node("h3", "Friendly power modifiers"));
+    if (!factors.size) body.append(node("p", "No order, stance or terrain bonuses recorded."));
+    for (const [label, times] of factors) {
+      body.append(node("div", label + " · " + times.length + " intervals from " + times[0]));
+    }
+  }
+  if ($("history").checked) {
+    for (const entry of entries) {
+      const row = node("div", undefined, "event battle");
+      row.append(node("time", stamp(entry)), node("span", entry.message));
+      body.append(row);
+    }
+  }
+}
+$("open-report").onclick = () => {
+  const fights = new Map();
+  for (const entry of state.battles) {
+    if (entry.engagement) fights.set(entry.engagement, entry);
+  }
+  const picker = $("fight");
+  picker.replaceChildren();
+  let preferred = null;
+  for (const [id, entry] of [...fights].reverse()) {
+    const hex = entry.hex.join(",");
+    const objective = state.objectives.find(o => key(o.q, o.r) === hex);
+    picker.add(new Option("T" + entry.turn + " " + turnTime(entry.tick) + " · " + (objective?.name || "Hex " + hex), id));
+    if (hex === $("battle").value && !preferred) preferred = id;
+  }
+  if (preferred) picker.value = preferred;
+  renderDispatch();
+  $("dispatch").showModal();
+};
+for (const id of ["fight", "losses", "factors", "history"]) $(id).onchange = renderDispatch;
+
+function pauseReplay() {
+  cancelAnimationFrame(playback);
+  clearTimeout(replay.finish);
+  replay.destinations = null;
+  playback = null;
+  $("play").textContent = "Play";
+  draw();
+}
+function showFrame(index) {
+  const frame = replay.frames[index];
+  state = {...replay.live, ...frame, phase:"replay", battles:[], result:null};
+  $("timeline").value = index;
+  $("clock").textContent = turnTime(index);
+  $("back").disabled = index === 0;
+  $("forward").disabled = index === replay.frames.length - 1;
+  $("hex-tip").style.display = "none";
+  hover = null;
+  refresh();
+  $("events").scrollTop = 0;
+  if ($("forward").disabled) {
+    const finish = replay.auto && playback;
+    pauseReplay();
+    if (finish) replay.finish = setTimeout(exitReplay, 600);
+  }
+}
+function playReplay() {
+  if ($("forward").disabled) showFrame(0);
+  $("play").textContent = "Pause";
+  clearTimeout(replay.finish);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function advance() {
+    const next = replay.frames[state.tick + 1];
+    const duration = Number($("speed").value);
+    const start = performance.now();
+    replay.fraction = 0;
+    if (!reduced) replay.destinations = new Map(next.units.map(u => [u.id, u]));
+    function animate(now) {
+      const t = Math.max(0, Math.min(1, (now - start) / duration));
+      replay.fraction = t * t * (3 - 2 * t);
+      if (t < 1) {
+        if (!reduced) draw();
+        playback = requestAnimationFrame(animate);
+        return;
+      }
+      replay.destinations = null;
+      showFrame(next.tick);
+      if (playback) advance();
+    }
+    playback = requestAnimationFrame(animate);
+  }
+  advance();
+}
+function exitReplay() {
+  pauseReplay();
+  if (replay.auto) $("speed").value = replay.previousSpeed;
+  state = replay.live;
+  selected = replay.selected;
+  group = replay.group;
+  replay = null;
+  $("transport").hidden = true;
+  $("hex-tip").style.display = "none";
+  hover = null;
+  refresh();
+  setStatus("Returned to live play.");
+}
+async function loadReplay(auto) {
+  const frames = await json("/api/replay", {side:state.side});
+  if (!frames.length || frames[0].turn !== state.replay_turn) throw Error("Replay unavailable. Refresh the game.");
+  replay = {live:state, frames, selected, group:new Set(group), auto, previousSpeed:$("speed").value};
+  if (auto) $("speed").value = "200";
+  $("transport").hidden = false;
+  $("timeline").max = frames.length - 1;
+  setStatus(auto ? "Resolving turn " + state.replay_turn + " · Escape to skip" : "Replay · Reports by interval");
+}
+$("replay").onclick = async () => {
+  if (replay) return exitReplay();
+  if (busy) return;
+  busy = true;
+  plotting = false;
+  refresh();
+  try {
+    await loadReplay(false);
+  } catch (error) {
+    setStatus(error.message, true);
+  } finally {
+    busy = false;
+  }
+  if (replay) showFrame(0);
+  else refresh();
+};
+$("play").onclick = () => playback ? pauseReplay() : playReplay();
+$("back").onclick = () => { pauseReplay(); showFrame(state.tick - 1); };
+$("forward").onclick = () => { pauseReplay(); showFrame(state.tick + 1); };
+$("timeline").oninput = () => { pauseReplay(); showFrame(Number($("timeline").value)); };
+$("speed").onchange = () => {
+  if (playback) { pauseReplay(); playReplay(); }
+};
+document.addEventListener("keydown", event => {
+  if (replay && event.key === "Escape") exitReplay();
+});
+$("attack-time").title = "Elapsed time from turn start. Early units wait outside the target. As ready allows separate arrivals.";
+$("stance").title = "Stance affects combat power and losses. Movement speed stays the same.";
+$("stance").onchange = () => $("guidance").textContent = help[$("stance").value];
+$("hold").title = "Cancel the selected orders. Recover cohesion and morale outside combat.";
+$("toggle-fog").title = "Toggle visibility shading. Enemy information always comes from your side’s reports.";
+$("auto").title = "Commit your orders and resolve the entire turn against the local opponent.";
+$("plot").title = "Click a destination to preview the route and check timing before issuing orders.";

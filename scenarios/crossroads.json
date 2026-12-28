@@ -1,0 +1,2216 @@
+{
+  "id": "crossroads",
+  "name": "Crossroads",
+  "description": "Two fictional armies converge on a river corridor. Secure the central crossings while preserving your formations.",
+  "width": 18,
+  "height": 14,
+  "hex_km": 5,
+  "turn_hours": 12,
+  "tick_minutes": 30,
+  "max_turns": 10,
+  "seed": 1805,
+  "tiles": [
+    {
+      "q": 0,
+      "r": 0,
+      "terrain": "plain"
+    },
+    {
+      "q": 1,
+      "r": 0,
+      "terrain": "forest"
+    },
+    {
+      "q": 2,
+      "r": 0,
+      "terrain": "forest"
+    },
+    {
+      "q": 3,
+      "r": 0,
+      "terrain": "forest"
+    },
+    {
+      "q": 4,
+      "r": 0,
+      "terrain": "forest"
+    },
+    {
+      "q": 5,
+      "r": 0,
+      "terrain": "plain"
+    },
+    {
+      "q": 6,
+      "r": 0,
+      "terrain": "plain"
+    },
+    {
+      "q": 7,
+      "r": 0,
+      "terrain": "plain"
+    },
+    {
+      "q": 8,
+      "r": 0,
+      "terrain": "plain"
+    },
+    {
+      "q": 9,
+      "r": 0,
+      "terrain": "river"
+    },
+    {
+      "q": 10,
+      "r": 0,
+      "terrain": "plain"
+    },
+    {
+      "q": 11,
+      "r": 0,
+      "terrain": "plain"
+    },
+    {
+      "q": 12,
+      "r": 0,
+      "terrain": "hill"
+    },
+    {
+      "q": 13,
+      "r": 0,
+      "terrain": "hill"
+    },
+    {
+      "q": 14,
+      "r": 0,
+      "terrain": "hill"
+    },
+    {
+      "q": 15,
+      "r": 0,
+      "terrain": "hill"
+    },
+    {
+      "q": 16,
+      "r": 0,
+      "terrain": "hill"
+    },
+    {
+      "q": 17,
+      "r": 0,
+      "terrain": "plain"
+    },
+    {
+      "q": 0,
+      "r": 1,
+      "terrain": "plain"
+    },
+    {
+      "q": 1,
+      "r": 1,
+      "terrain": "forest"
+    },
+    {
+      "q": 2,
+      "r": 1,
+      "terrain": "forest"
+    },
+    {
+      "q": 3,
+      "r": 1,
+      "terrain": "forest"
+    },
+    {
+      "q": 4,
+      "r": 1,
+      "terrain": "forest"
+    },
+    {
+      "q": 5,
+      "r": 1,
+      "terrain": "forest"
+    },
+    {
+      "q": 6,
+      "r": 1,
+      "terrain": "forest"
+    },
+    {
+      "q": 7,
+      "r": 1,
+      "terrain": "plain"
+    },
+    {
+      "q": 8,
+      "r": 1,
+      "terrain": "plain"
+    },
+    {
+      "q": 9,
+      "r": 1,
+      "terrain": "river"
+    },
+    {
+      "q": 10,
+      "r": 1,
+      "terrain": "plain"
+    },
+    {
+      "q": 11,
+      "r": 1,
+      "terrain": "hill"
+    },
+    {
+      "q": 12,
+      "r": 1,
+      "terrain": "hill"
+    },
+    {
+      "q": 13,
+      "r": 1,
+      "terrain": "hill"
+    },
+    {
+      "q": 14,
+      "r": 1,
+      "terrain": "plain"
+    },
+    {
+      "q": 15,
+      "r": 1,
+      "terrain": "hill"
+    },
+    {
+      "q": 16,
+      "r": 1,
+      "terrain": "hill"
+    },
+    {
+      "q": 17,
+      "r": 1,
+      "terrain": "hill"
+    },
+    {
+      "q": 0,
+      "r": 2,
+      "terrain": "forest"
+    },
+    {
+      "q": 1,
+      "r": 2,
+      "terrain": "forest"
+    },
+    {
+      "q": 2,
+      "r": 2,
+      "terrain": "forest"
+    },
+    {
+      "q": 3,
+      "r": 2,
+      "terrain": "forest"
+    },
+    {
+      "q": 4,
+      "r": 2,
+      "terrain": "plain"
+    },
+    {
+      "q": 5,
+      "r": 2,
+      "terrain": "plain"
+    },
+    {
+      "q": 6,
+      "r": 2,
+      "terrain": "plain"
+    },
+    {
+      "q": 7,
+      "r": 2,
+      "terrain": "plain"
+    },
+    {
+      "q": 8,
+      "r": 2,
+      "terrain": "forest"
+    },
+    {
+      "q": 9,
+      "r": 2,
+      "terrain": "river"
+    },
+    {
+      "q": 10,
+      "r": 2,
+      "terrain": "plain"
+    },
+    {
+      "q": 11,
+      "r": 2,
+      "terrain": "hill"
+    },
+    {
+      "q": 12,
+      "r": 2,
+      "terrain": "hill"
+    },
+    {
+      "q": 13,
+      "r": 2,
+      "terrain": "hill"
+    },
+    {
+      "q": 14,
+      "r": 2,
+      "terrain": "hill"
+    },
+    {
+      "q": 15,
+      "r": 2,
+      "terrain": "plain"
+    },
+    {
+      "q": 16,
+      "r": 2,
+      "terrain": "hill"
+    },
+    {
+      "q": 17,
+      "r": 2,
+      "terrain": "hill"
+    },
+    {
+      "q": 0,
+      "r": 3,
+      "terrain": "forest"
+    },
+    {
+      "q": 1,
+      "r": 3,
+      "terrain": "plain"
+    },
+    {
+      "q": 2,
+      "r": 3,
+      "terrain": "plain"
+    },
+    {
+      "q": 3,
+      "r": 3,
+      "terrain": "plain"
+    },
+    {
+      "q": 4,
+      "r": 3,
+      "terrain": "forest"
+    },
+    {
+      "q": 5,
+      "r": 3,
+      "terrain": "forest"
+    },
+    {
+      "q": 6,
+      "r": 3,
+      "terrain": "town",
+      "name": "Birchford"
+    },
+    {
+      "q": 7,
+      "r": 3,
+      "terrain": "plain"
+    },
+    {
+      "q": 8,
+      "r": 3,
+      "terrain": "ford"
+    },
+    {
+      "q": 9,
+      "r": 3,
+      "terrain": "plain"
+    },
+    {
+      "q": 10,
+      "r": 3,
+      "terrain": "plain"
+    },
+    {
+      "q": 11,
+      "r": 3,
+      "terrain": "town",
+      "name": "Northgate"
+    },
+    {
+      "q": 12,
+      "r": 3,
+      "terrain": "hill"
+    },
+    {
+      "q": 13,
+      "r": 3,
+      "terrain": "hill"
+    },
+    {
+      "q": 14,
+      "r": 3,
+      "terrain": "hill"
+    },
+    {
+      "q": 15,
+      "r": 3,
+      "terrain": "hill"
+    },
+    {
+      "q": 16,
+      "r": 3,
+      "terrain": "hill"
+    },
+    {
+      "q": 17,
+      "r": 3,
+      "terrain": "hill"
+    },
+    {
+      "q": 0,
+      "r": 4,
+      "terrain": "forest"
+    },
+    {
+      "q": 1,
+      "r": 4,
+      "terrain": "forest"
+    },
+    {
+      "q": 2,
+      "r": 4,
+      "terrain": "forest"
+    },
+    {
+      "q": 3,
+      "r": 4,
+      "terrain": "forest"
+    },
+    {
+      "q": 4,
+      "r": 4,
+      "terrain": "forest"
+    },
+    {
+      "q": 5,
+      "r": 4,
+      "terrain": "plain"
+    },
+    {
+      "q": 6,
+      "r": 4,
+      "terrain": "forest"
+    },
+    {
+      "q": 7,
+      "r": 4,
+      "terrain": "plain"
+    },
+    {
+      "q": 8,
+      "r": 4,
+      "terrain": "river"
+    },
+    {
+      "q": 9,
+      "r": 4,
+      "terrain": "plain"
+    },
+    {
+      "q": 10,
+      "r": 4,
+      "terrain": "plain"
+    },
+    {
+      "q": 11,
+      "r": 4,
+      "terrain": "plain"
+    },
+    {
+      "q": 12,
+      "r": 4,
+      "terrain": "hill"
+    },
+    {
+      "q": 13,
+      "r": 4,
+      "terrain": "hill"
+    },
+    {
+      "q": 14,
+      "r": 4,
+      "terrain": "plain"
+    },
+    {
+      "q": 15,
+      "r": 4,
+      "terrain": "hill"
+    },
+    {
+      "q": 16,
+      "r": 4,
+      "terrain": "hill"
+    },
+    {
+      "q": 17,
+      "r": 4,
+      "terrain": "plain"
+    },
+    {
+      "q": 0,
+      "r": 5,
+      "terrain": "forest"
+    },
+    {
+      "q": 1,
+      "r": 5,
+      "terrain": "forest"
+    },
+    {
+      "q": 2,
+      "r": 5,
+      "terrain": "forest"
+    },
+    {
+      "q": 3,
+      "r": 5,
+      "terrain": "forest"
+    },
+    {
+      "q": 4,
+      "r": 5,
+      "terrain": "plain"
+    },
+    {
+      "q": 5,
+      "r": 5,
+      "terrain": "plain"
+    },
+    {
+      "q": 6,
+      "r": 5,
+      "terrain": "forest"
+    },
+    {
+      "q": 7,
+      "r": 5,
+      "terrain": "plain"
+    },
+    {
+      "q": 8,
+      "r": 5,
+      "terrain": "river"
+    },
+    {
+      "q": 9,
+      "r": 5,
+      "terrain": "plain"
+    },
+    {
+      "q": 10,
+      "r": 5,
+      "terrain": "plain"
+    },
+    {
+      "q": 11,
+      "r": 5,
+      "terrain": "plain"
+    },
+    {
+      "q": 12,
+      "r": 5,
+      "terrain": "plain"
+    },
+    {
+      "q": 13,
+      "r": 5,
+      "terrain": "hill"
+    },
+    {
+      "q": 14,
+      "r": 5,
+      "terrain": "hill"
+    },
+    {
+      "q": 15,
+      "r": 5,
+      "terrain": "hill"
+    },
+    {
+      "q": 16,
+      "r": 5,
+      "terrain": "plain"
+    },
+    {
+      "q": 17,
+      "r": 5,
+      "terrain": "plain"
+    },
+    {
+      "q": 0,
+      "r": 6,
+      "terrain": "plain"
+    },
+    {
+      "q": 1,
+      "r": 6,
+      "terrain": "forest"
+    },
+    {
+      "q": 2,
+      "r": 6,
+      "terrain": "forest"
+    },
+    {
+      "q": 3,
+      "r": 6,
+      "terrain": "forest"
+    },
+    {
+      "q": 4,
+      "r": 6,
+      "terrain": "forest"
+    },
+    {
+      "q": 5,
+      "r": 6,
+      "terrain": "plain"
+    },
+    {
+      "q": 6,
+      "r": 6,
+      "terrain": "plain"
+    },
+    {
+      "q": 7,
+      "r": 6,
+      "terrain": "plain"
+    },
+    {
+      "q": 8,
+      "r": 6,
+      "terrain": "river"
+    },
+    {
+      "q": 9,
+      "r": 6,
+      "terrain": "forest"
+    },
+    {
+      "q": 10,
+      "r": 6,
+      "terrain": "plain"
+    },
+    {
+      "q": 11,
+      "r": 6,
+      "terrain": "plain"
+    },
+    {
+      "q": 12,
+      "r": 6,
+      "terrain": "forest"
+    },
+    {
+      "q": 13,
+      "r": 6,
+      "terrain": "plain"
+    },
+    {
+      "q": 14,
+      "r": 6,
+      "terrain": "plain"
+    },
+    {
+      "q": 15,
+      "r": 6,
+      "terrain": "plain"
+    },
+    {
+      "q": 16,
+      "r": 6,
+      "terrain": "plain"
+    },
+    {
+      "q": 17,
+      "r": 6,
+      "terrain": "plain"
+    },
+    {
+      "q": 0,
+      "r": 7,
+      "terrain": "plain"
+    },
+    {
+      "q": 1,
+      "r": 7,
+      "terrain": "plain"
+    },
+    {
+      "q": 2,
+      "r": 7,
+      "terrain": "town",
+      "name": "Westhaven"
+    },
+    {
+      "q": 3,
+      "r": 7,
+      "terrain": "plain"
+    },
+    {
+      "q": 4,
+      "r": 7,
+      "terrain": "plain"
+    },
+    {
+      "q": 5,
+      "r": 7,
+      "terrain": "plain"
+    },
+    {
+      "q": 6,
+      "r": 7,
+      "terrain": "plain"
+    },
+    {
+      "q": 7,
+      "r": 7,
+      "terrain": "plain"
+    },
+    {
+      "q": 8,
+      "r": 7,
+      "terrain": "plain"
+    },
+    {
+      "q": 9,
+      "r": 7,
+      "terrain": "ford"
+    },
+    {
+      "q": 10,
+      "r": 7,
+      "terrain": "town",
+      "name": "Crossroads"
+    },
+    {
+      "q": 11,
+      "r": 7,
+      "terrain": "forest"
+    },
+    {
+      "q": 12,
+      "r": 7,
+      "terrain": "forest"
+    },
+    {
+      "q": 13,
+      "r": 7,
+      "terrain": "forest"
+    },
+    {
+      "q": 14,
+      "r": 7,
+      "terrain": "forest"
+    },
+    {
+      "q": 15,
+      "r": 7,
+      "terrain": "town",
+      "name": "Eastwatch"
+    },
+    {
+      "q": 16,
+      "r": 7,
+      "terrain": "forest"
+    },
+    {
+      "q": 17,
+      "r": 7,
+      "terrain": "forest"
+    },
+    {
+      "q": 0,
+      "r": 8,
+      "terrain": "forest"
+    },
+    {
+      "q": 1,
+      "r": 8,
+      "terrain": "plain"
+    },
+    {
+      "q": 2,
+      "r": 8,
+      "terrain": "hill"
+    },
+    {
+      "q": 3,
+      "r": 8,
+      "terrain": "hill"
+    },
+    {
+      "q": 4,
+      "r": 8,
+      "terrain": "plain"
+    },
+    {
+      "q": 5,
+      "r": 8,
+      "terrain": "plain"
+    },
+    {
+      "q": 6,
+      "r": 8,
+      "terrain": "plain"
+    },
+    {
+      "q": 7,
+      "r": 8,
+      "terrain": "plain"
+    },
+    {
+      "q": 8,
+      "r": 8,
+      "terrain": "plain"
+    },
+    {
+      "q": 9,
+      "r": 8,
+      "terrain": "river"
+    },
+    {
+      "q": 10,
+      "r": 8,
+      "terrain": "forest"
+    },
+    {
+      "q": 11,
+      "r": 8,
+      "terrain": "forest"
+    },
+    {
+      "q": 12,
+      "r": 8,
+      "terrain": "forest"
+    },
+    {
+      "q": 13,
+      "r": 8,
+      "terrain": "forest"
+    },
+    {
+      "q": 14,
+      "r": 8,
+      "terrain": "plain"
+    },
+    {
+      "q": 15,
+      "r": 8,
+      "terrain": "forest"
+    },
+    {
+      "q": 16,
+      "r": 8,
+      "terrain": "forest"
+    },
+    {
+      "q": 17,
+      "r": 8,
+      "terrain": "plain"
+    },
+    {
+      "q": 0,
+      "r": 9,
+      "terrain": "plain"
+    },
+    {
+      "q": 1,
+      "r": 9,
+      "terrain": "plain"
+    },
+    {
+      "q": 2,
+      "r": 9,
+      "terrain": "hill"
+    },
+    {
+      "q": 3,
+      "r": 9,
+      "terrain": "hill"
+    },
+    {
+      "q": 4,
+      "r": 9,
+      "terrain": "plain"
+    },
+    {
+      "q": 5,
+      "r": 9,
+      "terrain": "hill"
+    },
+    {
+      "q": 6,
+      "r": 9,
+      "terrain": "plain"
+    },
+    {
+      "q": 7,
+      "r": 9,
+      "terrain": "plain"
+    },
+    {
+      "q": 8,
+      "r": 9,
+      "terrain": "plain"
+    },
+    {
+      "q": 9,
+      "r": 9,
+      "terrain": "river"
+    },
+    {
+      "q": 10,
+      "r": 9,
+      "terrain": "forest"
+    },
+    {
+      "q": 11,
+      "r": 9,
+      "terrain": "forest"
+    },
+    {
+      "q": 12,
+      "r": 9,
+      "terrain": "forest"
+    },
+    {
+      "q": 13,
+      "r": 9,
+      "terrain": "forest"
+    },
+    {
+      "q": 14,
+      "r": 9,
+      "terrain": "plain"
+    },
+    {
+      "q": 15,
+      "r": 9,
+      "terrain": "plain"
+    },
+    {
+      "q": 16,
+      "r": 9,
+      "terrain": "plain"
+    },
+    {
+      "q": 17,
+      "r": 9,
+      "terrain": "forest"
+    },
+    {
+      "q": 0,
+      "r": 10,
+      "terrain": "hill"
+    },
+    {
+      "q": 1,
+      "r": 10,
+      "terrain": "hill"
+    },
+    {
+      "q": 2,
+      "r": 10,
+      "terrain": "hill"
+    },
+    {
+      "q": 3,
+      "r": 10,
+      "terrain": "hill"
+    },
+    {
+      "q": 4,
+      "r": 10,
+      "terrain": "hill"
+    },
+    {
+      "q": 5,
+      "r": 10,
+      "terrain": "hill"
+    },
+    {
+      "q": 6,
+      "r": 10,
+      "terrain": "hill"
+    },
+    {
+      "q": 7,
+      "r": 10,
+      "terrain": "plain"
+    },
+    {
+      "q": 8,
+      "r": 10,
+      "terrain": "river"
+    },
+    {
+      "q": 9,
+      "r": 10,
+      "terrain": "plain"
+    },
+    {
+      "q": 10,
+      "r": 10,
+      "terrain": "forest"
+    },
+    {
+      "q": 11,
+      "r": 10,
+      "terrain": "forest"
+    },
+    {
+      "q": 12,
+      "r": 10,
+      "terrain": "forest"
+    },
+    {
+      "q": 13,
+      "r": 10,
+      "terrain": "forest"
+    },
+    {
+      "q": 14,
+      "r": 10,
+      "terrain": "forest"
+    },
+    {
+      "q": 15,
+      "r": 10,
+      "terrain": "forest"
+    },
+    {
+      "q": 16,
+      "r": 10,
+      "terrain": "plain"
+    },
+    {
+      "q": 17,
+      "r": 10,
+      "terrain": "forest"
+    },
+    {
+      "q": 0,
+      "r": 11,
+      "terrain": "hill"
+    },
+    {
+      "q": 1,
+      "r": 11,
+      "terrain": "hill"
+    },
+    {
+      "q": 2,
+      "r": 11,
+      "terrain": "hill"
+    },
+    {
+      "q": 3,
+      "r": 11,
+      "terrain": "plain"
+    },
+    {
+      "q": 4,
+      "r": 11,
+      "terrain": "hill"
+    },
+    {
+      "q": 5,
+      "r": 11,
+      "terrain": "hill"
+    },
+    {
+      "q": 6,
+      "r": 11,
+      "terrain": "hill"
+    },
+    {
+      "q": 7,
+      "r": 11,
+      "terrain": "town",
+      "name": "Millbridge"
+    },
+    {
+      "q": 8,
+      "r": 11,
+      "terrain": "ford"
+    },
+    {
+      "q": 9,
+      "r": 11,
+      "terrain": "forest"
+    },
+    {
+      "q": 10,
+      "r": 11,
+      "terrain": "forest"
+    },
+    {
+      "q": 11,
+      "r": 11,
+      "terrain": "forest"
+    },
+    {
+      "q": 12,
+      "r": 11,
+      "terrain": "forest"
+    },
+    {
+      "q": 13,
+      "r": 11,
+      "terrain": "forest"
+    },
+    {
+      "q": 14,
+      "r": 11,
+      "terrain": "forest"
+    },
+    {
+      "q": 15,
+      "r": 11,
+      "terrain": "forest"
+    },
+    {
+      "q": 16,
+      "r": 11,
+      "terrain": "forest"
+    },
+    {
+      "q": 17,
+      "r": 11,
+      "terrain": "forest"
+    },
+    {
+      "q": 0,
+      "r": 12,
+      "terrain": "hill"
+    },
+    {
+      "q": 1,
+      "r": 12,
+      "terrain": "hill"
+    },
+    {
+      "q": 2,
+      "r": 12,
+      "terrain": "hill"
+    },
+    {
+      "q": 3,
+      "r": 12,
+      "terrain": "plain"
+    },
+    {
+      "q": 4,
+      "r": 12,
+      "terrain": "hill"
+    },
+    {
+      "q": 5,
+      "r": 12,
+      "terrain": "hill"
+    },
+    {
+      "q": 6,
+      "r": 12,
+      "terrain": "hill"
+    },
+    {
+      "q": 7,
+      "r": 12,
+      "terrain": "plain"
+    },
+    {
+      "q": 8,
+      "r": 12,
+      "terrain": "river"
+    },
+    {
+      "q": 9,
+      "r": 12,
+      "terrain": "plain"
+    },
+    {
+      "q": 10,
+      "r": 12,
+      "terrain": "forest"
+    },
+    {
+      "q": 11,
+      "r": 12,
+      "terrain": "forest"
+    },
+    {
+      "q": 12,
+      "r": 12,
+      "terrain": "forest"
+    },
+    {
+      "q": 13,
+      "r": 12,
+      "terrain": "plain"
+    },
+    {
+      "q": 14,
+      "r": 12,
+      "terrain": "forest"
+    },
+    {
+      "q": 15,
+      "r": 12,
+      "terrain": "plain"
+    },
+    {
+      "q": 16,
+      "r": 12,
+      "terrain": "plain"
+    },
+    {
+      "q": 17,
+      "r": 12,
+      "terrain": "plain"
+    },
+    {
+      "q": 0,
+      "r": 13,
+      "terrain": "plain"
+    },
+    {
+      "q": 1,
+      "r": 13,
+      "terrain": "hill"
+    },
+    {
+      "q": 2,
+      "r": 13,
+      "terrain": "hill"
+    },
+    {
+      "q": 3,
+      "r": 13,
+      "terrain": "hill"
+    },
+    {
+      "q": 4,
+      "r": 13,
+      "terrain": "hill"
+    },
+    {
+      "q": 5,
+      "r": 13,
+      "terrain": "hill"
+    },
+    {
+      "q": 6,
+      "r": 13,
+      "terrain": "plain"
+    },
+    {
+      "q": 7,
+      "r": 13,
+      "terrain": "plain"
+    },
+    {
+      "q": 8,
+      "r": 13,
+      "terrain": "plain"
+    },
+    {
+      "q": 9,
+      "r": 13,
+      "terrain": "river"
+    },
+    {
+      "q": 10,
+      "r": 13,
+      "terrain": "forest"
+    },
+    {
+      "q": 11,
+      "r": 13,
+      "terrain": "forest"
+    },
+    {
+      "q": 12,
+      "r": 13,
+      "terrain": "plain"
+    },
+    {
+      "q": 13,
+      "r": 13,
+      "terrain": "plain"
+    },
+    {
+      "q": 14,
+      "r": 13,
+      "terrain": "forest"
+    },
+    {
+      "q": 15,
+      "r": 13,
+      "terrain": "plain"
+    },
+    {
+      "q": 16,
+      "r": 13,
+      "terrain": "forest"
+    },
+    {
+      "q": 17,
+      "r": 13,
+      "terrain": "plain"
+    }
+  ],
+  "roads": [
+    [
+      [
+        1,
+        3
+      ],
+      [
+        2,
+        3
+      ]
+    ],
+    [
+      [
+        2,
+        3
+      ],
+      [
+        3,
+        3
+      ]
+    ],
+    [
+      [
+        3,
+        3
+      ],
+      [
+        4,
+        3
+      ]
+    ],
+    [
+      [
+        4,
+        3
+      ],
+      [
+        5,
+        3
+      ]
+    ],
+    [
+      [
+        5,
+        3
+      ],
+      [
+        6,
+        3
+      ]
+    ],
+    [
+      [
+        6,
+        3
+      ],
+      [
+        7,
+        3
+      ]
+    ],
+    [
+      [
+        7,
+        3
+      ],
+      [
+        8,
+        3
+      ]
+    ],
+    [
+      [
+        8,
+        3
+      ],
+      [
+        9,
+        3
+      ]
+    ],
+    [
+      [
+        9,
+        3
+      ],
+      [
+        10,
+        3
+      ]
+    ],
+    [
+      [
+        10,
+        3
+      ],
+      [
+        11,
+        3
+      ]
+    ],
+    [
+      [
+        11,
+        3
+      ],
+      [
+        12,
+        3
+      ]
+    ],
+    [
+      [
+        12,
+        3
+      ],
+      [
+        13,
+        3
+      ]
+    ],
+    [
+      [
+        13,
+        3
+      ],
+      [
+        14,
+        3
+      ]
+    ],
+    [
+      [
+        14,
+        3
+      ],
+      [
+        15,
+        3
+      ]
+    ],
+    [
+      [
+        15,
+        3
+      ],
+      [
+        16,
+        3
+      ]
+    ],
+    [
+      [
+        1,
+        7
+      ],
+      [
+        2,
+        7
+      ]
+    ],
+    [
+      [
+        2,
+        7
+      ],
+      [
+        3,
+        7
+      ]
+    ],
+    [
+      [
+        3,
+        7
+      ],
+      [
+        4,
+        7
+      ]
+    ],
+    [
+      [
+        4,
+        7
+      ],
+      [
+        5,
+        7
+      ]
+    ],
+    [
+      [
+        5,
+        7
+      ],
+      [
+        6,
+        7
+      ]
+    ],
+    [
+      [
+        6,
+        7
+      ],
+      [
+        7,
+        7
+      ]
+    ],
+    [
+      [
+        7,
+        7
+      ],
+      [
+        8,
+        7
+      ]
+    ],
+    [
+      [
+        8,
+        7
+      ],
+      [
+        9,
+        7
+      ]
+    ],
+    [
+      [
+        9,
+        7
+      ],
+      [
+        10,
+        7
+      ]
+    ],
+    [
+      [
+        10,
+        7
+      ],
+      [
+        11,
+        7
+      ]
+    ],
+    [
+      [
+        11,
+        7
+      ],
+      [
+        12,
+        7
+      ]
+    ],
+    [
+      [
+        12,
+        7
+      ],
+      [
+        13,
+        7
+      ]
+    ],
+    [
+      [
+        13,
+        7
+      ],
+      [
+        14,
+        7
+      ]
+    ],
+    [
+      [
+        14,
+        7
+      ],
+      [
+        15,
+        7
+      ]
+    ],
+    [
+      [
+        15,
+        7
+      ],
+      [
+        16,
+        7
+      ]
+    ],
+    [
+      [
+        1,
+        11
+      ],
+      [
+        2,
+        11
+      ]
+    ],
+    [
+      [
+        2,
+        11
+      ],
+      [
+        3,
+        11
+      ]
+    ],
+    [
+      [
+        3,
+        11
+      ],
+      [
+        4,
+        11
+      ]
+    ],
+    [
+      [
+        4,
+        11
+      ],
+      [
+        5,
+        11
+      ]
+    ],
+    [
+      [
+        5,
+        11
+      ],
+      [
+        6,
+        11
+      ]
+    ],
+    [
+      [
+        6,
+        11
+      ],
+      [
+        7,
+        11
+      ]
+    ],
+    [
+      [
+        7,
+        11
+      ],
+      [
+        8,
+        11
+      ]
+    ],
+    [
+      [
+        8,
+        11
+      ],
+      [
+        9,
+        11
+      ]
+    ],
+    [
+      [
+        9,
+        11
+      ],
+      [
+        10,
+        11
+      ]
+    ],
+    [
+      [
+        10,
+        11
+      ],
+      [
+        11,
+        11
+      ]
+    ],
+    [
+      [
+        11,
+        11
+      ],
+      [
+        12,
+        11
+      ]
+    ],
+    [
+      [
+        12,
+        11
+      ],
+      [
+        13,
+        11
+      ]
+    ],
+    [
+      [
+        13,
+        11
+      ],
+      [
+        14,
+        11
+      ]
+    ],
+    [
+      [
+        14,
+        11
+      ],
+      [
+        15,
+        11
+      ]
+    ],
+    [
+      [
+        15,
+        11
+      ],
+      [
+        16,
+        11
+      ]
+    ],
+    [
+      [
+        6,
+        2
+      ],
+      [
+        6,
+        3
+      ]
+    ],
+    [
+      [
+        6,
+        3
+      ],
+      [
+        6,
+        4
+      ]
+    ],
+    [
+      [
+        6,
+        4
+      ],
+      [
+        6,
+        5
+      ]
+    ],
+    [
+      [
+        6,
+        5
+      ],
+      [
+        6,
+        6
+      ]
+    ],
+    [
+      [
+        6,
+        6
+      ],
+      [
+        6,
+        7
+      ]
+    ],
+    [
+      [
+        6,
+        7
+      ],
+      [
+        6,
+        8
+      ]
+    ],
+    [
+      [
+        6,
+        8
+      ],
+      [
+        6,
+        9
+      ]
+    ],
+    [
+      [
+        6,
+        9
+      ],
+      [
+        6,
+        10
+      ]
+    ],
+    [
+      [
+        6,
+        10
+      ],
+      [
+        6,
+        11
+      ]
+    ],
+    [
+      [
+        6,
+        11
+      ],
+      [
+        6,
+        12
+      ]
+    ],
+    [
+      [
+        11,
+        2
+      ],
+      [
+        11,
+        3
+      ]
+    ],
+    [
+      [
+        11,
+        3
+      ],
+      [
+        11,
+        4
+      ]
+    ],
+    [
+      [
+        11,
+        4
+      ],
+      [
+        11,
+        5
+      ]
+    ],
+    [
+      [
+        11,
+        5
+      ],
+      [
+        11,
+        6
+      ]
+    ],
+    [
+      [
+        11,
+        6
+      ],
+      [
+        11,
+        7
+      ]
+    ],
+    [
+      [
+        11,
+        7
+      ],
+      [
+        11,
+        8
+      ]
+    ],
+    [
+      [
+        11,
+        8
+      ],
+      [
+        11,
+        9
+      ]
+    ],
+    [
+      [
+        11,
+        9
+      ],
+      [
+        11,
+        10
+      ]
+    ],
+    [
+      [
+        11,
+        10
+      ],
+      [
+        11,
+        11
+      ]
+    ],
+    [
+      [
+        11,
+        11
+      ],
+      [
+        11,
+        12
+      ]
+    ]
+  ],
+  "units": [
+    {
+      "id": "B-A",
+      "name": "Western Army HQ",
+      "side": "blue",
+      "kind": "army",
+      "q": 2,
+      "r": 7,
+      "strength": 25,
+      "max_strength": 25,
+      "experience": 75,
+      "cohesion": 100,
+      "morale": 90,
+      "parent": null
+    },
+    {
+      "id": "B-C1",
+      "name": "1 Corps HQ",
+      "side": "blue",
+      "kind": "corps",
+      "q": 2,
+      "r": 4,
+      "strength": 20,
+      "max_strength": 20,
+      "experience": 70,
+      "cohesion": 100,
+      "morale": 90,
+      "parent": "B-A"
+    },
+    {
+      "id": "B-D1",
+      "name": "1 Division",
+      "side": "blue",
+      "kind": "infantry",
+      "q": 3,
+      "r": 3,
+      "strength": 100,
+      "max_strength": 100,
+      "experience": 65,
+      "cohesion": 100,
+      "morale": 90,
+      "parent": "B-C1"
+    },
+    {
+      "id": "B-D2",
+      "name": "2 Division",
+      "side": "blue",
+      "kind": "infantry",
+      "q": 3,
+      "r": 4,
+      "strength": 100,
+      "max_strength": 100,
+      "experience": 70,
+      "cohesion": 100,
+      "morale": 90,
+      "parent": "B-C1"
+    },
+    {
+      "id": "B-D3",
+      "name": "3 Division",
+      "side": "blue",
+      "kind": "infantry",
+      "q": 3,
+      "r": 5,
+      "strength": 100,
+      "max_strength": 100,
+      "experience": 60,
+      "cohesion": 100,
+      "morale": 90,
+      "parent": "B-C1"
+    },
+    {
+      "id": "B-C2",
+      "name": "2 Corps HQ",
+      "side": "blue",
+      "kind": "corps",
+      "q": 2,
+      "r": 10,
+      "strength": 20,
+      "max_strength": 20,
+      "experience": 70,
+      "cohesion": 100,
+      "morale": 90,
+      "parent": "B-A"
+    },
+    {
+      "id": "B-D4",
+      "name": "4 Division",
+      "side": "blue",
+      "kind": "infantry",
+      "q": 3,
+      "r": 9,
+      "strength": 100,
+      "max_strength": 100,
+      "experience": 65,
+      "cohesion": 100,
+      "morale": 90,
+      "parent": "B-C2"
+    },
+    {
+      "id": "B-D5",
+      "name": "5 Division",
+      "side": "blue",
+      "kind": "infantry",
+      "q": 3,
+      "r": 10,
+      "strength": 100,
+      "max_strength": 100,
+      "experience": 70,
+      "cohesion": 100,
+      "morale": 90,
+      "parent": "B-C2"
+    },
+    {
+      "id": "B-D6",
+      "name": "6 Division",
+      "side": "blue",
+      "kind": "infantry",
+      "q": 3,
+      "r": 11,
+      "strength": 100,
+      "max_strength": 100,
+      "experience": 60,
+      "cohesion": 100,
+      "morale": 90,
+      "parent": "B-C2"
+    },
+    {
+      "id": "R-A",
+      "name": "Eastern Army HQ",
+      "side": "red",
+      "kind": "army",
+      "q": 15,
+      "r": 7,
+      "strength": 25,
+      "max_strength": 25,
+      "experience": 75,
+      "cohesion": 100,
+      "morale": 90,
+      "parent": null
+    },
+    {
+      "id": "R-C1",
+      "name": "1 Corps HQ",
+      "side": "red",
+      "kind": "corps",
+      "q": 15,
+      "r": 4,
+      "strength": 20,
+      "max_strength": 20,
+      "experience": 70,
+      "cohesion": 100,
+      "morale": 90,
+      "parent": "R-A"
+    },
+    {
+      "id": "R-D1",
+      "name": "1 Division",
+      "side": "red",
+      "kind": "infantry",
+      "q": 14,
+      "r": 3,
+      "strength": 100,
+      "max_strength": 100,
+      "experience": 65,
+      "cohesion": 100,
+      "morale": 90,
+      "parent": "R-C1"
+    },
+    {
+      "id": "R-D2",
+      "name": "2 Division",
+      "side": "red",
+      "kind": "infantry",
+      "q": 14,
+      "r": 4,
+      "strength": 100,
+      "max_strength": 100,
+      "experience": 70,
+      "cohesion": 100,
+      "morale": 90,
+      "parent": "R-C1"
+    },
+    {
+      "id": "R-D3",
+      "name": "3 Division",
+      "side": "red",
+      "kind": "infantry",
+      "q": 14,
+      "r": 5,
+      "strength": 100,
+      "max_strength": 100,
+      "experience": 60,
+      "cohesion": 100,
+      "morale": 90,
+      "parent": "R-C1"
+    },
+    {
+      "id": "R-C2",
+      "name": "2 Corps HQ",
+      "side": "red",
+      "kind": "corps",
+      "q": 15,
+      "r": 10,
+      "strength": 20,
+      "max_strength": 20,
+      "experience": 70,
+      "cohesion": 100,
+      "morale": 90,
+      "parent": "R-A"
+    },
+    {
+      "id": "R-D4",
+      "name": "4 Division",
+      "side": "red",
+      "kind": "infantry",
+      "q": 14,
+      "r": 9,
+      "strength": 100,
+      "max_strength": 100,
+      "experience": 65,
+      "cohesion": 100,
+      "morale": 90,
+      "parent": "R-C2"
+    },
+    {
+      "id": "R-D5",
+      "name": "5 Division",
+      "side": "red",
+      "kind": "infantry",
+      "q": 14,
+      "r": 10,
+      "strength": 100,
+      "max_strength": 100,
+      "experience": 70,
+      "cohesion": 100,
+      "morale": 90,
+      "parent": "R-C2"
+    },
+    {
+      "id": "R-D6",
+      "name": "6 Division",
+      "side": "red",
+      "kind": "infantry",
+      "q": 14,
+      "r": 11,
+      "strength": 100,
+      "max_strength": 100,
+      "experience": 60,
+      "cohesion": 100,
+      "morale": 90,
+      "parent": "R-C2"
+    }
+  ],
+  "sides": {
+    "blue": {
+      "name": "Western Army",
+      "brief": "Contest the central river corridor and preserve your force."
+    },
+    "red": {
+      "name": "Eastern Army",
+      "brief": "Contest the central river corridor and preserve your force."
+    }
+  },
+  "objectives": [
+    {
+      "q": 8,
+      "r": 3,
+      "name": "North crossing",
+      "points": 20
+    },
+    {
+      "q": 9,
+      "r": 7,
+      "name": "Central crossing",
+      "points": 30
+    },
+    {
+      "q": 8,
+      "r": 11,
+      "name": "South crossing",
+      "points": 20
+    }
+  ]
+}

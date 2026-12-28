@@ -1,0 +1,154 @@
+# Wargame 0.1 — Crossroads
+
+A first original operational hex-and-counter wargame prototype. Two fictional
+armies compete for a river corridor. This is a testbed for the agreed Napoleonic
+WEGO design, **not a historical Ulm reconstruction or a balanced finished game**.
+
+## Run locally
+
+Requires Python 3.10+ and a modern browser. No third-party dependencies, Node
+installation, subscription, or API key.
+
+Extract the archive. From a normal terminal (outside the agent sandbox):
+
+```sh
+cd wargame
+python3 run.py
+```
+
+A browser should open at http://127.0.0.1:8765. If not, open the address
+manually. Use `python3 run.py --no-browser --port 8766` if you prefer another
+port. Stop the server with Ctrl+C. Save before stopping it.
+
+## Turn replay
+
+When a turn resolves, playback starts automatically at 4× speed. Friendly
+counters move between recorded positions. Pause to inspect an interval or use
+**Skip** or Escape to go straight to the new situation. At the end, the
+game returns to live play automatically.
+
+Select **Replay** above the map to review the turn again. The first frame shows
+the opening positions. Play, step, or drag the timeline to any interval.
+Lines mark friendly movement since the previous frame, and red hex outlines
+mark combat. Select a counter to inspect its order, movement progress and
+condition. The report panel shows events for that interval. Escape or
+**Exit replay** returns to the current game. A private save includes the
+latest resolved turn for both sides. Older saves start recording at the next
+resolution.
+
+## Defence and fatigue
+
+Select one or more divisions and click **Defend here** to prepare the current
+hex. Each quiet hour adds 5% defensive power up to 20%. Combat pauses the
+work. Switching orders or retreating clears it. The JSON order is
+`{"unit_id":"B-D1","type":"defend"}`.
+
+Use **Hold here** to rest. Per half-hour outside combat, Hold removes 2 fatigue
+and restores cohesion and morale. Defend removes 0.5 fatigue. Active travel
+adds 1 fatigue and fighting adds 3. Every 10 fatigue reduces combat power
+by 3%. Inspect a counter or open the battle report to see the effects.
+
+## Play
+
+- Click a friendly counter or select it from the Order of Battle. Ctrl-click
+  additional counters or roster entries to group them. Click normally to
+  return to one formation. Use the roster to pick specific units in a stack.
+- Right-click the common destination, choose Attack, then select a time
+  measured from turn start. The default for a group is the earliest feasible
+  shared arrival when available. **As ready** lets each unit attack independently.
+  Click a stance to issue the group order. HQs cannot attack.
+- Hover over a formation metric to see the relevant combat rule. Cohesion
+  affects power, and falling below 25 after losses forces retreat. Stacked
+  divisions may coordinate at any cohesion. A selected HQ blocks Attack,
+  and an engaged formation blocks scheduling. Check the help bar below the map.
+- **View battle report** opens the engagement picker. Toggle formation changes,
+  power modifiers and the chronology independently. Reports use the retained
+  combat log. Older saves have plain log entries for earlier engagements.
+- Choose March, Attack, Probe, Hold or Withdraw and a stance. Plot a destination
+  by clicking a reachable map hex, or right-click it directly. Review the route
+  and turn-end estimate, then click a stance to issue the order. Escape cancels
+  the preview. Travel estimates assume no interference or congestion.
+- Select a location in **Battle record** to see friendly losses and contact
+  events in chronological order. Choose **All reports** for the general log.
+- Hold cancels movement. An explicit path can instead be provided in an imported order file.
+- Drag to pan, scroll to zoom, Fit to reset. The fog toggle only changes shading;
+  it never reveals hidden units. Click a stacked friendly hex repeatedly to
+  cycle units. Hover over contact counters for the approximate report.
+- Choose **Resolve with local opponent** to commit your plan, let the test
+  opponent commit its plan, and resolve a turn. This opponent is deliberately
+  simple and is not the intended long-term AI.
+- Or use **Commit orders**, change the viewpoint to the other army, issue its
+  orders, and commit those. Resolution occurs once both sides commit. Unfinished
+  orders persist, and reports describe the resolution. This is local hotseat,
+  not secure network multiplayer.
+- The game ends after ten turns. Territorial objective points and force
+  preservation determine the test scenario's result.
+
+## Play against an external LLM without an API key
+
+1. Issue and commit your own orders (Western Army by default).
+2. Change the viewpoint to the Eastern Army. Click **Export intelligence**.
+3. Provide the downloaded observation JSON to the LLM along with an instruction:
+   "You command the side in this observation. Plan this turn using only the
+   information provided. Return a single JSON order packet conforming to
+   order_schema. Units omitted from the packet retain their current orders.
+   No markdown around the JSON. Use valid friendly IDs and map coordinates."
+4. Save the response as an orders JSON file, click **Import orders** in the same
+   viewpoint, and review imported orders. Commit to resolve both plans.
+5. Switch back to your army and repeat.
+
+Example packet (coordinates are fictional game hexes, not geographic coordinates):
+
+```json
+{
+  "version": 1,
+  "side": "red",
+  "turn": 1,
+  "orders": [
+    {"unit_id":"R-D1","type":"march","target":[12,3],"stance":"balanced"},
+    {"unit_id":"R-D2","type":"hold","stance":"cautious"}
+  ]
+}
+```
+
+The engine rejects opposing IDs, duplicate IDs, impossible routes, wrong turns
+and unknown orders without partially applying a packet. A route is optional:
+provide `"path":[[13,3],[12,3]]` only when every consecutive step is adjacent,
+traversable, and ends at the target. An observation exposes friendly units,
+public map/rules and known or stale contacts, not opposing orders or exact
+opposing strengths. Save files contain the full state; **never hand the opposing
+LLM a full save**. Anyone with access to the local server/files can deliberately
+inspect other viewpoints; the prototype is not a security boundary.
+
+## File-only mode (optional)
+
+The same engine also runs without a browser or listening socket.
+
+```sh
+python3 -m wargame.headless new private-save.json
+python3 -m wargame.headless observe private-save.json blue blue-intel.json
+python3 -m wargame.headless submit private-save.json blue blue-orders.json
+python3 -m wargame.headless commit private-save.json blue
+python3 -m wargame.headless baseline private-save.json red
+```
+
+The last command submits the baseline opponent's orders and commits them.
+If both sides are committed, the turn resolves. To play two external agents,
+observe/submit/commit both sides instead. To run a quick baseline-vs-baseline
+test: `python3 -m wargame.headless simulate private-save.json --turns 10`.
+Use a separate save for browser and file-only sessions.
+
+## Implementation notes
+
+- Scenario: `scenarios/crossroads.json` (original fictional map and forces)
+- Design: `DESIGN.md`; implementation plan: `IMPLEMENTATION.md`
+- Engine: `wargame/engine.py`; localhost adapter: `wargame/server.py`
+- Interface: `web/`; tests: `tests/`
+- Run tests: `python3 -m unittest discover -s tests -v`
+
+Prototype limitations: HQs are present but command range and delays are not
+implemented; no detailed supply or historical OOB, no delegation, no map editor,
+no campaigns. Attack and probe are abstract combat modifiers;
+movement, combat balance, intelligence and scoring need real playtesting.
+A headless Firefox smoke test covered grouped attack orders, turn resolution
+and the battle report. Visual layout and combat balance still need playtesting.

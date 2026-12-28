@@ -1,0 +1,106 @@
+# Wargame — prototype design specification (0.1)
+
+## Purpose
+
+An original hex-and-counter operational wargame, centred on manoeuvre, uncertainty,
+planning and a credible opponent. It should be historically extensible without
+making all historical periods mechanically identical. Simulation depth should
+create interesting commander decisions, not unnecessary clerical work.
+
+## Agreed direction
+
+- First ruleset: Napoleonic-era operations. Later candidates include the Seven
+  Years' War and American Civil War. An eventual Ulm scenario is a goal, not a
+  claim about the fictional prototype.
+- Division is the smallest regular counter. Corps and army headquarters have
+  independent counters; divisional HQs are organic. Independent formations are
+  permitted. Preserve manual control; optional formation-level delegation may
+  later produce the same underlying orders.
+- WEGO: both sides independently submit orders, then the engine resolves 12 hours
+  in 24 half-hour increments. Orders can persist between turns.
+- The initial map scale is 5 km per hex. Scale and timing are scenario data.
+- Persistent engagements, not instant combat rolls; a formation is locked in
+  contact until disengaged or the engagement resolves.
+- FOW is essential: contact reports have timestamps, uncertainty and confidence.
+  The same observation interface serves humans and LLMs.
+- Historical scenarios have asymmetric weighted objectives; campaigns should
+  instead judge operations by consequences for wider strategic interests.
+- Clear map-centred UI with NATO-inspired original counters and optional overlays.
+- File-based AI integration first, API adapters later. The local rules opponent
+  is a test baseline, not the intended intelligent adversary.
+
+## Prototype rules (subject to playtesting)
+
+This is an original abstract sandbox, not a calibrated reconstruction of Ulm.
+The fictional *Crossroads* scenario is designed to expose simultaneous movement,
+contact, terrain, uncertainty and objective trade-offs without a large OOB.
+
+- Pointy-top axial hexes; terrain-specific travel time, slower river terrain and
+  faster road edges. A* pathfinding, optional explicit route via the order file.
+- Regular formations stack up to two per hex. HQs do not consume division slots.
+  Collision resolution is deterministic; blocked movement waits and retries.
+- March, Attack, Probe, Hold, Defend, Withdraw. Orders specify a destination and stance
+  (cautious, balanced, aggressive). Paths and progress persist between turns.
+- Enemy arrival at the same hex or entry into an occupied enemy hex triggers
+  contact. Participants remain on their existing hexes while the engagement
+  continues. Neighbouring formations only join through their orders.
+- Contact is resolved each tick with fatigue/cohesion, morale and strength
+  effects. Retreat and probe disengagement are simplified. HQs are noncombatant
+  and evade hostile contact. No tactical weapon details are modelled.
+- Own unit state is precise. Enemy observations are approximate and become stale.
+  Visibility derives from friendly formations; reports persist across turns.
+- Movement, engagements, retreat, reconnaissance and reinforcement of contact
+  are recorded in a chronological event log for review.
+- Objective scoring: occupation at the scenario end, plus a limited force
+  preservation score. Objective values, sides and duration are scenario data.
+
+## Deferred
+
+Historical map and order of battle research; detailed supply, weather, elevation
+and command delays; formation-level mission delegation; subdividing/combining
+units; configurable historical rulesets; campaign persistence; scenario editor;
+multi-player networking. The prototype is deliberately not
+balanced or historically calibrated.
+
+## Retreat playtest rule
+
+A formation leaving a contested hex ranks legal adjacent destinations by
+the fewest adjacent threats from enemy divisions currently next to it, then
+distance to friendly support, travel cost and coordinates. It may remain
+exposed if every exit is threatened. Attackers already outside the contested
+hex can break contact in place. This prototype uses local positions only.
+
+## Timed attacks and approach angles (prototype)
+
+Attack orders can specify an integer `attack_tick` within the current turn.
+Tick 1 is the end of the first interval. A group uses one order per counter
+with the same target and tick. Route costs and existing cooldown must allow
+arrival by that tick. Engaged formations cannot schedule attacks. Orders
+validate together. Formations move immediately, accumulating progress on
+the final edge while waiting outside the destination. Interception still
+applies. Late formations continue as ordinary attacks after the planned time.
+A common target cannot override stacking restrictions.
+
+Each combat interval, active Attack orders approaching from two adjacent
+directions give their side 5% extra power. Directions separated by at least
+120 degrees give 15% instead. Use the largest applicable bonus once, after
+summing friendly power. Stacked attackers on one approach earn no bonus.
+These values are playtest assumptions. Flanking uses geometry without
+tracking unit facing. Reports disclose only friendly modifiers and changes.
+
+## Deliberate defence and fatigue (prototype)
+
+Defend is a stationary division order. Each interval starting outside contact
+adds its duration to preparation, capped at 240 minutes. Prepared power
+multiplies terrain defence by 1 + prepared minutes / 1200 when fighting on
+the occupied hex. Reissuing Defend preserves progress. Changing orders or
+retreating clears it. Contact freezes preparation.
+
+Fatigue ranges from 0 to 100 and persists across turns. Per 30 minutes,
+movement progress adds 1 and fighting adds 3. Both may apply on contact.
+Waiting on a completed edge adds no travel fatigue. Outside engagement,
+Hold removes 2 and recovers cohesion and morale, while Defend removes 0.5
+and provides no cohesion or morale recovery. Fatigue multiplies combat
+power by 1 − 0.003 × fatigue. Combat adds fatigue after computing power.
+These rates are playtest assumptions. The baseline rests at 75 fatigue or
+below 35 cohesion outside combat and prepares when stationed at its goal.

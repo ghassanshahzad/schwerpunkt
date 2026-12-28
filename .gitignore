@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.tmp
+*-save.json
+*-intel.json
+*-orders.json

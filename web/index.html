@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Wargame · Crossroads</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wordmark"><span class="mark">◇</span><div><b>WARGAME</b><span>OPERATIONAL PROTOTYPE</span></div></div>
+    <div class="scenario-head"><h1 id="scenario-name">Crossroads</h1><div id="turn-label" class="meta">Loading scenario</div></div>
+    <div class="top-actions">
+      <select id="side" aria-label="Commander viewpoint"><option value="blue">Western Army</option><option value="red">Eastern Army</option></select>
+      <button id="export">Export intelligence</button>
+      <button id="import">Import orders</button>
+      <button id="save">Save</button>
+      <button id="load">Load</button>
+      <input id="order-file" type="file" accept=".json,application/json" hidden>
+      <input id="save-file" type="file" accept=".json,application/json" hidden>
+    </div>
+  </header>
+  <main class="layout">
+    <aside class="left-panel panel">
+      <div class="panel-title"><h2>Command</h2><span id="army-count" class="meta"></span></div>
+      <div id="brief" class="brief"></div>
+      <div class="section-head">ORDER OF BATTLE</div>
+      <div id="unit-list" class="unit-list"></div>
+      <div class="section-head">SELECTED FORMATION</div>
+      <div id="unit-detail" class="unit-detail"><p class="muted">Select a counter or formation.</p></div>
+      <div id="order-form" class="order-form" hidden>
+        <label for="order-type">Order</label>
+        <select id="order-type"><option value="march">March</option><option value="attack">Attack</option><option value="probe">Probe</option><option value="withdraw">Withdraw</option><option value="defend">Defend</option><option value="hold">Hold</option></select>
+        <label for="stance">Stance</label>
+        <select id="stance"><option value="balanced">Balanced</option><option value="cautious">Cautious</option><option value="aggressive">Aggressive</option></select>
+        <button id="plot" class="primary">Plot destination</button>
+        <button id="defend">Defend here</button>
+        <button id="hold">Hold here</button>
+        <p id="order-hint" class="hint">Select an order, then a destination on the map.</p>
+      </div>
+    </aside>
+    <section class="map-panel">
+      <div class="map-toolbar">
+        <div class="map-title"><span>THEATRE MAP</span><small id="scale-label">5 km / hex</small></div>
+        <div class="map-controls"><button id="replay" disabled>Replay</button><button id="toggle-fog" aria-pressed="true">Fog on</button><button id="toggle-grid" aria-pressed="false">Coords off</button><button id="zoom-out" aria-label="Zoom out">−</button><button id="zoom-in" aria-label="Zoom in">+</button><button id="fit">Fit</button></div>
+      </div>
+      <div id="transport" hidden>
+        <button id="back" aria-label="Previous interval">◀</button>
+        <button id="play">Play</button>
+        <button id="forward" aria-label="Next interval">▶</button>
+        <output id="clock"></output>
+        <input id="timeline" type="range" min="0" value="0" aria-label="Replay interval">
+        <select id="speed" aria-label="Playback speed"><option value="1600">½×</option><option value="800" selected>1×</option><option value="400">2×</option><option value="200">4×</option></select>
+      </div>
+      <div id="map-wrap"><canvas id="map" aria-label="Interactive hex map"></canvas><div id="map-tip" role="status">Click a formation · drag to pan · scroll to zoom</div><div id="hex-tip" class="hex-tip"></div></div>
+      <div id="guidance" role="status"></div>
+      <div class="legend"><span><i class="swatch plain"></i>Plain</span><span><i class="swatch forest"></i>Forest</span><span><i class="swatch hill"></i>Hills</span><span><i class="swatch river"></i>River</span><span><i class="swatch town"></i>Town</span><span><i class="swatch road"></i>Road</span><span><i class="swatch contact"></i>Reported contact</span></div>
+    </section>
+    <aside class="right-panel panel">
+      <div class="panel-title"><h2>Operations</h2><button id="reset" class="subtle">New game</button></div>
+      <section class="commit-box">
+        <div id="phase-label" class="section-head">PLANNING PHASE</div>
+        <div id="commit-status"></div>
+        <button id="commit" class="primary wide">Commit orders</button>
+        <button id="auto" class="wide">Resolve with local opponent</button>
+        <p class="hint">For an LLM opponent, import its order file from its viewpoint, then commit both sides.</p>
+      </section>
+      <section class="objectives"><div class="section-head">OBJECTIVES</div><div id="objectives-list"></div><div id="results"></div></section>
+      <section class="report"><div class="section-head">BATTLE RECORD</div>
+        <button id="open-report">View battle report</button>
+        <select id="battle" aria-label="Battle record"><option>All reports</option></select><div class="section-head">REPORTS <span id="report-count"></span></div><div id="events"></div></section>
+    </aside>
+  </main>
+  <dialog id="orders">
+    <strong id="destination"></strong>
+    <div id="estimate"></div>
+    <div id="constraints"></div>
+    <label>Order <select id="intent"></select></label>
+    <label id="timing">Attack at <select id="attack-time"></select></label>
+    <p id="meaning"></p>
+    <div id="stances"></div>
+    <button id="cancel">Cancel</button>
+  </dialog>
+  <dialog id="dispatch">
+    <form method="dialog"><button>Close</button></form>
+    <h2>Battle report</h2>
+    <select id="fight" aria-label="Engagement"></select>
+    <div class="filters">
+      <label><input type="checkbox" id="losses" checked>Formation changes</label>
+      <label><input type="checkbox" id="factors" checked>Power modifiers</label>
+      <label><input type="checkbox" id="history">Chronology</label>
+    </div>
+    <div id="dispatch-body"></div>
+  </dialog>
+  <footer><span id="status" role="status">Connecting to local engine…</span><span>Fictional test scenario · rules not historically calibrated</span></footer>
+</body>
+</html>

@@ -1,0 +1,41 @@
+# Technical implementation plan
+
+## Boundaries
+
+The Python standard-library engine is independent of the UI. JSON is used for
+scenarios, saved state, observations and orders. The browser is a thin client
+served by a localhost HTTP server. No package manager, API key, cloud service,
+or build step is needed. This replaces the tentative TypeScript stack because
+the current development environment lacks Node.js; Python is directly testable
+and preserves the engine/UI separation.
+
+- `wargame/engine.py`: state, axial geometry, pathfinding, validated orders,
+  seeded WEGO ticks, contact/engagements, fog of war, scoring and local opponent.
+- `wargame/server.py`: localhost adapter, filtered observations, order/session
+  actions, scenario loading, saves and restore.
+- `web/`: original canvas hex map and controls, no external dependencies.
+- `scenarios/`: standalone JSON scenario data.
+- `tests/`: deterministic unit and integration tests.
+- `README.md`: launch and player/agent workflow.
+
+## Milestones
+
+1. Runnable vertical slice: terrain map, divisions, HQs, orders, resolution,
+   persistent engagements, turn reports, scenario scoring and save/restore.
+2. Play against a local baseline, hotseat, or an external LLM using JSON. The
+   external model must receive only its observation, not the full save.
+3. Test fixed seeds, collision cases, fog-of-war leakage, invalid orders and
+   save/reload reproducibility. Playtest rules before deepening the simulation.
+4. Expand intelligence/reconnaissance, headquarters and supply; implement
+   delegated formation missions using validated direct orders.
+5. Research and author an original historical Ulm scenario, calibrate movement
+   and combat, and add scenario tooling.
+
+## Architecture invariants
+
+- The engine is authoritative. Clients submit orders, not state changes.
+- Only friendly units and side-visible contact reports enter the observation.
+- Both sides use the same order schema; orders are validated atomically.
+- Game resolution is seeded and reproducible given the same state and orders.
+- Save files are full private state; do not give them to an opposing LLM.
+- Rules and scenario data are separate. Keep features small, tested, and reversible.

@@ -1,0 +1,121 @@
+"""Localhost HTTP adapter for the headless rules engine."""
+from __future__ import annotations
+import argparse
+import copy
+import json
+import threading
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse, parse_qs
+from . import engine
+
+ROOT = Path(__file__).resolve().parent.parent
+STATIC = {"/":("index.html","text/html; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8")}
+
+class Session:
+    def __init__(self,scenario=None):
+        self.scenario=engine.load_scenario(scenario or ROOT/"scenarios"/"crossroads.json")
+        self.game=engine.new_game(self.scenario)
+        self.lock=threading.RLock()
+    def action(self,path,payload):
+        if not isinstance(payload,dict):raise engine.RuleError("Expected a JSON object.")
+        side=payload.get("side","blue")
+        if side not in engine.SIDES:raise engine.RuleError("Unknown side.")
+        if path == "/api/replay":
+            return copy.deepcopy(self.game.get("replay", {}).get(side, []))
+        if path == "/api/preview":
+            return engine.preview_route(self.game, side, payload.get("order"))
+        old=self.game
+        g=copy.deepcopy(old)
+        if path=="/api/order":
+            engine.submit_orders(g,side,[payload.get("order")],turn=payload.get("turn"))
+        elif path=="/api/import":
+            engine.import_orders(g,side,payload.get("packet"))
+        elif path=="/api/commit":
+            engine.commit(g,side)
+        elif path=="/api/uncommit":
+            engine.uncommit(g,side)
+        elif path=="/api/local-opponent":
+            s=engine.enemy(side)
+            if not g["committed"][s]:
+                engine.submit_orders(g,s,engine.local_orders(g,s))
+                engine.commit(g,s)
+            if not g["committed"][side]:engine.commit(g,side)
+        elif path=="/api/reset":
+            g=engine.new_game(self.scenario)
+        elif path=="/api/load":
+            g=payload.get("save")
+            if not isinstance(g,dict):raise engine.RuleError("Expected a full save object.")
+            engine.validate_state(g)
+            if g["phase"]=="resolving":raise engine.RuleError("Cannot load an interrupted resolution.")
+            if g["scenario"]!=old["scenario"]:raise engine.RuleError("Save scenario does not match this server.")
+        else:raise engine.RuleError("Unknown action.")
+        if g["phase"]=="planning" and all(g["committed"].values()):
+            engine.resolve_turn(g)
+        result=engine.observation(g,side)
+        self.game=g
+        return result
+
+def handler(session):
+    class Handler(BaseHTTPRequestHandler):
+        def send_json(self,obj,status=200):
+            body=json.dumps(obj,separators=(",",":"),allow_nan=False).encode()
+            self.send_response(status)
+            self.send_header("Content-Type","application/json; charset=utf-8")
+            self.send_header("Content-Length",str(len(body)))
+            self.send_header("Cache-Control","no-store")
+            self.send_header("X-Content-Type-Options","nosniff")
+            self.end_headers();self.wfile.write(body)
+        def do_GET(self):
+            url=urlparse(self.path)
+            if url.path in STATIC:
+                filename,mime=STATIC[url.path]
+                body=(ROOT/"web"/filename).read_bytes()
+                self.send_response(200);self.send_header("Content-Type",mime)
+                self.send_header("Cache-Control","no-cache");self.send_header("Content-Length",str(len(body)))
+                self.send_header("X-Content-Type-Options","nosniff")
+                self.send_header("Content-Security-Policy","default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'")
+                self.end_headers();self.wfile.write(body);return
+            try:
+                with session.lock:
+                    if url.path=="/api/view":
+                        side=parse_qs(url.query).get("side",["blue"])[0]
+                        self.send_json(engine.observation(session.game,side));return
+                    if url.path=="/api/save":
+                        self.send_json(session.game);return
+                self.send_json({"error":"Not found."},404)
+            except engine.RuleError as exc:self.send_json({"error":str(exc)},400)
+        def do_POST(self):
+            # Local-only service. Reject non-JSON and cross-origin mutations.
+            origin=self.headers.get("Origin")
+            allowed={f"http://127.0.0.1:{self.server.server_port}",f"http://localhost:{self.server.server_port}"}
+            if origin and origin not in allowed:
+                self.send_json({"error":"Cross-origin request denied."},403);return
+            try:
+                if self.headers.get_content_type()!="application/json":raise engine.RuleError("JSON required.")
+                n=int(self.headers.get("Content-Length","0"))
+                if not 0<n<=5_000_000:raise engine.RuleError("Invalid request size.")
+                payload=json.loads(self.rfile.read(n))
+                with session.lock:
+                    self.send_json(session.action(urlparse(self.path).path,payload))
+            except (engine.RuleError,ValueError,TypeError,KeyError,AttributeError) as exc:
+                self.send_json({"error":str(exc) or "Malformed request."},400)
+        def log_message(self,format,*args):
+            pass
+    return Handler
+
+def main():
+    parser=argparse.ArgumentParser(description="Launch the local Wargame prototype.")
+    parser.add_argument("--port",type=int,default=8765)
+    parser.add_argument("--scenario",type=Path)
+    parser.add_argument("--no-browser",action="store_true")
+    args=parser.parse_args()
+    session=Session(args.scenario)
+    with ThreadingHTTPServer(("127.0.0.1",args.port),handler(session)) as httpd:
+        url=f"http://127.0.0.1:{httpd.server_port}"
+        print(f"Wargame: {url}\nPress Ctrl+C to stop.",flush=True)
+        if not args.no_browser:webbrowser.open(url)
+        try:httpd.serve_forever()
+        except KeyboardInterrupt:pass
+if __name__=="__main__":main()
