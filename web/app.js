@@ -294,6 +294,13 @@ async function mutate(path,payload,message){
   const oldTurn = state.turn;
   try {
     state = await json(path, {side:state.side, ...payload});
+    if (path === "/api/reset") {
+      selected = hover = null;
+      group.clear();
+      firstFit = true;
+      $("hex-tip").style.display = "none";
+      $("battle").value = "";
+    }
     plotting = false;
     if (["/api/commit", "/api/local-opponent"].includes(path) && state.replay_turn === oldTurn) {
       await loadReplay(true);
@@ -770,7 +777,37 @@ $("defend").title = meanings.defend;
 $("hold").onclick = () => issuePosition("hold");
 $("commit").onclick=()=>mutate(state.committed[state.side]?"/api/uncommit":"/api/commit",{},state.committed[state.side]?"Orders open for revision.":"Orders committed.");
 $("auto").onclick=()=>mutate("/api/local-opponent",{},"Resolved with the local rules opponent.");
-$("reset").onclick=()=>{if(confirm("Start a new scenario? Unsaved progress will be lost."))mutate("/api/reset",{},"New scenario started.")};
+$("reset").onclick = async () => {
+  if (busy || replay) return;
+  try {
+    const games = await json("/api/scenarios", {});
+    if (busy || replay || $("new-game").open) return;
+    const picker = $("game-map"), side = $("game-side");
+    picker.replaceChildren(...games.map(game => new Option(game.name, game.id)));
+    picker.value = state.scenario.id;
+    const configure = () => {
+      const game = games.find(g => g.id === picker.value);
+      $("game-description").textContent = game.max_turns + " turns · " + game.turn_hours +
+        " h each · " + game.description;
+      const selectedSide = side.value || state.side;
+      side.replaceChildren(...Object.entries(game.sides).map(([key, army]) => new Option(army.name, key)));
+      side.value = selectedSide;
+      side.onchange = () => $("game-brief").textContent = game.sides[side.value].brief;
+      side.onchange();
+    };
+    picker.onchange = configure;
+    side.replaceChildren();
+    configure();
+    $("new-game").showModal();
+  } catch (error) {
+    setStatus(error.message, true);
+  }
+};
+$("game-cancel").onclick = () => $("new-game").close();
+$("game-start").onclick = () => {
+  $("new-game").close();
+  return mutate("/api/reset", {scenario:$("game-map").value, side:$("game-side").value}, "New game started.");
+};
 function download(name,data){const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=node("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 $("export").onclick=()=>{if(state){download(`observation-${state.side}-turn${state.turn}.json`,state);setStatus("Exported the selected side's intelligence.")}};
 $("save").onclick=async()=>{try{download(`wargame-save-turn${state.turn}.json`,await json("/api/save"));setStatus("Full private save exported.")}catch(e){setStatus(e.message,true)}};

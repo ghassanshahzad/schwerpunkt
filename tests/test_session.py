@@ -5,6 +5,23 @@ from wargame.server import Session
 from wargame.engine import RuleError
 
 class SessionTests(unittest.TestCase):
+    def test_new_game_catalogue_and_safe_switch(self):
+        s = Session(seed=17, doctrine="depth")
+        games = s.action("/api/scenarios", {})
+        self.assertTrue({"veyr","long-hook","crossroads"} <= {sc["id"] for sc in games})
+        self.assertTrue(all("units" not in sc for sc in games))
+        first = s.game
+        with self.assertRaises(RuleError):
+            s.action("/api/reset", {"scenario":"../veyr.json"})
+        self.assertIs(first, s.game)
+        new = s.action("/api/reset", {"scenario":"veyr","side":"red"})
+        self.assertEqual(new["side"], "red")
+        self.assertEqual(new["scenario"]["id"], "veyr")
+        self.assertEqual(s.game["plans"]["blue"]["doctrine"], "depth")
+        self.assertEqual(s.action("/api/reset", {})["scenario"]["id"], "veyr")
+        with self.assertRaises(RuleError):
+            s.action("/api/load", {"save": first})
+
     def test_both_commit_advances(self):
         s=Session();s.action("/api/commit",{"side":"blue"})
         self.assertEqual(s.game["turn"],1)

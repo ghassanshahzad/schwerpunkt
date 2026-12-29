@@ -1,8 +1,8 @@
 # Schwerpunkt
 
-A first original operational hex-and-counter wargame prototype. Two fictional
-armies compete for a river corridor. This is a testbed for the agreed Napoleonic
-WEGO design, **not a historical Ulm reconstruction or a balanced finished game**.
+An original operational hex-and-counter wargame. Three fictional scenarios
+explore simultaneous orders, river crossings, command delays and relief
+operations. The Napoleonic-era rules and balance are experimental.
 
 ## Run locally
 
@@ -18,6 +18,11 @@ python3 run.py
 A browser should open at http://127.0.0.1:8765. If not, open the address
 manually. Use `python3 run.py --no-browser --port 8766` if you prefer another
 port. Stop the server with Ctrl+C. Save before stopping it.
+
+Click **New game** to browse scenarios, read either army's briefing and
+choose a command. **Start game** replaces the current game. Save first.
+To restore a save from another map, start that scenario and use **Load**.
+Command-line seed and doctrine settings carry over when switching maps.
 
 ## The Relief of Veyr
 
@@ -398,6 +403,25 @@ an objective held at an earlier turn boundary. Isolation counts one hour
 per formation cut off for one hour. The JSON also includes control by turn
 and turns with an attack order against the counterattack objective. These
 figures use both armies' private state and stay outside player reports.
+
+### Current playtest baseline
+
+The two-seed trial after persistent control and simultaneous relief marches
+produced the following results. The western margin includes all score
+components. A few large defeats can outweigh several narrow wins.
+
+| Trial | Western wins | Eastern wins | Mean western margin |
+| --- | ---: | ---: | ---: |
+| Crossroads | 16 | 16 | −0.4 VP |
+| The Long Hook | 21 | 11 | −9.3 VP |
+| Guard digs in | 4 | 4 | −12.6 VP |
+| Western hook | 7 | 1 | +8.5 VP |
+| The Relief of Veyr | 20 | 12 | +25.0 VP |
+
+Veyr received 4 of 32 first deliveries, 10 second deliveries and 17 final
+deliveries. The first deadline is particularly difficult. The western hook
+also remains strong. These are small regression samples with scripted or
+automated orders. Human playtesting is especially useful on these openings.
 
 ### Earlier playtest baseline, 29 December 2026
 

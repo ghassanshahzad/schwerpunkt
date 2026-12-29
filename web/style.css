@@ -128,3 +128,8 @@ dialog label {display:flex;align-items:center;justify-content:space-between}
 .delivery {border-top:1px solid var(--line);font-size:11px;padding-top:6px;margin-top:4px}
 .delivery p {margin:4px 0;color:var(--muted)}
 .delivery div {display:flex;gap:4px 8px;flex-wrap:wrap;font-family:monospace}
+
+#new-game {margin:auto;width:min(460px,94vw);max-height:90dvh;overflow:auto}
+#new-game h2 {margin-top:0;color:var(--accent)}
+#new-game select {max-width:72%}
+#new-game p {line-height:1.5}

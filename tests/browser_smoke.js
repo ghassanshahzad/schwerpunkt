@@ -89,6 +89,25 @@
     assert(state.units.every(u=>u.side==="red") && state.contacts.every(u=>u.supply==null),"side filter");
     assert(!state.contacts.some(c=>c.order||c.strength!=null), "enemy private data");
     assert(document.body.scrollHeight<=innerHeight, "page overflow");
+    await $("reset").onclick();
+    $("game-map").value = "veyr";
+    $("game-map").onchange();
+    $("game-side").value = "blue";
+    await $("game-start").onclick();
+    assert(state.scenario.id==="veyr" && state.side==="blue" && state.turn===1, "scenario switch");
+    assert(document.querySelector(".delivery").innerText.includes("T2 Pending"), "schedule");
+    for (let turn=1;turn<=2;turn++) {
+      await mutate("/api/local-opponent",{});
+      assert(replay?.auto, "relief replay");
+      if (turn===2) {
+        assert(state.deliveries.length===0,"future receipt");
+        pauseReplay(); showFrame(24);
+        assert(state.deliveries.length===1,"delivery result");
+      }
+      exitReplay();
+    }
+    $("side").value="red";await switchSide();
+    assert(!state.deliveries && document.querySelector(".delivery").innerText.includes("T2 Unknown"), "private relief");
     await fetch("/check/"+encodeURIComponent("PASS "+JSON.stringify(stats)));
   }catch(e){await fetch("/check/"+encodeURIComponent("FAIL "+e.message+" "+e.stack))}
 })();

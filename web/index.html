@@ -76,6 +76,16 @@
         <select id="battle" aria-label="Battle record"><option>All reports</option></select><div class="section-head">REPORTS <span id="report-count"></span></div><div id="events"></div></section>
     </aside>
   </main>
+  <dialog id="new-game" aria-labelledby="game-heading">
+    <h2 id="game-heading">New game</h2>
+    <label>Scenario <select id="game-map"></select></label>
+    <p id="game-description"></p>
+    <label>Command <select id="game-side"></select></label>
+    <p id="game-brief"></p>
+    <p class="delay">Starting a game replaces the current session. Save first to keep it.</p>
+    <button id="game-start" class="primary">Start game</button>
+    <button id="game-cancel">Cancel</button>
+  </dialog>
   <dialog id="orders">
     <strong id="destination"></strong>
     <div id="estimate"></div>

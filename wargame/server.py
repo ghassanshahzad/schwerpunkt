@@ -17,24 +17,32 @@ STATIC = {"/":("index.html","text/html; charset=utf-8"),"/style.css":("style.css
 class Session:
     def __init__(self,scenario=None, *, seed=None, doctrine=None, vary=False):
         self.scenario=engine.load_scenario(scenario or ROOT/"scenarios"/"crossroads.json")
+        self.scenarios = {}
+        for source in sorted((ROOT / "scenarios").glob("*.json")):
+            scenario_data = engine.load_scenario(source)
+            self.scenarios[scenario_data["id"]] = scenario_data
+        self.scenarios[self.scenario["id"]] = self.scenario
         self.seed = seed
         self.doctrine = doctrine
         self.vary = vary
         self.game = self.fresh_game()
         self.lock=threading.RLock()
-    def fresh_game(self):
+    def fresh_game(self, scenario=None):
         styles = {}
         for side in engine.SIDES:
             if self.doctrine:
                 styles[side] = self.doctrine
             elif self.vary and self.seed is None:
                 styles[side] = random.choice(operations.DOCTRINES)
-        return engine.new_game(self.scenario, self.seed, doctrines=styles)
+        return engine.new_game(scenario or self.scenario, self.seed, doctrines=styles)
 
     def action(self,path,payload):
         if not isinstance(payload,dict):raise engine.RuleError("Expected a JSON object.")
         side=payload.get("side","blue")
         if side not in engine.SIDES:raise engine.RuleError("Unknown side.")
+        if path == "/api/scenarios":
+            return [{k:copy.deepcopy(sc[k]) for k in ("id","name","description","max_turns","turn_hours","sides")}
+                    for sc in self.scenarios.values()]
         if path == "/api/replay":
             return copy.deepcopy(self.game.get("replay", {}).get(side, []))
         if path == "/api/approaches":
@@ -62,7 +70,10 @@ class Session:
                 engine.commit(g,s)
             if not g["committed"][side]:engine.commit(g,side)
         elif path=="/api/reset":
-            g=self.fresh_game()
+            scenario_id = payload.get("scenario", self.scenario["id"])
+            if not isinstance(scenario_id, str) or scenario_id not in self.scenarios:
+                raise engine.RuleError("Unknown scenario.")
+            g = self.fresh_game(self.scenarios[scenario_id])
         elif path=="/api/load":
             g=payload.get("save")
             if not isinstance(g,dict):raise engine.RuleError("Expected a full save object.")
@@ -77,6 +88,8 @@ class Session:
         if g["phase"]=="planning" and all(g["committed"].values()):
             engine.resolve_turn(g)
         result=engine.observation(g,side)
+        if path == "/api/reset":
+            self.scenario = self.scenarios[scenario_id]
         self.game=g
         return result
 
