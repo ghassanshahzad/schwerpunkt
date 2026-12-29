@@ -679,6 +679,29 @@ async function plan(tile) {
       };
       $("stances").append(button);
     }
+    const relief = $("relief");
+    relief.replaceChildren();
+    if (units.length === 1 && regular(unit) && !unit.engaged && !via &&
+        routes[0].path.length === 1 && present) {
+      const partners = state.units.filter(u => regular(u) && u.q === tile.q && u.r === tile.r &&
+        !u.engaged && ["hold","defend"].includes(u.order.type));
+      if (partners.length) {
+        relief.append(node("strong", "Rotate with a neighbour"),
+          node("p", "Issues two opposite marches. Both pay travel time and leave prepared defences. Contact can interrupt relief.", "muted"));
+        for (const partner of partners) {
+          const button = node("button", partner.name + " · cohesion " + Math.round(partner.cohesion) +
+            " · fatigue " + Math.round(partner.fatigue));
+          button.onclick = () => {
+            menu.close();
+            issueGroup([
+              {unit_id:unit.id, type:"march", target, path:[target]},
+              {unit_id:partner.id, type:"march", target:[unit.q,unit.r], path:[[unit.q,unit.r]]}
+            ]);
+          };
+          relief.append(button);
+        }
+      }
+    }
     draw();
     menu.showModal();
   } catch (error) {

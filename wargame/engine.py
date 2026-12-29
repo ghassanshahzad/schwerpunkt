@@ -401,6 +401,42 @@ def control_delay(g, unit, dest, occupants):
     return 0
 
 
+def ready_moves(g, arrivals, blocked):
+    """Resolve friendly capacity simultaneously, including swaps and columns.
+
+    Start by assuming every ready departure succeeds. Each rejected arrival
+    restores one occupant at its origin, which may in turn block another move.
+    """
+    occ = occupancy(g)
+    moves = {}
+    for dest in sorted(arrivals):
+        for unit in arrivals[dest]:
+            uid = unit["id"]
+            if uid in blocked or not alive(unit) or engagement_of(g, uid):
+                continue
+            if any(v["side"] != unit["side"] for v in occ.get(dest, [])):
+                continue
+            moves[uid] = dest
+
+    while True:
+        rejected = set()
+        for dest in arrivals:
+            staying = sum(regular(v) and v["id"] not in moves for v in occ.get(dest, []))
+            incoming = [u for u in arrivals[dest] if regular(u) and u["id"] in moves]
+            # Prefer reciprocal exchanges before using the usual ID tie break.
+            def priority(u):
+                reciprocal = any(moves.get(v["id"]) == pos(u) and regular(v)
+                                 for v in occ.get(dest, []))
+                return not reciprocal, u["id"]
+
+            incoming.sort(key=priority)
+            rejected.update(u["id"] for u in incoming[STACK_LIMIT - staying:])
+        if not rejected:
+            return moves
+        for uid in rejected:
+            del moves[uid]
+
+
 def resolve_movement(g):
     tiles,roads=maps(g)
     occ=occupancy(g)
@@ -453,10 +489,11 @@ def resolve_movement(g):
                     retreat(g,u,t)
             for u in incoming:
                 if not regular(u):blocked.add(u["id"])
+    moves = ready_moves(g, arrivals, blocked)
     for t in sorted(arrivals):
         for u in sorted(arrivals[t],key=lambda x:x["id"]):
             if u["id"] in blocked or not alive(u) or engagement_of(g,u["id"]):continue
-            if not can_enter(g,u,t):
+            if u["id"] not in moves:
                 event(g, [u["side"]], f'{u["name"]} waiting for space at {t[0]},{t[1]}.', "movement", t)
                 continue
             u["q"],u["r"]=t

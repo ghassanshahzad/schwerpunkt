@@ -81,6 +81,56 @@ class ControlAndRoutingTests(unittest.TestCase):
         self.assertEqual(route["blocked"], [[2, 2]])
 
 
+class ReliefTests(unittest.TestCase):
+    def line(self):
+        g = mini()
+        g["units"]["R"].update(q=4, r=4)
+        for uid, q in (("B2", 1), ("B3", 2), ("B4", 2)):
+            g["units"][uid] = copy.deepcopy(g["units"]["B"])
+            g["units"][uid].update(id=uid, q=q)
+        return g
+
+    def march(self, game, uid, q, progress=4):
+        order(game, "blue", uid, (q, 2))
+        game["units"][uid]["order"]["progress"] = progress
+
+    def test_reciprocal_moves_wait_for_slower_partner(self):
+        g = self.line()
+        self.march(g, "B", 2)
+        self.march(g, "B4", 1, 3)
+        e.resolve_movement(g)
+        self.assertEqual(g["units"]["B"]["q"], 1)
+        e.resolve_movement(g)
+        self.assertEqual(g["units"]["B"]["q"], 2)
+        self.assertEqual(g["units"]["B4"]["q"], 1)
+        self.assertEqual(g["units"]["B"]["cohesion"], 99.4)
+        e.validate_state(g)
+
+    def test_column_enters_vacated_hex_in_both_directions(self):
+        for rear, front, clear in ((1, 2, 3), (2, 1, 0)):
+            g = self.line()
+            first, second = ("B", "B3") if rear == 1 else ("B3", "B")
+            self.march(g, first, front)
+            self.march(g, second, clear)
+            e.resolve_movement(g)
+            self.assertEqual(g["units"][first]["q"], front)
+            self.assertEqual(g["units"][second]["q"], clear)
+            e.validate_state(g)
+
+    def test_interception_stops_relief(self):
+        g = self.line()
+        g["units"]["R"].update(q=3, r=2)
+        self.march(g, "B", 2)
+        self.march(g, "B4", 1)
+        order(g, "red", "R", (2, 2), typ="attack")
+        g["units"]["R"]["order"]["progress"] = 4
+        e.resolve_movement(g)
+        self.assertEqual(g["units"]["B"]["q"], 1)
+        self.assertEqual(g["units"]["B4"]["q"], 2)
+        self.assertTrue(e.engagement_of(g, "B4"))
+        e.validate_state(g)
+
+
 class PlanningTests(unittest.TestCase):
     def test_preview_does_not_issue_order(self):
         game = mini()

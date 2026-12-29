@@ -17,6 +17,14 @@
     for(let i=0;i<100 && (busy || waypoint);i++) await new Promise(r=>setTimeout(r,25));
     assert(selectedUnit().order.path.some(p=>p.join(",")==="9,4"),"waypoint issued");
     await mutate("/api/reset",{});
+    selectUnit("B-D1");
+    await plan(tiles.get("3,8"));
+    assert($("relief").querySelector("button"),"relief partner");
+    $("relief").querySelector("button").click();
+    for(let i=0;i<100 && busy;i++) await new Promise(r=>setTimeout(r,25));
+    assert(selectedUnit().order.target.join(",")==="3,8" &&
+      state.units.find(u=>u.id==="B-D2").order.target.join(",")==="4,7","opposite marches");
+    await mutate("/api/reset",{});
     selectUnit("B-D1"); selectUnit("B-D2",false,true);
     assert(formations().length===2,"group");
     await mutate("/api/import",{packet:{side:"blue",turn:1,orders:formations().map(u=>({unit_id:u.id,type:"attack",target:[6,7]}))}});

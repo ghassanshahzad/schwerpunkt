@@ -261,3 +261,13 @@ Automatic routes exclude full friendly intermediate stacks where possible.
 A single optional `via` hex splits pathfinding into two legs. The browser
 submits the previewed path as an explicit route. Forced passages and full
 destinations retain the ordinary wait-for-space rule. HQs ignore this cap.
+
+## Relief and simultaneous capacity
+
+After contact and HQ evasion, provisionally admit all ready friendly moves.
+Remove excess arrivals, restoring their places at origin, until every hex
+fits. Prefer reciprocal movement, then ascending counter ID. This allows a
+column to fill a spot vacated in the same interval, including exchanges
+between two full stacks. An ordinary move still pays all travel and control
+delays. The rotation shortcut issues two ordinary march orders together.
+They resolve independently whenever space permits.

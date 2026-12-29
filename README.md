@@ -193,6 +193,13 @@ The preview uses the plotted path for travel time and attack scheduling.
 If no detour exists, a full hex is flagged in the preview. A formation
 must wait for space before entering it. Stacks can change during a turn.
 
+**Rotate a division** by selecting it and right-clicking an adjacent friendly
+stack. Under **Rotate with a neighbour**, choose a resting or defending
+formation. This orders two opposite marches. Each pays normal travel and
+command delays and gives up any prepared position. When both hexes are
+full the faster unit waits for the slower one. Contact can interrupt
+either order. A formation in combat must break contact first.
+
 
 Moving between two hexes adjacent to the same enemy division costs one
 extra half-hour in Crossroads. Withdraw and entry into an enemy-occupied
