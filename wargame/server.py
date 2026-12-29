@@ -3,21 +3,34 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import random
 import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
-from . import engine
+from . import engine, operations
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = {"/":("index.html","text/html; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8")}
 
 class Session:
-    def __init__(self,scenario=None):
+    def __init__(self,scenario=None, *, seed=None, doctrine=None, vary=False):
         self.scenario=engine.load_scenario(scenario or ROOT/"scenarios"/"crossroads.json")
-        self.game=engine.new_game(self.scenario)
+        self.seed = seed
+        self.doctrine = doctrine
+        self.vary = vary
+        self.game = self.fresh_game()
         self.lock=threading.RLock()
+    def fresh_game(self):
+        styles = {}
+        for side in engine.SIDES:
+            if self.doctrine:
+                styles[side] = self.doctrine
+            elif self.vary and self.seed is None:
+                styles[side] = random.choice(operations.DOCTRINES)
+        return engine.new_game(self.scenario, self.seed, doctrines=styles)
+
     def action(self,path,payload):
         if not isinstance(payload,dict):raise engine.RuleError("Expected a JSON object.")
         side=payload.get("side","blue")
@@ -46,7 +59,7 @@ class Session:
                 engine.commit(g,s)
             if not g["committed"][side]:engine.commit(g,side)
         elif path=="/api/reset":
-            g=engine.new_game(self.scenario)
+            g=self.fresh_game()
         elif path=="/api/load":
             g=payload.get("save")
             if not isinstance(g,dict):raise engine.RuleError("Expected a full save object.")
@@ -109,12 +122,14 @@ def handler(session):
     return Handler
 
 def main():
-    parser=argparse.ArgumentParser(description="Launch the local Wargame prototype.")
+    parser=argparse.ArgumentParser(description="Launch the local Schwerpunkt prototype.")
     parser.add_argument("--port",type=int,default=8765)
     parser.add_argument("--scenario",type=Path)
     parser.add_argument("--no-browser",action="store_true")
+    parser.add_argument("--seed", type=int, help="Fix combat and doctrine draws for repeatable play")
+    parser.add_argument("--doctrine", choices=operations.DOCTRINES, help="Fix the local opponent's doctrine")
     args=parser.parse_args()
-    session=Session(args.scenario)
+    session=Session(args.scenario, seed=args.seed, doctrine=args.doctrine, vary=True)
     with ThreadingHTTPServer(("127.0.0.1",args.port),handler(session)) as httpd:
         url=f"http://127.0.0.1:{httpd.server_port}"
         print(f"Wargame: {url}\nPress Ctrl+C to stop.",flush=True)

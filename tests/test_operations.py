@@ -1,0 +1,70 @@
+"""Regression positions from The Long Hook, played with ordinary legal orders."""
+import json
+import unittest
+from pathlib import Path
+
+from wargame import engine as e, operations
+
+
+def opening(blue="forward", red="depth"):
+    scenario = e.load_scenario(Path(__file__).resolve().parents[1] / "scenarios/long-hook.json")
+    return e.new_game(scenario, 17, doctrines={"blue": blue, "red": red})
+
+
+class OperationsTests(unittest.TestCase):
+    def test_guard_openings_differ_and_remain_private(self):
+        openings = set()
+        baseline = e.observation(opening(), "blue")
+        for style in operations.DOCTRINES:
+            g = opening(red=style)
+            self.assertEqual(e.observation(g, "blue"), baseline)
+            orders = e.local_orders(g, "red")
+            openings.add(tuple(sorted((o["unit_id"], o["type"], tuple(o.get("target", []))) for o in orders)))
+            e.submit_orders(g, "red", orders)
+        self.assertEqual(len(openings), 4)
+
+    def test_take_tollhouse_and_press_on_or_counterattack(self):
+        g = opening()
+        reserve = g["plans"]["red"]["reserve"]
+        self.assertTrue(reserve)
+        g["units"]["R-D1"].update(q=7, r=7)
+        for uid in ("B-D1", "B-D2"):
+            g["units"][uid].update(q=6, r=7)
+        g["turn"] += 1
+        e.update_intelligence(g)
+        e.refresh_plans(g)
+        blue, red = (g["plans"][side] for side in e.SIDES)
+        self.assertEqual((blue["phase"], blue["focus"]), ("exploit", [10, 7]))
+        self.assertEqual((red["phase"], red["focus"]), ("counterattack", [6, 7]))
+        self.assertIsNone(red["reserve"])
+        orders = e.local_orders(g, "red")
+        self.assertEqual(sum(o["type"] == "attack" for o in orders), 2)
+        e.submit_orders(g, "red", orders)
+        march = e.local_orders(g, "blue")
+        self.assertTrue(any(o.get("target") == [10, 7] and o["unit_id"] in ("B-D1", "B-D2")
+                            for o in march))
+        e.submit_orders(g, "blue", march)
+
+    def test_flank_alarm_releases_reserve(self):
+        g = opening()
+        g["units"]["B-D5"].update(q=13, r=7)
+        g["units"]["B-K"].update(q=15, r=6)
+        e.update_intelligence(g)
+        e.refresh_plans(g)
+        red = g["plans"]["red"]
+        self.assertEqual((red["phase"], red["focus"], red["reserve"]), ("relieve", [14, 7], None))
+        self.assertTrue(any(o.get("target") == [14, 7] for o in e.local_orders(g, "red")))
+
+    def test_private_plan_survives_save_and_legacy_fallback(self):
+        g = opening("interior")
+        initial = e.local_orders(g, "blue")
+        restored = json.loads(json.dumps(g))
+        e.validate_state(restored)
+        self.assertEqual(e.local_orders(restored, "blue"), initial)
+        restored["units"]["R-K"].update(q=16, strength=1)
+        e.update_intelligence(restored)
+        e.refresh_plans(restored)
+        self.assertEqual(e.local_orders(restored, "blue"), initial)
+        del restored["plans"]
+        e.validate_state(restored)
+        e.submit_orders(restored, "blue", e.local_orders(restored, "blue"))

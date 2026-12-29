@@ -201,3 +201,14 @@ The draft considers only eligible direct subordinates on Hold and reserves
 space for friendly occupants and inbound orders. Ranking uses public routes
 and friendly command delays. The player chooses which proposals to submit
 through the existing atomic order packet. No standing automation is created.
+
+## Operational opponent prototype
+
+Each army remembers its last observed holdings and main objective. Its
+preference for the same objective lasts three turns. Losing ground can
+redirect the effort for two turns. Depth and interior doctrines hold a
+ready division back when at least four formations remain and release it
+for relief, exploitation, counterattack or the last two turns. Ready
+pairs may spend up to two extra hours seeking a separate approach within
+the current turn. These are playtest heuristics. Visibility, movement
+costs, order delays and combat rules are shared with human commanders.

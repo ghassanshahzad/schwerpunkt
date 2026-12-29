@@ -2,7 +2,7 @@
 import argparse
 import json
 from pathlib import Path
-from . import engine as e
+from . import engine as e, operations
 
 def read(p):return json.loads(Path(p).read_text(encoding="utf-8"))
 def write(p,data):
@@ -14,6 +14,9 @@ def main():
     p=argparse.ArgumentParser(description="Work with local private game saves and side-filtered order files.")
     commands=p.add_subparsers(dest="cmd",required=True)
     n=commands.add_parser("new");n.add_argument("save");n.add_argument("--scenario",default=str(Path(__file__).resolve().parents[1]/"scenarios"/"crossroads.json"))
+    n.add_argument("--seed", type=int)
+    for side in e.SIDES:
+        n.add_argument(f"--{side}-doctrine", choices=operations.DOCTRINES)
     o=commands.add_parser("observe");o.add_argument("save");o.add_argument("side",choices=e.SIDES);o.add_argument("output")
     a=commands.add_parser("submit");a.add_argument("save");a.add_argument("side",choices=e.SIDES);a.add_argument("orders")
     c=commands.add_parser("commit");c.add_argument("save");c.add_argument("side",choices=e.SIDES)
@@ -23,7 +26,10 @@ def main():
     try:
         if args.cmd=="new":
             if Path(args.save).exists():raise e.RuleError("Save already exists; choose another filename.")
-            g=e.new_game(e.load_scenario(args.scenario));write(args.save,g)
+            styles = {side: getattr(args, side + "_doctrine") for side in e.SIDES}
+            g = e.new_game(e.load_scenario(args.scenario), args.seed,
+                           doctrines={side: style for side, style in styles.items() if style})
+            write(args.save, g)
         else:
             g=read(args.save);e.validate_state(g)
             if args.cmd=="observe":

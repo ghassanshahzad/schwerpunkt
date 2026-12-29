@@ -175,6 +175,27 @@ clear passage. The replay shows delays and missed attack times.
 - Crossroads ends after ten turns. Territorial objective points and force
   preservation determine the test scenario's result.
 
+## Operational opponent
+
+The browser draws a private doctrine per army on a new game. A save keeps
+the current objective, reserve, doctrine and recent changes of control.
+Capture can release a spare garrison for exploitation. Losing an objective
+can draw a counterattack. A separated pair of enemy approaches can bring
+the reserve out early. All decisions use the side's own reports.
+
+| Launch option | Usual priorities |
+| --- | --- |
+| `--doctrine forward` | Reinforce threatened ground and nearby crossings |
+| `--doctrine depth` | Protect valuable rear objectives and keep a reserve |
+| `--doctrine interior` | Cover the centre and shift a reserve between threats |
+| `--doctrine offensive` | Send ready formations aggressively down a main axis |
+
+For repeatable trials run
+`python3 run.py --scenario scenarios/long-hook.json --seed 17 --doctrine depth`.
+The seed alone fixes both doctrine draws and combat rolls. Headless
+`new` also accepts `--seed`, `--blue-doctrine` and `--red-doctrine`.
+Manual orders still work for either army.
+
 ## Play against an external LLM without an API key
 
 1. Issue and commit your own orders (Western Army by default).

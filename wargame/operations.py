@@ -1,0 +1,150 @@
+"""Operational planning from one commander's filtered picture of the map."""
+import random
+from itertools import combinations
+
+from . import engine as rules
+
+DOCTRINES = ("forward", "depth", "interior", "offensive")
+
+
+def doctrine(seed, side):
+    # Keep doctrine draws separate from combat rolls.
+    return random.Random(f"{seed}:{side}:doctrine").choice(DOCTRINES)
+
+
+def advance_plan(view, previous, style):
+    """Keep an axis until captured or stalled. Never inspect the other side's plan."""
+    side = view["side"]
+    turn = view["turn"]
+    goals = view["objectives"]
+    units = [u for u in view["units"] if rules.alive(u) and rules.regular(u)]
+    held = [rules.pos(o) for o in goals if o["observed_owner"] == side]
+    contacts = [rules.pos(c) for c in view["contacts"] if c["current"] and rules.regular(c)]
+    plan = {"doctrine": style, "held": [list(p) for p in held], "turn": turn,
+            "reserve": None, "focus": None, "phase": "advance"}
+    if not goals or not units:
+        return plan
+
+    def danger(p):
+        return sum(rules.distance(c, p) <= 2 for c in contacts)
+
+    def reach(p):
+        return min(rules.distance(rules.pos(u), p) for u in units)
+
+    def centrality(p):
+        return sum(rules.distance(p, rules.pos(o)) for o in goals)
+
+    old = previous.get("focus")
+    old_held = {tuple(p) for p in previous.get("held", [])}
+    lost = old_held.difference(held)
+    seized = old and tuple(old) in held and tuple(old) not in old_held
+    threatened = [p for p in held if danger(p)]
+    # Two separated enemy approaches or a lone formation need support.
+    exposed = set()
+    for p in threatened:
+        nearby = [c for c in contacts if rules.distance(c, p) <= 2]
+        support = sum(rules.distance(rules.pos(u), p) <= 2 for u in units)
+        if len(nearby) >= support or any(rules.distance(a, b) >= 3 for a, b in combinations(nearby, 2)):
+            exposed.add(p)
+    recovery = previous.get("phase") == "counterattack" and old and tuple(old) not in held
+    if recovery and turn - previous["since"] < 2:
+        lost.add(tuple(old))
+    if lost:
+        plan["phase"] = "counterattack"
+    elif seized:
+        plan["phase"] = "exploit"
+    elif exposed and style != "offensive":
+        plan["phase"] = "relieve"
+    elif len(held) == len(goals):
+        plan["phase"] = "secure"
+
+    def rank(goal):
+        p = rules.pos(goal)
+        value = goal["points"]
+        if style == "forward":
+            score = 12 * danger(p) - 3 * reach(p) + value / 4
+        elif style == "depth":
+            score = value - 2 * danger(p) - reach(p)
+        elif style == "interior":
+            score = value / 2 - 2 * centrality(p) + 6 * danger(p)
+        else:
+            score = value - 2 * reach(p) + 5 * danger(p)
+        if plan["phase"] == "exploit":
+            score -= 4 * rules.distance(p, tuple(old))
+        elif old == list(p) and turn - previous["since"] < 3:
+            score += 25
+        return score, value, p
+
+    candidates = [o for o in goals if rules.pos(o) not in held] or goals
+    if lost:
+        candidates = [o for o in goals if rules.pos(o) in lost] or candidates
+    elif plan["phase"] == "relieve":
+        candidates = [o for o in goals if rules.pos(o) in exposed]
+    focus = rules.pos(max(candidates, key=rank))
+    plan["focus"] = list(focus)
+    plan["since"] = previous["since"] if old == list(focus) else turn
+    # An army with only a screen left cannot afford a reserve.
+    keep_back = (len(units) >= 4 and style in ("depth", "interior")
+                 and plan["phase"] in ("advance", "secure")
+                 and turn < view["scenario"]["max_turns"] - 1)
+    if keep_back:
+        eligible = [u for u in units if not u["engaged"] and rules.pos(u) not in held
+                    and u["cohesion"] >= 50 and u["fatigue"] < 70]
+        if eligible:
+            reserve = max(eligible, key=lambda u: (
+                u["id"] == previous.get("reserve"), u["kind"] == "infantry",
+                u["strength"] + u["cohesion"] - u["fatigue"] - centrality(rules.pos(u))
+                - 20 * danger(rules.pos(u))))
+            plan["reserve"] = reserve["id"]
+    return plan
+
+def reserve_order(game, view, unit, plan):
+    """Move the reserve toward a support position without occupying a crossing."""
+    start = rules.pos(unit)
+    objectives = [rules.pos(o) for o in view["objectives"]]
+    threats = [rules.pos(c) for c in view["contacts"] if c["current"] and rules.regular(c)]
+    occupied = {rules.pos(u) for u in view["units"] if rules.alive(u) and rules.regular(u)}
+    tiles, roads = rules.maps(game)
+    candidates = [p for p in rules.neighbors(start)
+                  if p not in occupied and p not in objectives and rules.edge_cost(tiles, roads, start, p)]
+
+    def rank(p):
+        exposed = any(rules.distance(p, c) <= 1 for c in threats)
+        if plan["doctrine"] == "interior":
+            cost = sum(rules.distance(p, o) for o in objectives)
+        else:
+            cost = abs(rules.distance(p, tuple(plan["focus"])) - 2)
+        return exposed, cost, rules.distance(start, p), p
+
+    dest = min([start, *candidates], key=rank)
+    if dest == start:
+        return {"unit_id":unit["id"], "type":"hold"}
+    return {"unit_id":unit["id"], "type":"march", "target":list(dest)}
+
+def flank_route(game, first, second, target, obstacles, routes, horizon):
+    """Try an unoccupied approach if a frontal assault can wait up to two hours."""
+    def route_for(unit):
+        return routes[unit["id"], target]
+
+    direct = max(route_for(u)["minutes"] for u in (first, second))
+    if rules.distance(route_for(first)["approach"], route_for(second)["approach"]) == 2:
+        return
+    best = None
+    for mover, partner in ((first, second), (second, first)):
+        for approach in rules.neighbors(target):
+            if approach in obstacles or rules.distance(approach, route_for(partner)["approach"]) != 2:
+                continue
+            try:
+                path = rules.pathfind(game, rules.pos(mover), approach, avoid=obstacles | {target})
+                order = {"unit_id":mover["id"], "type":"attack", "path":path + [list(target)],
+                         "target":list(target)}
+                alternative = rules.preview_route(game, mover["side"], order)
+            except rules.RuleError:
+                continue
+            if alternative["minutes"] > min(direct + 120, horizon):
+                continue
+            if best is None or alternative["minutes"] < best[1]["minutes"]:
+                alternative["approach"] = approach
+                best = mover["id"], alternative
+    if best:
+        routes[best[0], target] = best[1]
