@@ -49,7 +49,19 @@ def advance_plan(view, previous, style):
     recovery = previous.get("phase") == "counterattack" and old and tuple(old) not in held
     if recovery and turn - previous["since"] < 2:
         lost.add(tuple(old))
-    if lost:
+    # Protect a winning line against observed pressure. A newly lost
+    # outpost should not automatically pull a garrison out of a key town.
+    value = {rules.pos(o): o["points"] for o in goals}
+    majority = sum(value.values()) / 2
+    defended = sum(value[p] for p in held)
+    essential = [p for p in threatened if defended - value[p] <= majority]
+    if (defended > majority and len(held) < len(goals) and essential
+            and (style in ("depth", "interior") or any(p in exposed for p in essential))):
+        plan["phase"] = "relieve"
+        plan["protect"] = [list(p) for p in essential]
+        exposed = set(essential)
+        lost.clear()
+    elif lost:
         plan["phase"] = "counterattack"
     elif seized:
         plan["phase"] = "exploit"
@@ -88,6 +100,7 @@ def advance_plan(view, previous, style):
     if at_risk and turn < view["scenario"]["max_turns"]:
         focus = max(at_risk, key=lambda p: (p in contacts, danger(p)))
         plan["phase"] = "resupply"
+        plan.pop("protect", None)
     plan["focus"] = list(focus)
     plan["since"] = previous["since"] if old == list(focus) else turn
     # An army with only a screen left cannot afford a reserve.
@@ -129,6 +142,36 @@ def reserve_order(game, view, unit, plan):
     threats = [rules.pos(c) for c in view["contacts"] if c["current"] and rules.regular(c)]
     occupied = {rules.pos(u) for u in view["units"] if rules.alive(u) and rules.regular(u)}
     tiles, roads = rules.maps(game)
+    if plan["doctrine"] == "interior" and plan["reserve"] == unit["id"]:
+        # Stage by road between the objectives needed to keep a majority.
+        # Consider the time to both wings, not just the next step.
+        total = sum(o["points"] for o in view["objectives"])
+        covered, line = 0, []
+        for goal in sorted(view["objectives"], key=lambda o: -o["points"]):
+            if goal["observed_owner"] == view["side"]:
+                covered += goal["points"]
+                line.append(rules.pos(goal))
+            if covered > total / 2:
+                break
+        if covered > total / 2 and len(line) > 1:
+            road_hexes = {p for road in roads for p in road}
+            unsafe = {q for p in threats for q in (p, *rules.neighbors(p))}
+            staging = road_hexes - unsafe - occupied - set(objectives)
+            def support(p):
+                distances = [rules.distance(p, wing) for wing in line]
+                return max(distances), sum(distances), rules.distance(start, p), p
+
+            for dest in sorted(staging | {start}, key=support):
+                if dest == start:
+                    if start not in unsafe:
+                        return {"unit_id": unit["id"], "type": "hold"}
+                    continue
+                try:
+                    path = rules.pathfind(game, start, dest, avoid=unsafe)
+                except rules.RuleError:
+                    continue
+                return {"unit_id": unit["id"], "type": "march", "target": list(dest), "path": path}
+
     candidates = [p for p in rules.neighbors(start)
                   if p not in occupied and p not in objectives and rules.edge_cost(tiles, roads, start, p)]
 

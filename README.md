@@ -208,7 +208,10 @@ The browser draws a private doctrine per army on a new game. A save keeps
 the current objective, reserve, doctrine and recent changes of control.
 Capture can release a spare garrison for exploitation. Losing an objective
 can draw a counterattack. A separated pair of enemy approaches can bring
-the reserve out early. All decisions use the side's own reports.
+the reserve out early. A commander holding a majority of territorial points
+can reinforce a threatened key position before retaking a lesser outpost.
+The interior-lines reserve looks for a road between the positions it needs
+to cover. All decisions use the side's own reports.
 
 | Launch option | Usual priorities |
 | --- | --- |
@@ -291,6 +294,28 @@ remain future work.
 
 Headless Firefox checks covered group orders, corps planning, HQ links,
 contact reports, turn playback and the battle viewer. Visual layout and combat balance still need playtesting.
+
+## Operational trials
+
+Run `python3 -m tests.operational_trials --seeds 2` for 80 games.
+Use `--first-seed 3` to check a fresh block of seeds.
+Add `--scenario long-hook` to narrow the trial, or `--json /tmp/trials.json`
+to write per-game records to a new file. Each seed plays all 16 doctrine
+pairings on each map. Two scripted openings add eight Long Hook games.
+
+- **dig** has the Guard defend in place for turn one. Interior lines then
+  takes over against each western doctrine.
+- **hook** pins the Tollhouse, sends two divisions down the southern road
+  and a probe through Old Ferry, and turns Reed Ford with cavalry and
+  infantry. The orders persist through turn two. Offensive takes over
+  on turn three against each Guard doctrine.
+
+These are approximations of human openings. The script reports western
+wins, losses, draws and mean score margin. A recapture means regaining
+an objective held at an earlier turn boundary. Isolation counts one hour
+per formation cut off for one hour. The JSON also includes control by turn
+and turns with an attack order against the counterattack objective. These
+figures use both armies' private state and stay outside player reports.
 
 ## Crossing balance experiments
 

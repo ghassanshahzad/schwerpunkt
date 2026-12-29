@@ -55,6 +55,35 @@ class OperationsTests(unittest.TestCase):
         self.assertEqual((red["phase"], red["focus"], red["reserve"]), ("relieve", [14, 7], None))
         self.assertTrue(any(o.get("target") == [14, 7] for o in e.local_orders(g, "red")))
 
+    def test_reserve_covers_both_rear_objectives_from_the_road(self):
+        g = opening(red="interior")
+        reserve = g["plans"]["red"]["reserve"]
+        move = next(o for o in e.local_orders(g, "red") if o["unit_id"] == reserve)
+        self.assertEqual(move["target"], [12, 7])
+        self.assertLessEqual(e.preview_route(g, "red", move)["minutes"], 720)
+
+    def test_pressured_winning_line_takes_priority_over_a_lost_outpost(self):
+        g = opening(red="interior")
+        g["units"]["R-D1"].update(q=7)
+        g["units"]["B-D1"].update(q=6)
+        g["units"]["R-D2"].update(q=10, r=7)
+        g["units"]["B-D3"].update(q=9, r=8)
+        g["units"]["B-D6"].update(q=10, r=6)
+        g["turn"] += 1
+        e.update_intelligence(g)
+        e.refresh_plans(g)
+        self.assertIn([10, 7], g["plans"]["red"]["protect"])
+        orders = {o["unit_id"]: o for o in e.local_orders(g, "red")}
+        for uid in ("R-D2", "R-D3"):
+            self.assertEqual(orders[uid]["type"], "defend")
+        self.assertFalse(any(o.get("target") == [6, 7] for o in orders.values()))
+        # A quiet flank frees the same troops to pursue the counterattack.
+        g["units"]["B-D3"].update(q=2, r=8)
+        g["units"]["B-D6"].update(q=7, r=4)
+        e.update_intelligence(g)
+        e.refresh_plans(g)
+        self.assertFalse(g["plans"]["red"].get("protect"))
+
     def test_private_plan_survives_save_and_legacy_fallback(self):
         g = opening("interior")
         initial = e.local_orders(g, "blue")

@@ -911,7 +911,10 @@ def local_orders(g,side):
         else:
             open_goals.append(dict(q=focus[0], r=focus[1], points=36, observed_owner=None))
     goals = open_goals or objectives
-    if open_goals and focus in held and plan["phase"] == "relieve":
+    protect = {tuple(p) for p in plan.get("protect", [])} & held
+    if protect:
+        goals = [o for o in objectives if pos(o) in protect]
+    elif open_goals and focus in held and plan["phase"] == "relieve":
         goals = open_goals + [o for o in objectives if pos(o) == focus]
     mobile = []
     # Leave the less mobile division in place when a road objective is stacked.
@@ -919,7 +922,8 @@ def local_orders(g,side):
         uid = u["id"]
         here = pos(u)
         if u["engaged"]:
-            if u["cohesion"] < (45 if style == "depth" else 35):
+            keep_line = here in held and (final_turn or here in protect)
+            if not keep_line and u["cohesion"] < (45 if style == "depth" else 35):
                 options = [p for p in neighbors(here)
                            if edge_cost(tiles, roads, here, p) and p not in current]
                 if options:
@@ -929,8 +933,10 @@ def local_orders(g,side):
                 claimed[here] += 1
             continue
         tired = u["fatigue"] >= 75 or u["cohesion"] < 35
-        if here in held and (not claimed[here] or not open_goals):
+        if here in held and (not claimed[here] or not open_goals or here in protect):
             claimed[here] += 1
+            if here in protect and u["order"].get("prepared_minutes") and u["cohesion"] >= 35:
+                tired = False
             result.append({"unit_id":uid, "type":"hold" if tired else "defend"})
         elif uid == plan["reserve"] and here not in held and not final_turn:
             result.append(operations.reserve_order(g, obs, u, plan))
@@ -945,7 +951,7 @@ def local_orders(g,side):
     obstacles = current | {p for p, count in occupied.items() if count >= STACK_LIMIT}
     if not final_turn and plan["phase"] != "resupply" and "supply" in obs["scenario"]:
         for unit in mobile[:]:
-            if unit.get("in_supply") is False and unit["supply"] <= 60:
+            if unit.get("in_supply") is False and unit["supply"] <= 60 and not protect:
                 order = operations.rejoin_order(g, obs, unit, obstacles)
                 if order.get("target"):
                     obstacles.add(tuple(order["target"]))
@@ -976,7 +982,7 @@ def local_orders(g,side):
         mobile.remove(unit)
         claimed[target] += 1
         kind = "attack" if target in current else "march"
-        if target in stale and goal["observed_owner"] == "unknown" and claimed[target] == 1:
+        if not final_turn and target in stale and goal["observed_owner"] == "unknown" and claimed[target] == 1:
             kind = "probe"
         path = routes[uid, target]["path"]
         if attack_tick is None and unit["order"]["type"] == kind and unit["order"]["path"] == path:
@@ -995,14 +1001,14 @@ def local_orders(g,side):
     pairs = []
     for goal in open_goals:
         target = pos(goal)
-        if target not in current:
+        if target not in current or protect:
             continue
         ready = [u for u in mobile if (u["id"], target) in routes
-                 and (final_turn or u["cohesion"] >= 50)]
+                 and u["cohesion"] >= (30 if final_turn else 50)]
         for left, right in combinations(ready, 2):
             first, second = (routes[u["id"], target] for u in (left, right))
             arrival = max(first["minutes"], second["minutes"])
-            if arrival > horizon:
+            if arrival > horizon or (final_turn and arrival > .8 * horizon):
                 continue
             spread = distance(first["approach"], second["approach"])
             readiness = min(left["cohesion"], right["cohesion"])
@@ -1014,7 +1020,8 @@ def local_orders(g,side):
         if claimed[pos(goal)] or left not in mobile or right not in mobile:
             continue
         target = pos(goal)
-        operations.flank_route(g, left, right, target, obstacles, routes, horizon)
+        operations.flank_route(g, left, right, target, obstacles, routes,
+                               horizon * .8 if final_turn else horizon)
         tick = max(routes[u["id"], target]["minutes"] for u in (left, right)) // minutes
         assign(left, goal, tick)
         assign(right, goal, tick)
@@ -1024,9 +1031,13 @@ def local_orders(g,side):
         hours = routes[unit["id"], target]["minutes"] / 60
         threats = sum(distance(target, pos(contact)) <= 2 for contact in obs["contacts"]
                       if contact["current"] and regular(contact))
+        if target in protect:
+            return hours - 2 * threats, target
         urgency = 5 * min(2, threats) if target in held else 0
         if target == focus:
             urgency += 10 if style == "offensive" or plan["phase"] == "counterattack" else 6
+            if style == "depth" and target in held:
+                urgency += 8
         if style == "forward":
             urgency += 3 * min(2, threats)
         if unit["order"]["target"] == list(target):
@@ -1034,14 +1045,18 @@ def local_orders(g,side):
         return hours + 4 * claimed[target] - goal["points"] / 4 - urgency, target
 
     # Give the closest available formations first choice of the main axis.
-    if plan["phase"] == "exploit":
+    if protect:
+        mobile.sort(key=lambda u: min(routes.get((u["id"], p), {}).get("minutes", math.inf)
+                                      for p in protect))
+    elif plan["phase"] == "exploit":
         mobile.sort(key=lambda u: (pos(u) not in held,
                                   routes.get((u["id"], focus), {}).get("minutes", math.inf)))
     elif style in ("offensive", "interior") or plan["phase"] == "counterattack":
         mobile.sort(key=lambda u: routes.get((u["id"], focus), {}).get("minutes", math.inf))
     for unit in mobile[:]:
         choices = [o for o in goals
-                   if claimed[pos(o)] < STACK_LIMIT and (unit["id"], pos(o)) in routes]
+                   if claimed[pos(o)] < STACK_LIMIT and (unit["id"], pos(o)) in routes
+                   and (not final_turn or routes[unit["id"], pos(o)]["minutes"] <= horizon)]
         if not choices:
             if focus and open_goals and not final_turn:
                 result.append(operations.reserve_order(g, obs, unit, plan))
@@ -1148,6 +1163,8 @@ def validate_state(g):
                     raise RuleError("Invalid operational focus.")
             if not isinstance(plan["held"], list) or any(point(p) not in tiles for p in plan["held"]):
                 raise RuleError("Invalid operational history.")
+            if not isinstance(plan.get("protect", []), list) or any(p not in plan["held"] for p in plan.get("protect", [])):
+                raise RuleError("Invalid defensive priority.")
             if plan["phase"] not in ("advance", "counterattack", "exploit", "relieve", "secure", "resupply"):
                 raise RuleError("Invalid operational phase.")
             if plan["reserve"] is not None and g["units"][plan["reserve"]]["side"] != side:

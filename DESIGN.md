@@ -213,6 +213,14 @@ pairs may spend up to two extra hours seeking a separate approach within
 the current turn. These are playtest heuristics. Visibility, movement
 costs, order delays and combat rules are shared with human commanders.
 
+If the army still holds a territorial majority, it checks whether losing
+a threatened objective would cost that majority. Depth and interior
+commanders protect such positions under local pressure. Forward and
+offensive commanders require a more exposed flank. Interior reserves
+seek a road position that minimises the longest distance to the key
+holdings. On the last turn, planned paired attacks allow at least a
+fifth of the interval for fighting before scoring.
+
 ## Supply prototype
 
 The optional scenario `supply` object contains one or more depot coordinates
