@@ -70,7 +70,8 @@
       </section>
       <section class="objectives"><div class="section-head">OBJECTIVES</div><div id="objectives-list"></div><div id="results"></div></section>
       <section class="report"><div class="section-head">BATTLE RECORD</div>
-        <button id="intel">Enemy contacts</button>
+        <div class="report-actions"><button id="intel">Enemy contacts</button>
+          <button id="journal" disabled title="Browse reports from the latest resolved turn and jump to an interval">Journal</button></div>
         <button id="open-report">View battle report</button>
         <select id="battle" aria-label="Battle record"><option>All reports</option></select><div class="section-head">REPORTS <span id="report-count"></span></div><div id="events"></div></section>
     </aside>
@@ -92,6 +93,24 @@
     <label>Mission <select id="mission-type"><option value="march">March</option><option value="attack">Attack</option><option value="probe">Probe</option></select></label>
     <div id="draft"></div>
     <button id="approve" class="primary">Issue checked orders</button>
+  </dialog>
+  <dialog id="turn-journal" aria-labelledby="journal-heading">
+    <form method="dialog"><button>Close</button></form>
+    <h2 id="journal-heading">Turn journal</h2>
+    <label>Show
+      <select id="journal-filter">
+        <option value="highlights">Highlights</option>
+        <option value="all">All reports</option>
+        <option value="combat">Combat</option>
+        <option value="intelligence">Sightings</option>
+        <option value="control">Objectives</option>
+        <option value="supply">Supply</option>
+        <option value="movement">Movement</option>
+        <option value="orders">Orders</option>
+      </select>
+    </label>
+    <p class="muted">Select an entry to pause the replay at that report.</p>
+    <div id="journal-entries"></div>
   </dialog>
   <dialog id="contacts">
     <form method="dialog"><button>Close</button></form>

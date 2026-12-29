@@ -68,6 +68,15 @@ condition. The report panel shows events for that interval. Escape or
 latest resolved turn for both sides. Older saves start recording at the next
 resolution.
 
+Open **Journal** in Battle Record during playback or after the turn.
+It lists the latest resolved turn in time order. Filter to combat,
+sightings, supply, objective observations, movement or orders. Select a
+report to pause at its interval and centre the map on the reported hex.
+Highlights include changes in observed control and delivery interruptions.
+Dashed movement traces between consecutive enemy sightings appear only
+when both positions were observed. Exit replay to restore your live map
+position and selection.
+
 ## Defence and fatigue
 
 Select one or more divisions and click **Defend here** to prepare the current
@@ -300,8 +309,11 @@ Command ranges, reconnaissance, supply and combat modifiers are playtest values.
 Convoy movement, historical orders of battle, a map editor and campaigns
 remain future work.
 
-Headless Firefox checks covered group orders, corps planning, HQ links,
-contact reports, turn playback and the battle viewer. Visual layout and combat balance still need playtesting.
+For a browser smoke test, install Firefox if needed and run
+`python3 -m tests.browser_smoke`. It starts a temporary localhost game and
+an isolated headless profile. It checks supply, group orders, contact
+confidence, replay, journal navigation, map restoration and save/reload.
+Use `--width 1280 --height 800` to check a smaller desktop window.
 
 ## Operational trials
 

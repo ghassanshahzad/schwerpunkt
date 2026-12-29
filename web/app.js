@@ -33,7 +33,12 @@ const help = {
   cautious: "−13% power, −15% casualty and cohesion loss rates. Attempts to disengage below 48 cohesion.",
 };
 function guidance() {
-  if (replay) return "Replay · Select a counter to inspect its state. Escape returns to live play.";
+  if (replay) {
+    const items = journalEntries(replay.frames, state.tick).filter(item => item.highlight);
+    return items.length ? turnTime(state.tick) + " · " + items[0].summary +
+      (items.length > 1 ? " · +" + (items.length - 1) + " in journal" : "") :
+      "Replay · Select a counter or open Journal to inspect reports. Escape returns to live play.";
+  }
   if (!canEdit()) return state.phase === "ended" ? "Scenario complete." : "Revise committed orders to edit this side’s plan.";
   const units = formations();
   const hqs = units.filter(u => ["army", "corps"].includes(u.kind));
@@ -198,7 +203,9 @@ function renderDetail(){
   $("map-tip").textContent=replay ? "T" + state.turn + " · " + turnTime(state.tick) + " · " + state.events.length + " reports" : plotting?`Plotting ${title($("order-type").value)} for ${u.name}`:"Ctrl-click to group · right-click for orders";
 }
 function renderOperations(){
-  $("intel").textContent = "Enemy contacts · " + state.contacts.filter(c => c.current).length + " current";
+  $("intel").textContent = "Enemy contacts · " + state.contacts.filter(c => c.current).length;
+  $("intel").title = "Current contacts, recent sightings and archived reports";
+  $("journal").disabled = busy || !state.replay_turn;
   $("battle").hidden = !!replay;
   $("open-report").hidden = !!replay;
   $("phase-label").closest("section").hidden = !!replay;
@@ -385,6 +392,20 @@ function draw(){
         ctx.lineWidth = 5;
         ctx.stroke();
       }
+    }
+    for (const contact of state.contacts) {
+      const prior = previous?.contacts.find(c => c.contact_id === contact.contact_id);
+      if (!contact.current || !prior?.current || (contact.q === prior.q && contact.r === prior.r)) continue;
+      const start = locate(prior.q, prior.r), end = locate(contact.q, contact.r);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(start.x, start.y);
+      ctx.lineTo(end.x, end.y);
+      ctx.strokeStyle = SIDE_COL[state.side === "blue" ? "red" : "blue"];
+      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
     }
     for (const entry of state.events) {
       if (entry.kind !== "battle" || !entry.hex) continue;
@@ -837,6 +858,7 @@ function exitReplay() {
   state = replay.live;
   selected = replay.selected;
   group = replay.group;
+  camera = replay.camera;
   replay = null;
   $("transport").hidden = true;
   $("hex-tip").style.display = "none";
@@ -847,7 +869,10 @@ function exitReplay() {
 async function loadReplay(auto) {
   const frames = await json("/api/replay", {side:state.side});
   if (!frames.length || frames[0].turn !== state.replay_turn) throw Error("Replay unavailable. Refresh the game.");
-  replay = {live:state, frames, selected, group:new Set(group), auto, previousSpeed:$("speed").value};
+  beginReplay(frames, auto);
+}
+function beginReplay(frames, auto) {
+  replay = {live:state, frames, selected, group:new Set(group), camera:{...camera}, auto, previousSpeed:$("speed").value};
   if (auto) $("speed").value = "200";
   $("transport").hidden = false;
   $("timeline").max = frames.length - 1;
@@ -877,7 +902,7 @@ $("speed").onchange = () => {
   if (playback) { pauseReplay(); playReplay(); }
 };
 document.addEventListener("keydown", event => {
-  if (replay && !$("contacts").open && event.key === "Escape") exitReplay();
+  if (replay && !$("contacts").open && !$("turn-journal").open && event.key === "Escape") exitReplay();
 });
 $("attack-time").title = "Elapsed time from turn start. Early units wait outside the target. As ready allows separate arrivals.";
 $("stance").title = "Stance affects combat power and losses. Movement speed stays the same.";
@@ -936,3 +961,101 @@ $("staff").onclick = () => {
   return draftOrders();
 };
 $("mission-type").onchange = $("mission-target").onchange = draftOrders;
+
+// Derive the journal entirely from the selected side's recorded observations.
+function journalEntries(frames, index) {
+  const frame = frames[index], previous = frames[index - 1];
+  if (!previous) return [];
+  const items = [];
+  for (const o of frame.objectives) {
+    const before = previous.objectives.find(p => p.q === o.q && p.r === o.r);
+    const owner = o.observed_owner;
+    if (!before || before.observed_owner === owner || owner === "unknown") continue;
+    const who = owner ? state.scenario.sides[owner].name : "Unoccupied";
+    items.push({index, hex:[o.q, o.r], kind:"control", highlight:true, summary:o.name + " · " + who});
+  }
+  for (const event of frame.events) {
+    let summary = event.message;
+    let highlight = ["intelligence", "combat", "supply"].includes(event.kind);
+    let kind = event.kind;
+    if (kind === "battle") {
+      const prior = previous.events.find(e => e.kind === "battle" && e.engagement === event.engagement);
+      kind = "combat";
+      highlight = !prior || !!event.enemy_losses || event.enemy_strength?.[0] !== prior.enemy_strength?.[0];
+      summary = (event.details || []).map(d => d.name).join(", ") || "Contact";
+      if (event.enemy_strength) summary += " · Enemy strength " + event.enemy_strength.join("–") + " pts";
+      if (event.enemy_losses) summary += " · Estimated losses " + event.enemy_losses;
+    }
+    items.push({index, kind, highlight, hex:event.hex, summary, event});
+  }
+  return items;
+}
+
+function showJournal(frames) {
+  const dialog = $("turn-journal"), list = $("journal-entries");
+  const entries = frames.flatMap((frame, index) => journalEntries(frames, index));
+  $("journal-heading").textContent = "Turn " + frames[0].turn + " journal";
+  function render() {
+    list.replaceChildren();
+    const filter = $("journal-filter").value;
+    for (const entry of entries) {
+      if (filter !== "all" && !(filter === "highlights" ? entry.highlight : filter === entry.kind)) continue;
+      const row = node("button");
+      row.dataset.kind = entry.kind;
+      const text = node("span");
+      const location = entry.hex ? " · Hex " + entry.hex.join(",") : "";
+      text.append(node("small", title(entry.kind) + location), document.createTextNode(entry.summary));
+      row.append(node("time", turnTime(entry.index)), text);
+      row.onclick = () => {
+        dialog.close();
+        if (!replay) {
+          plotting = false;
+          beginReplay(frames, false);
+        }
+        pauseReplay();
+        showFrame(entry.index);
+        if (entry.hex) {
+          const p = locate(...entry.hex);
+          camera.x = canvas.clientWidth / 2 - p.x * camera.z;
+          camera.y = canvas.clientHeight / 2 - p.y * camera.z;
+          draw();
+        }
+        const report = $("events").children[frames[entry.index].events.indexOf(entry.event)];
+        if (report) $("events").scrollTop = report.offsetTop - $("events").firstElementChild.offsetTop;
+        setStatus("Journal · " + turnTime(entry.index) + location);
+      };
+      list.append(row);
+    }
+    if (!list.childElementCount) list.append(node("p", "No matching reports this turn.", "muted"));
+    list.scrollTop = 0;
+  }
+  $("journal-filter").onchange = render;
+  $("journal-filter").value = "highlights";
+  render();
+  dialog.onclose = () => {
+    $("journal-filter").onchange = null;
+    list.replaceChildren();
+  };
+  dialog.showModal();
+}
+
+$("journal").onclick = async () => {
+  if (busy) return;
+  if (replay) {
+    pauseReplay();
+    showJournal(replay.frames);
+    return;
+  }
+  busy = true;
+  refresh();
+  try {
+    const frames = await json("/api/replay", {side:state.side});
+    if (frames[0]?.turn !== state.replay_turn) throw Error("Journal unavailable. Refresh the game.");
+    showJournal(frames);
+  } catch (error) {
+    setStatus(error.message, true);
+  } finally {
+    busy = false;
+    refresh();
+  }
+};
