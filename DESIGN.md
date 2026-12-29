@@ -291,3 +291,18 @@ another objective. When holding under half the territorial points, an
 unthreatened single garrison can leave during a counterattack or the final
 turn. Current and recent contact reports within two hexes prevent release.
 The commander uses last observed ownership for unseen positions.
+
+## Scheduled relief trial
+
+An optional scenario `relief` block lists a receiving side, objective hex,
+ordered turn numbers and points per check. On the last tick of each listed
+turn, after combat and delivery, a living supplied regular formation of
+the receiving side must be on the target. A success pays the receiving
+side and a miss pays its opponent. Ordinary territorial scoring remains
+unchanged. Both sides know the schedule. Only the receiver gets midgame
+confirmation. Save the completed checks and reveal them at scenario end.
+
+The receiving commander can redirect forces to a reported break in the
+least-cost road to an isolated garrison. It can send a screen into an
+unobserved gap. It has no access to hidden positions or the true line.
+These checks are abstractions for prototype play, without physical wagons.

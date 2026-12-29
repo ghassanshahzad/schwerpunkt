@@ -254,3 +254,41 @@ def unopposed_orders(game, view, units, goals, held, obstacles):
             _, _, uid, order = min(choices)
             orders[uid] = order
     return orders
+
+
+def corridor_gap(game, view, mission):
+    """Find the first known break on the shortest road to a cut-off receiver."""
+    side = view["side"]
+    target = tuple(mission["target"])
+    receivers = [u for u in view["units"] if rules.regular(u) and rules.alive(u)
+                 and rules.pos(u) == target]
+    if not receivers or any(u.get("in_supply") for u in receivers):
+        return None
+    contacts = {rules.pos(c) for c in view["contacts"] if c["current"] and rules.regular(c)}
+    screened = {rules.pos(u) for u in view["units"] if rules.regular(u) and rules.alive(u)}
+    config = view["scenario"]["supply"]
+    tiles, roads = rules.maps(game)
+    routes = []
+    for source in config[side]:
+        try:
+            path = [tuple(source), *map(tuple, rules.pathfind(game, tuple(source), target))]
+        except rules.RuleError:
+            continue
+        cost = sum(rules.edge_cost(tiles, roads, a, b) for a, b in zip(path, path[1:]))
+        if cost <= config["range_ticks"]:
+            routes.append((cost, path))
+    if not routes:
+        return None
+    path = min(routes)[1]
+    for index, p in enumerate(path):
+        if p in screened:
+            continue
+        if p in contacts:
+            return p
+        if any(c in contacts for c in rules.neighbors(p)):
+            # If the column must fight a known roadblock one step further
+            # on, engage it. Otherwise screen this hex with a friendly unit.
+            return path[index + 1] if path[index + 1] in contacts else p
+    # No reported obstacle. Send a formation ahead along the route.
+    visible = set(map(tuple, view["visible_hexes"]))
+    return next((p for p in path if p not in visible), None)

@@ -801,6 +801,9 @@ def scores(g):
         units=[u for u in g["units"].values() if u["side"]==s and regular(u)]
         preserve=round(30*sum(u["strength"] for u in units)/max(1,sum(u["max_strength"] for u in units)),1)
         result[s]={"objectives":sum(o["points"] for o in held),"preservation":preserve,"total":round(sum(o["points"] for o in held)+preserve,1)}
+        if "relief" in g["scenario"]:
+            result[s]["relief"] = supply.relief_points(g, s)
+            result[s]["total"] = round(result[s]["total"] + result[s]["relief"], 1)
     return result
 
 def resolve_turn(g):
@@ -834,6 +837,8 @@ def resolve_turn(g):
         update_control(g)
         if network:
             network.deliver(g)
+        if t == ticks:
+            supply.check_relief(g)
         update_intelligence(g)
         record_frame(g, network)
     for s in SIDES:
@@ -876,7 +881,11 @@ def battlefield(g,side,network=None):
         objectives.append(item)
     if "supply" in sc:
         (network or supply.Network(g)).annotate(side, own, g["contacts"][side].values())
-    return {"turn":g["turn"], "tick":g["tick"], "objectives":objectives, "units":own,
+    mission = sc.get("relief")
+    receipts = {}
+    if mission and (mission["side"] == side or g["phase"] == "ended"):
+        receipts["deliveries"] = list(g["deliveries"])
+    return {**receipts, "turn":g["turn"], "tick":g["tick"], "objectives":objectives, "units":own,
             "contacts":contact_reports(g, side),
             "visible_hexes":[list(p) for p in sorted(vis)]}
 
@@ -899,7 +908,7 @@ def observation(g,side):
     return {**battlefield(g,side), "version":VERSION, "side":side,
             "replay_turn":g["replay"][side][0]["turn"] if g.get("replay", {}).get(side) else None,
             "phase":g["phase"],"committed":dict(g["committed"]),
-            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply") if k in sc},
+            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief") if k in sc},
             "battles":[{k:copy.deepcopy(v) for k,v in entry.items() if k!="sides"}
                        for entry in g["events"] if side in entry["sides"] and entry["kind"] in ("combat", "battle")][-300:],
             "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],
@@ -1018,6 +1027,8 @@ def refresh_plans(g, doctrines=None):
         view.update(side=side, scenario={"max_turns": g["scenario"]["max_turns"]})
         if "supply" in g["scenario"]:
             view["scenario"]["supply"] = g["scenario"]["supply"]
+        if "relief" in g["scenario"]:
+            view["scenario"]["relief"] = g["scenario"]["relief"]
         plans[side] = operations.advance_plan(view, previous, style)
 
 
@@ -1063,6 +1074,19 @@ def local_orders(g,side):
         claimed[tuple(move["target"])] += 1
     territorial = sum(o["points"] for o in objectives if pos(o) in held)
     behind = 2 * territorial < sum(o["points"] for o in objectives)
+    mission = obs["scenario"].get("relief")
+    relief_target = tuple(mission["target"]) if mission and g["turn"] <= mission["turns"][-1] else None
+    if relief_target and mission["side"] == side:
+        gap = operations.corridor_gap(g, obs, mission)
+        if gap and gap not in held:
+            focus = gap
+            protect = set()
+            goals = open_goals[:]
+            if not any(pos(o) == gap for o in goals):
+                gap_goal = dict(q=gap[0], r=gap[1], points=2 * mission["points"] + 16,
+                                observed_owner=None)
+                goals.append(gap_goal)
+                open_goals.append(gap_goal)
     mobile = []
     # Leave the less mobile division in place when a road objective is stacked.
     for u in sorted(units, key=lambda unit: (unit["cohesion"] - unit["fatigue"], unit["id"])):
@@ -1071,7 +1095,7 @@ def local_orders(g,side):
         if uid in detachments:
             continue
         if u["engaged"]:
-            keep_line = here in held and (final_turn or here in protect)
+            keep_line = here in held and (final_turn or here in protect or here == relief_target)
             if not keep_line and u["cohesion"] < (45 if style == "depth" else 35):
                 options = [p for p in neighbors(here)
                            if edge_cost(tiles, roads, here, p) and p not in current]
@@ -1083,10 +1107,11 @@ def local_orders(g,side):
             continue
         tired = u["fatigue"] >= 75 or u["cohesion"] < 35
         quiet = not any(distance(p, here) <= 2 for p in current | stale)
-        can_release = (behind and quiet and not tired and not claimed[here]
+        can_release = (here != relief_target and behind and quiet and not tired and not claimed[here]
                        and occupied[here] == 1 and plan["phase"] != "resupply"
                        and (final_turn or plan["phase"] == "counterattack"))
-        if here in held and not can_release and (not claimed[here] or not open_goals or here in protect):
+        besieged = here == relief_target and any(distance(here, p) <= 2 for p in current)
+        if here in held and not can_release and (not claimed[here] or not open_goals or here in protect or besieged):
             claimed[here] += 1
             if here in protect and u["order"].get("prepared_minutes") and u["cohesion"] >= 35:
                 tired = False
@@ -1250,6 +1275,8 @@ def validate_state(g):
             raise RuleError("Invalid objective control.")
         if "supply" in g["scenario"]:
             supply.validate(g["scenario"]["supply"], tiles)
+        if "relief" in g["scenario"]:
+            supply.validate_relief(g)
         for key in ("army_range", "corps_range", "command_delay_ticks"):
             setting = g["scenario"].get(key, 0)
             if type(setting) is not int or setting < 0:

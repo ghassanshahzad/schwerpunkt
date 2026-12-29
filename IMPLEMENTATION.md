@@ -17,7 +17,8 @@ and preserves the engine/UI separation.
   A side-filtered view drives each new plan at the planning boundary.
 - `wargame/supply.py` computes delivery and estimated routes separately.
   Only estimated routes enter friendly observations and replay frames.
-  The per-turn routing cache is transient.
+  The per-turn routing cache is transient. Optional relief checks use the
+  last delivery of a scheduled turn and persist separately from territorial VP.
 - `wargame/server.py`: localhost adapter, filtered observations, order/session
   actions, scenario loading, saves and restore.
 - `web/`: original canvas hex map and controls, no external dependencies.

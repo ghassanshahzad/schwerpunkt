@@ -77,6 +77,7 @@ def trial(scenario, seed, blue, red, opening="free"):
     margin = round(game["result"]["blue"]["total"] - game["result"]["red"]["total"], 1)
     return dict(map=scenario["id"], seed=seed, opening=opening, blue=blue, red=red,
                 margin=margin, cut_hours=cut_hours, counterattack_turns=counters,
+                deliveries=game.get("deliveries", []),
                 recaptures=recaptures, control=history)
 
 
@@ -95,13 +96,13 @@ def main():
     parser.add_argument("--seeds", type=int, default=1, help="Number of consecutive seeds")
     parser.add_argument("--first-seed", type=int, default=1, help="First seed in the block")
     parser.add_argument("--json", type=Path, help="Write one record per game to a new JSON file")
-    parser.add_argument("--scenario", choices=("long-hook", "crossroads"))
+    parser.add_argument("--scenario", choices=("long-hook", "crossroads", "veyr"))
     args = parser.parse_args()
     if args.seeds < 1:
         parser.error("Use a positive number of seeds.")
     results = []
     for name, opening in (("long-hook", "dig"), ("long-hook", "hook"),
-                          ("long-hook", "free"), ("crossroads", "free")):
+                          ("long-hook", "free"), ("crossroads", "free"), ("veyr", "free")):
         if args.scenario and args.scenario != name:
             continue
         rows = [r for seed in range(args.first_seed, args.first_seed + args.seeds)
@@ -114,6 +115,9 @@ def main():
               f'{sum(sum(r["recaptures"].values()) for r in rows)} recaptures, '
               f'{sum(sum(r["cut_hours"].values()) for r in rows):g} formation-hours isolated',
               flush=True)
+        if rows[0]["deliveries"]:
+            print("  Successful deliveries by checkpoint", [sum(column) for column in
+                  zip(*(r["deliveries"] for r in rows))], "of", len(rows), flush=True)
     if args.json:
         with args.json.open("x") as f:
             json.dump(results, f, indent=2)

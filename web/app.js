@@ -230,8 +230,26 @@ function renderOperations(){
     const name=node("span",undefined,"name");name.append(node("span",o.name),node("div",own,"owner"));row.append(node("i",undefined,"dot "+(owner==="blue"||owner==="red"?owner:"")),name,node("span",o.points+" VP","pts"));
     row.addEventListener("click",()=>{const p=locate(o.q,o.r);camera.x=canvas.clientWidth/2-p.x*camera.z;camera.y=canvas.clientHeight/2-p.y*camera.z;draw()});obj.append(row);
   }
+  const relief = state.scenario.relief;
+  if (relief) {
+    const town = state.objectives.find(o => key(o.q,o.r) === relief.target.join(","));
+    const name = state.scenario.sides[relief.side].name;
+    const panel = node("div", undefined, "delivery");
+    panel.append(node("strong", town.name + " · " + relief.points + " VP per delivery"),
+      node("p", name + " needs a supplied formation here at each deadline. The other army scores for a failed delivery."));
+    const schedule = node("div");
+    const completed = replay ? state.tick * state.scenario.tick_minutes >= state.scenario.turn_hours * 60 : state.phase === "ended";
+    for (const [i, turn] of relief.turns.entries()) {
+      const status = state.deliveries?.[i];
+      const past = turn < state.turn || (turn === state.turn && completed);
+      const label = status === true ? "Delivered" : status === false ? "Missed" : past ? "Unknown" : turn === state.turn ? "Due" : "Pending";
+      schedule.append(node("span", "T" + turn + " " + label, label === "Due" ? "delay" : ""));
+    }
+    panel.append(schedule);
+    obj.append(panel);
+  }
   const res=$("results");res.replaceChildren();
-  if(state.result){res.append(node("h3","Final score"));for(const [s,v] of Object.entries(state.result)){const row=node("div",undefined,"score");row.append(node("span",state.scenario.sides[s].name),node("b",v.total.toFixed(1)));res.append(row,node("div",`Objectives ${v.objectives} · Preservation ${v.preservation}`,"muted"))}}
+  if(state.result){res.append(node("h3","Final score"));for(const [s,v] of Object.entries(state.result)){const row=node("div",undefined,"score");row.append(node("span",state.scenario.sides[s].name),node("b",v.total.toFixed(1)));res.append(row,node("div",`Objectives ${v.objectives} · Preservation ${v.preservation}${v.relief != null ? " · Relief " + v.relief : ""}`,"muted"))}}
   $("open-report").disabled = !state.battles.some(entry => entry.engagement);
   const battle = $("battle");
   const previous = replay ? "" : battle.value;
@@ -857,7 +875,7 @@ function pauseReplay() {
 }
 function showFrame(index) {
   const frame = replay.frames[index];
-  state = {...replay.live, ...frame, phase:"replay", battles:[], result:null};
+  state = {...replay.live, deliveries:undefined, ...frame, phase:"replay", battles:[], result:null};
   $("timeline").value = index;
   $("clock").textContent = turnTime(index);
   $("back").disabled = index === 0;

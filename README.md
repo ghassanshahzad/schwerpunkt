@@ -19,6 +19,26 @@ A browser should open at http://127.0.0.1:8765. If not, open the address
 manually. Use `python3 run.py --no-browser --port 8766` if you prefer another
 port. Stop the server with Ctrl+C. Save before stopping it.
 
+## The Relief of Veyr
+
+`python3 run.py --scenario scenarios/veyr.json` starts a six-turn relief
+operation on the lake roads. As the Relief Army you hold Veyr (12,6)
+with two isolated formations. The Army of the Lakes controls Old Causeway,
+Abbey Hill and South Quay. Try a direct breakthrough or send a column
+around a lake to screen the road behind the defenders.
+
+At the end of **turns 2, 4 and 6**, the West earns 10 VP if at least one
+of its infantry or cavalry units is in Veyr and receiving supplies. Otherwise
+the East earns those points. A flag alone cannot receive supplies. These
+points are banked separately from final control and preservation. The
+western player sees each delivery result in the objectives panel and journal.
+The East sees the schedule and learns the results when the game ends.
+
+The supply trains are abstract. Toggle **Supply** to inspect links.
+Seizing the causeway alone may leave the road cut by a nearby enemy.
+A friendly division can screen its own hex. The garrison can fight on
+carried stocks even while it misses a delivery.
+
 ## The Long Hook
 
 Launch the second fictional scenario from the project directory.
@@ -143,6 +163,7 @@ formation can keep its own hex open. Staff counters have no such effect.
 | --- | --- | --- | --- |
 | Crossroads | 1,7 | 16,7 | 24 hours |
 | The Long Hook | 0,7 | 17,7 | 26 hours |
+| The Relief of Veyr | 0,6 | 15,3 | 31 hours |
 
 Stocks start at 100. An isolated formation loses 4 per hour and regains
 8 per hour once linked. One 12-hour turn cut off leaves 52 supply,
@@ -358,11 +379,11 @@ Use `--width 1280 --height 800` to check a smaller desktop window.
 
 ## Operational trials
 
-Run `python3 -m tests.operational_trials --seeds 2` for 80 games.
+Run `python3 -m tests.operational_trials --seeds 2` for 112 games.
 Use `--first-seed 3` to check a fresh block of seeds.
 Add `--scenario long-hook` to narrow the trial, or `--json /tmp/trials.json`
 to write per-game records to a new file. Each seed plays all 16 doctrine
-pairings on each map. Two scripted openings add eight Long Hook games.
+pairings on each of three maps. Two scripted openings add eight Long Hook games.
 
 - **dig** has the Guard defend in place for turn one. Interior lines then
   takes over against each western doctrine.
@@ -381,9 +402,9 @@ figures use both armies' private state and stay outside player reports.
 ### Earlier playtest baseline, 29 December 2026
 
 These figures predate persistent objective control and route detours.
-They describe the earlier end-of-game occupation rule.
+They describe the earlier end-of-game occupation rule on the original two maps.
 
-`python3 -m tests.operational_trials --seeds 6` completed 240 games.
+The six-seed run at that revision completed 240 games.
 Positive margins favour the West. Each side uses the same movement,
 combat, intelligence and supply rules.
 

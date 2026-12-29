@@ -84,3 +84,42 @@ class Network:
                 change = "restored" if linked else "cut"
                 rules.event(game, [side], f'{u["name"]} · supply line {change}.', "supply", p)
             u["supply"] = round(max(0, min(100, u["supply"] + hours * (8 if linked else -4))), 2)
+
+
+def validate_relief(game):
+    sc = game["scenario"]
+    mission = sc["relief"]
+    if (not isinstance(mission, dict) or "supply" not in sc
+            or mission.get("side") not in rules.SIDES
+            or rules.point(mission.get("target")) not in {rules.pos(o) for o in sc["objectives"]}
+            or type(mission.get("points")) is not int or mission["points"] <= 0):
+        raise rules.RuleError("Relief needs a supply network, a side, an objective and positive points.")
+    turns = mission.get("turns")
+    if (not isinstance(turns, list) or not turns
+            or any(type(t) is not int or not 1 <= t <= sc["max_turns"] for t in turns)
+            or turns != sorted(set(turns))):
+        raise rules.RuleError("Invalid relief schedule.")
+    history = game.setdefault("deliveries", [])
+    through = game["turn"] if game["phase"] == "ended" else game["turn"] - 1
+    if (not isinstance(history, list) or any(type(status) is not bool for status in history)
+            or len(history) != sum(t <= through for t in turns)):
+        raise rules.RuleError("Invalid relief history.")
+
+
+def check_relief(game):
+    """Called once at the final interval, after normal supply delivery."""
+    mission = game["scenario"].get("relief")
+    if not mission or game["turn"] not in mission["turns"]:
+        return
+    target, side = tuple(mission["target"]), mission["side"]
+    arrived = any(rules.alive(u) and rules.regular(u) and u["side"] == side
+                  and rules.pos(u) == target and u.get("in_supply") for u in game["units"].values())
+    game["deliveries"].append(arrived)
+    report = "Relief delivered" if arrived else "Relief missed"
+    rules.event(game, [side], f'{report} at {target[0]},{target[1]}.', "supply", target)
+
+
+def relief_points(game, side):
+    mission = game["scenario"]["relief"]
+    success = side == mission["side"]
+    return mission["points"] * game["deliveries"].count(success)
