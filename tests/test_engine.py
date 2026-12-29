@@ -545,9 +545,38 @@ class IntelligenceTests(unittest.TestCase):
         e.update_intelligence(game)
         contact = e.observation(game, "blue")["contacts"][0]
         self.assertEqual(contact["strength_range"], [80, 90])
+        self.assertEqual(contact["confidence"], "high")
         enemy.update(q=4, r=4, strength=12)
         e.update_intelligence(game)
-        self.assertEqual(e.observation(game, "blue")["contacts"][0], dict(contact, current=False))
+        self.assertEqual(e.observation(game, "blue")["contacts"][0],
+                         dict(contact, current=False, position_checked=True, confidence="archived"))
+
+    def test_contact_ages_across_turns_without_following_the_enemy(self):
+        g = mini()
+        g["scenario"]["turn_hours"] = 12
+        g["tick"] = 23
+        e.update_intelligence(g)
+        seen = e.observation(g, "blue")["contacts"][0]
+        self.assertEqual(seen["confidence"], "moderate")
+        g["units"]["B"].update(q=0, r=0)
+        g["units"]["R"].update(q=4, r=4, strength=10)
+        g.update(turn=2, tick=0)
+        e.update_intelligence(g)
+        stale = e.observation(g, "blue")["contacts"][0]
+        self.assertEqual(stale, dict(seen, current=False, age_minutes=30, confidence="low"))
+        g["tick"] = 23
+        g["replay"] = {side: [] for side in e.SIDES}
+        e.record_frame(g)
+        archived = g["replay"]["blue"][-1]["contacts"][0]
+        self.assertEqual(archived, dict(stale, age_minutes=720, confidence="archived"))
+        g["units"]["B"].update(q=3, r=4)
+        e.update_intelligence(g)
+        report = e.observation(g, "blue")
+        self.assertEqual(report["contacts"][0]["contact_id"], seen["contact_id"])
+        self.assertEqual(report["contacts"][0]["strength_range"], [0, 25])
+        self.assertEqual(report["contacts"][0]["age_minutes"], 0)
+        self.assertTrue(any("Sighted again" in event["message"] for event in report["events"]))
+        self.assertEqual(archived["strength_range"], seen["strength_range"])
 
     def test_cavalry_extends_sight(self):
         game = mini()

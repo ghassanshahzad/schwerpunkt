@@ -88,6 +88,14 @@ counter to inspect that hex, or hover for a quick estimate. Strength is in
 game points. A full Crossroads division has 100. A stale range describes
 the last sighting, even if the formation has since moved or taken losses.
 
+Close reconnaissance gives **high** confidence and ordinary sightings
+give **moderate** confidence. A lost contact shows **low** confidence and
+the time since observation. Its dashed counter leaves the map after 12
+hours unseen, or sooner if the last position is checked without finding
+the contact. The original report stays in **Enemy contacts** under
+**Archived**. The local opponent also stops probing archived reports.
+Reacquiring the contact or getting a closer look adds a fresh report.
+
 Ordinary sightings use 25-point bands. An adjacent division on Probe or
 adjacent cavalry narrows the range to 10 points. Cavalry sees one extra
 hex in scenarios that include it. A Probe attempts to disengage after its

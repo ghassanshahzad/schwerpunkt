@@ -238,3 +238,12 @@ starting next interval. Preparation and order eligibility stay unchanged.
 These are experimental values. The true route stays private. The projected
 route in a report uses only current sightings. A failed delivery reports
 the affected friendly formation and time, with no cause or enemy location.
+
+## Report age
+
+Confidence describes the observation method. It does not rate an
+opponent's fighting ability. The simulation clock ages a lost contact
+across turn boundaries. Keep the original strength band, identification
+and hex until the next observation. A rechecked position or a report
+twelve hours old enters the archive. Reacquisition uses the original
+contact number. These are prototype conventions shared by both armies.

@@ -665,16 +665,41 @@ def update_intelligence(g, report=True):
             fraction=u["strength"]/max(1,u["max_strength"])
             band="high" if fraction>=.7 else ("reduced" if fraction>=.3 else "low")
             close = any(distance(p, pos(u)) <= 1 for p in scouts)
+            prior = contacts.get(uid, {})
             contacts[uid]={"strength_range":strength_range(u["strength"], 10 if close else 25),
                            "observation":"close reconnaissance" if close else "sighting",
                            "contact_id":contacts[uid]["contact_id"] if not first else f"C-{len(contacts)+1:02d}","kind":u["kind"],"q":u["q"],"r":u["r"],
                            "strength_estimate":band,"last_seen_turn":g["turn"],
                            "last_seen_tick":g["tick"],"current":True}
-            if first and report:
+            reacquired = not first and not prior["current"]
+            refined = close and prior.get("observation") != "close reconnaissance"
+            if report and (first or reacquired or refined):
                 low, high = contacts[uid]["strength_range"]
-                event(g, [side], f'{contacts[uid]["contact_id"]} · {u["kind"]} at {u["q"]},{u["r"]} · estimated strength {low}–{high}.', "intelligence", pos(u))
+                source = "Sighted again" if reacquired else "Close reconnaissance" if close else "Sighted"
+                event(g, [side], f'{source} · {contacts[uid]["contact_id"]} · {u["kind"]} at {u["q"]},{u["r"]} · estimated strength {low}–{high}.', "intelligence", pos(u))
         for uid,c in contacts.items():
-            if uid not in seen:c["current"]=False
+            if uid not in seen:
+                c["current"] = False
+                if pos(c) in visible:
+                    c["position_checked"] = True
+
+
+def contact_reports(g, side):
+    """Age the last report from the simulation clock, never from hidden unit state."""
+    sc = g["scenario"]
+    reports = copy.deepcopy(list(g["contacts"][side].values()))
+    for c in reports:
+        turns = g["turn"] - c["last_seen_turn"]
+        ticks = g["tick"] - c["last_seen_tick"]
+        age = max(0, turns * sc["turn_hours"] * 60 + ticks * sc["tick_minutes"])
+        c["age_minutes"] = age
+        if c["current"]:
+            c["confidence"] = "high" if c.get("observation") == "close reconnaissance" else "moderate"
+        elif c.get("position_checked") or age >= 720:
+            c["confidence"] = "archived"
+        else:
+            c["confidence"] = "low"
+    return reports
 
 def scores(g):
     occ=occupancy(g);result={}
@@ -756,7 +781,7 @@ def battlefield(g,side,network=None):
     if "supply" in sc:
         (network or supply.Network(g)).annotate(side, own, g["contacts"][side].values())
     return {"turn":g["turn"], "tick":g["tick"], "objectives":objectives, "units":own,
-            "contacts":copy.deepcopy(list(g["contacts"][side].values())),
+            "contacts":contact_reports(g, side),
             "visible_hexes":[list(p) for p in sorted(vis)]}
 
 
@@ -897,7 +922,8 @@ def local_orders(g,side):
         return result
     claimed = Counter()
     current = {pos(c) for c in obs["contacts"] if c["current"] and regular(c)}
-    stale = {pos(c) for c in obs["contacts"] if not c["current"] and regular(c)}
+    stale = {pos(c) for c in obs["contacts"] if not c["current"] and regular(c)
+             and c["confidence"] != "archived"}
     tiles, roads = maps(g)
     units = [u for u in obs["units"] if alive(u) and regular(u)]
     held = {pos(o) for o in objectives if o["observed_owner"] == side}

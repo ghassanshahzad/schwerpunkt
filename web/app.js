@@ -198,7 +198,7 @@ function renderDetail(){
   $("map-tip").textContent=replay ? "T" + state.turn + " · " + turnTime(state.tick) + " · " + state.events.length + " reports" : plotting?`Plotting ${title($("order-type").value)} for ${u.name}`:"Ctrl-click to group · right-click for orders";
 }
 function renderOperations(){
-  $("intel").textContent = "Enemy contacts · " + state.contacts.length;
+  $("intel").textContent = "Enemy contacts · " + state.contacts.filter(c => c.current).length + " current";
   $("battle").hidden = !!replay;
   $("open-report").hidden = !!replay;
   $("phase-label").closest("section").hidden = !!replay;
@@ -420,7 +420,7 @@ function draw(){
     ctx.restore();
   }
   const groups=new Map();
-  for(const c of state.contacts){const k=key(c.q,c.r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push({...c,opponent:true,side:state.side==="blue"?"red":"blue"})}
+  for(const c of state.contacts.filter(plottedContact)){const k=key(c.q,c.r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push({...c,opponent:true,side:state.side==="blue"?"red":"blue"})}
   for (const unit of state.units.filter(u => u.strength > 0)) {
     let q = unit.q, r = unit.r;
     const next = replay?.destinations?.get(unit.id);
@@ -435,7 +435,7 @@ function draw(){
   for(const [k,g] of groups){
     const [q,r]=k.split(",").map(Number),p=locate(q,r);
     // Selected friendly unit is drawn on top of a stack.
-    g.sort((a,b)=>(group.has(a.id)?1:0)-(group.has(b.id)?1:0)||Number(!a.opponent)-Number(!b.opponent));
+    g.sort((a,b)=>(group.has(a.id)?1:0)-(group.has(b.id)?1:0)||Number(!a.opponent)-Number(!b.opponent)||Number(!!a.current)-Number(!!b.current));
     const top=g[g.length-1],n=g.length;
     for(let i=0;i<Math.min(n-1,3);i++){ctx.fillStyle="#52605c";ctx.fillRect(p.x-19+i*3,p.y-12+i*3,39,23);ctx.strokeStyle="#d9d4c0";ctx.lineWidth=.7;ctx.strokeRect(p.x-19+i*3,p.y-12+i*3,39,23)}
     const x=p.x-19+(n>1?4:0),y=p.y-12+(n>1?3:0);
@@ -459,6 +459,17 @@ function hexAt(clientX,clientY){
   if(dq>dr&&dq>ds)q=-rr-s;else if(dr>ds)rr=-q-s;
   return tiles.get(key(q,rr))||null;
 }
+function plottedContact(c) {
+  return c.confidence !== "archived";
+}
+function contactStatus(c) {
+  if (c.current) return c.confidence ? "Current · " + c.confidence + " confidence" : "Current";
+  if (c.age_minutes == null) return "Stale";
+  const hours = Math.floor(c.age_minutes / 60);
+  const age = (hours ? hours + "h " : "") + c.age_minutes % 60 + "m ago";
+  if (!plottedContact(c)) return "Archived · " + age + (c.position_checked ? " · Position rechecked" : "");
+  return "Low confidence · " + age;
+}
 function contactStrength(contact) {
   if (contact.strength_range) return contact.strength_range.join("–") + " pts";
   const legacy = {high:"70–100%", reduced:"30–70%", low:"under 30%"};
@@ -470,10 +481,11 @@ function showContacts(tile) {
   list.replaceChildren();
   const reports = state.contacts.filter(c => !tile || (c.q === tile.q && c.r === tile.r));
   if (!reports.length) list.append(node("p", "No sightings recorded."));
-  for (const c of reports.sort((a,b) => Number(b.current) - Number(a.current))) {
+  for (const c of reports.sort((a,b) => Number(b.current) - Number(a.current) ||
+      Number(plottedContact(b)) - Number(plottedContact(a)) || a.age_minutes - b.age_minutes)) {
     const row = node("button", undefined, "sighting");
     row.append(node("strong", c.contact_id + " · " + title(c.kind) + " · " + contactStrength(c)),
-      node("span", "Hex " + key(c.q,c.r) + " · " + (c.current ? "Current" : "Stale") +
+      node("span", "Hex " + key(c.q,c.r) + " · " + contactStatus(c) +
         " · T" + c.last_seen_turn + " " + turnTime(c.last_seen_tick) + " · " + (c.observation || "sighting")));
     row.onclick = () => {
       const p = locate(c.q, c.r);
@@ -489,8 +501,8 @@ function showContacts(tile) {
 $("intel").onclick = () => showContacts(null);
 function showHover(t){
   hover=t;const tip=$("hex-tip");if(!t){tip.style.display="none";draw();return}
-  const own=state.units.filter(u=>u.q===t.q&&u.r===t.r&&u.strength>0),cs=state.contacts.filter(c=>c.q===t.q&&c.r===t.r);
-  const text=[`Hex ${t.q},${t.r} · ${title(t.terrain)}`,...own.map(u=>u.name),...cs.map(c=>`${c.current?"Reported":"Stale"} ${c.kind} · ${contactStrength(c)} · T${c.last_seen_turn}`)];
+  const own=state.units.filter(u=>u.q===t.q&&u.r===t.r&&u.strength>0),cs=state.contacts.filter(c=>plottedContact(c)&&c.q===t.q&&c.r===t.r);
+  const text=[`Hex ${t.q},${t.r} · ${title(t.terrain)}`,...own.map(u=>u.name),...cs.map(c=>`${c.kind} · ${contactStrength(c)} · ${contactStatus(c)}`)];
   tip.textContent=text.join(" | ");tip.style.display="block";draw();
 }
 async function hexClick(t, extend){
@@ -501,7 +513,7 @@ async function hexClick(t, extend){
   const own=state.units.filter(u=>u.q===t.q&&u.r===t.r&&u.strength>0);
   if(own.length){const i=own.findIndex(u=>u.id===selected);const next = extend ? own.find(v => !group.has(v.id)) || own[Math.max(i,0)] : own[(i+1)%own.length];
     selectUnit(next.id, false, extend)}
-  else if (state.contacts.some(c => c.q === t.q && c.r === t.r)) showContacts(t);
+  else if (state.contacts.some(c => plottedContact(c) && c.q === t.q && c.r === t.r)) showContacts(t);
   else showHover(t);
 }
 function zoom(f,x=canvas.clientWidth/2,y=canvas.clientHeight/2){
