@@ -10,6 +10,13 @@
     assert(selectedUnit().supply_route.length>0 && $("unit-detail").innerText.includes("Supply linked"),"supply detail");
     assert($("guidance").innerText.includes("depot"), "guidance");
     const stats = {width:innerWidth,height:innerHeight,body:[document.body.scrollWidth,document.body.scrollHeight],map:[canvas.clientWidth,canvas.clientHeight],route:selectedUnit().supply_route.length};
+    await hexClick(tiles.get("9,4"),false,true);
+    await plan(tiles.get("10,5"));
+    assert(menu.open && preview.get("B-D5").path.some(p=>p.join(",")==="9,4"), "waypoint preview");
+    $("stances").querySelector("button").click();
+    for(let i=0;i<100 && (busy || waypoint);i++) await new Promise(r=>setTimeout(r,25));
+    assert(selectedUnit().order.path.some(p=>p.join(",")==="9,4"),"waypoint issued");
+    await mutate("/api/reset",{});
     selectUnit("B-D1"); selectUnit("B-D2",false,true);
     assert(formations().length===2,"group");
     await mutate("/api/import",{packet:{side:"blue",turn:1,orders:formations().map(u=>({unit_id:u.id,type:"attack",target:[6,7]}))}});

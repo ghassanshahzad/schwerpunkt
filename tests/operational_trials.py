@@ -45,7 +45,7 @@ def opening_orders(game, side, opening):
 
 def owners(game):
     occupied = e.occupancy(game)
-    return {o["name"]: next((u["side"] for u in occupied.get(e.pos(o), []) if e.regular(u)), None)
+    return {o["name"]: e.owner(game, o, occupied)
             for o in game["scenario"]["objectives"]}
 
 

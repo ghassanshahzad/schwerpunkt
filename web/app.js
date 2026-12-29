@@ -22,6 +22,7 @@ async function json(url,body){
 let replay = null;
 let playback = null;
 let preview = null;
+let waypoint = null;
 const help = {
   Supply: "Stocks fall 4 per hour cut off and recover 8 per hour linked. At zero, combat power falls to 65% and recovery to 25%. Enemy formations block their hex and adjacent ground unless screened.",
   Fatigue: "Each 10 fatigue costs 3% power. Per half-hour, travel adds 1 and combat adds 3. Hold removes 2 and Defend removes 0.5 outside contact.",
@@ -33,6 +34,7 @@ const help = {
   cautious: "−13% power, −15% casualty and cohesion loss rates. Attempts to disengage below 48 cohesion.",
 };
 function guidance() {
+  if (waypoint && canEdit()) return "Via " + waypoint.join(",") + " · Right-click the destination · Escape clears the waypoint";
   if (replay) {
     const items = journalEntries(replay.frames, state.tick).filter(item => item.highlight);
     return items.length ? turnTime(state.tick) + " · " + items[0].summary +
@@ -51,7 +53,7 @@ function guidance() {
   if (engaged.length) return engaged.map(u => u.name).join(", ") + " · In contact. Timed attacks require disengagement first.";
   if (units.some(u => u.cohesion < 25)) return "Attack allowed. Cohesion below 25 after losses forces retreat. Hold to recover outside combat.";
   if (units.length > 1) return units.length + " selected · A shared attack time works from one hex. Flanking needs different approaches.";
-  return "Ctrl-click to group · Click again to cycle a stack · Right-click a destination to preview orders";
+  return "Ctrl-click to group · Shift-click a waypoint · Right-click the destination";
 }
 let group = new Set();
 function formations() {
@@ -78,6 +80,7 @@ function canEdit(){return state&&state.phase==="planning"&&!state.committed[stat
 function refresh(){
   if(!state)return;
   if(!selectedUnit()){selected=state.units.find(u=>u.strength>0&&u.kind==="infantry")?.id||null;plotting=false;}
+  if (!canEdit()) waypoint = null;
   if (!group.has(selected)) group.clear();
   if (selected) group.add(selected);
   group = new Set(formations().map(unit => unit.id));
@@ -122,6 +125,7 @@ function renderUnits(){
   roots.forEach(u=>tree(u,0));us.filter(u=>!added.has(u.id)).forEach(u=>add(u,0));
 }
 function selectUnit(id,center=false,extend=false){
+  waypoint = null;
   if (!extend) group.clear();
   if (group.has(id) && group.size > 1) group.delete(id);
   else group.add(id);
@@ -220,7 +224,9 @@ function renderOperations(){
   const obj=$("objectives-list");obj.replaceChildren();
   for(const o of state.objectives){
     const row=node("button",undefined,"objective-row unit-row");
-    const owner=o.observed_owner,own=owner==="unknown"?"Unobserved":owner===null?"Unoccupied":state.scenario.sides[owner].name;
+    const owner = o.observed_owner;
+    const own = owner === "unknown" ? (o.last_owner ? "Last held by " + state.scenario.sides[o.last_owner].name : "Unobserved")
+      : owner === null ? "Neutral" : state.scenario.sides[owner].name + (o.garrisoned === false ? " · ungarrisoned" : "");
     const name=node("span",undefined,"name");name.append(node("span",o.name),node("div",own,"owner"));row.append(node("i",undefined,"dot "+(owner==="blue"||owner==="red"?owner:"")),name,node("span",o.points+" VP","pts"));
     row.addEventListener("click",()=>{const p=locate(o.q,o.r);camera.x=canvas.clientWidth/2-p.x*camera.z;camera.y=canvas.clientHeight/2-p.y*camera.z;draw()});obj.append(row);
   }
@@ -417,6 +423,13 @@ function draw(){
     }
   }
   drawSupply();
+  if (waypoint) {
+    const p = locate(...waypoint);
+    hexPath(p.x,p.y,S-5);
+    ctx.strokeStyle = "#364e70";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
   for (const u of formations()) {const p=locate(u.q,u.r);hexPath(p.x,p.y,S-2);ctx.strokeStyle="#2d4f66";ctx.lineWidth=2.5;ctx.stroke();
     const path=preview?.get(u.id)?.path ?? u.order.path;if(path.length){
       ctx.beginPath();ctx.moveTo(p.x,p.y);for(const step of path){const q=locate(...step);ctx.lineTo(q.x,q.y)}ctx.strokeStyle=SIDE_COL[u.side];ctx.lineWidth=3;ctx.setLineDash([7,4]);ctx.stroke();ctx.setLineDash([]);
@@ -524,9 +537,19 @@ function showHover(t){
   hover=t;const tip=$("hex-tip");if(!t){tip.style.display="none";draw();return}
   const own=state.units.filter(u=>u.q===t.q&&u.r===t.r&&u.strength>0),cs=state.contacts.filter(c=>plottedContact(c)&&c.q===t.q&&c.r===t.r);
   const text=[`Hex ${t.q},${t.r} · ${title(t.terrain)}`,...own.map(u=>u.name),...cs.map(c=>`${c.kind} · ${contactStrength(c)} · ${contactStatus(c)}`)];
+  const count = own.filter(u => !["army","corps"].includes(u.kind)).length;
+  if (own.length) text.splice(1, 0, "Stack " + count + "/" + state.rules.stack_limit_divisions + (count >= state.rules.stack_limit_divisions ? " · full" : ""));
   tip.textContent=text.join(" | ");tip.style.display="block";draw();
 }
-async function hexClick(t, extend){
+async function hexClick(t, extend, via=false){
+  if (via && t && canEdit() && selectedUnit()) {
+    if (!(t.terrain in state.rules.terrain_travel_ticks)) return setStatus("Choose a passable waypoint.",true);
+    waypoint = [t.q,t.r];
+    $("guidance").textContent = guidance();
+    setStatus(guidance());
+    draw();
+    return;
+  }
   if(!t||!state)return;
   if(!extend&&plotting&&canEdit()&&selectedUnit()){
     await plan(t);return;
@@ -545,7 +568,7 @@ canvas.addEventListener("pointermove",e=>{
   if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>4)drag.moved=true;if(drag.moved){camera.x=drag.cx+dx;camera.y=drag.cy+dy;canvas.classList.add("dragging");draw()}}
   else if(state)showHover(hexAt(e.clientX,e.clientY));
 });
-canvas.addEventListener("pointerup",e=>{if(e.button!==0||!drag)return;const moved=drag.moved;drag=null;canvas.classList.remove("dragging");if(!moved)hexClick(hexAt(e.clientX,e.clientY), e.ctrlKey || e.metaKey)});
+canvas.addEventListener("pointerup",e=>{if(e.button!==0||!drag)return;const moved=drag.moved;drag=null;canvas.classList.remove("dragging");if(!moved)hexClick(hexAt(e.clientX,e.clientY), e.ctrlKey || e.metaKey, e.shiftKey)});
 canvas.addEventListener("pointercancel",()=>{drag=null;canvas.classList.remove("dragging")});
 canvas.addEventListener("pointerleave",()=>{if(!drag)showHover(null)});
 canvas.addEventListener("wheel",e=>{e.preventDefault();const r=canvas.getBoundingClientRect();zoom(Math.exp(-e.deltaY*.0015),e.clientX-r.left,e.clientY-r.top)},{passive:false});
@@ -572,6 +595,7 @@ const menu = $("orders");
 $("cancel").onclick = () => menu.close();
 menu.onclose = () => {
   preview = null;
+  waypoint = null;
   plotting = false;
   renderDetail();
   draw();
@@ -585,7 +609,7 @@ async function plan(tile) {
   if (!canEdit() || !unit || !tile || menu.open) return;
   const target = [tile.q, tile.r];
   const units = formations();
-  const current = state;
+  const current = state, via = waypoint;
   const selection = [...group].join();
   try {
     const alreadyThere = units.filter(u => u.q === tile.q && u.r === tile.r);
@@ -593,9 +617,9 @@ async function plan(tile) {
       throw Error(alreadyThere.map(u => u.name).join(", ") + " already at destination. Remove from group or choose another hex.");
     }
     const routes = await Promise.all(units.map(u => json("/api/preview", {
-      side: state.side, order: {unit_id: u.id, type: "march", target}
+      side: state.side, order: {unit_id: u.id, type: "march", target, via: via || undefined}
     })));
-    if (state !== current || !canEdit() || selection !== [...group].join() || menu.open) return;
+    if (state !== current || waypoint !== via || !canEdit() || selection !== [...group].join() || menu.open) return;
     preview = new Map(units.map((u, i) => [u.id, routes[i]]));
     $("destination").textContent = units.length + " formation(s) → " + target.join(",");
     $("estimate").replaceChildren(node("div", "Earliest arrival · clear passage"));
@@ -618,10 +642,18 @@ async function plan(tile) {
     }
     if (units.length > 1 && timing.options.length > 1) timing.selectedIndex = 1;
     const reasons = [];
+    if (via) reasons.push("Via " + via.join(",") + ".");
+    const slots = state.rules.stack_limit_divisions;
+    const regular = u => !["army","corps"].includes(u.kind) && u.strength > 0;
+    const present = state.units.filter(u => regular(u) && u.q === tile.q && u.r === tile.r).length;
+    if (present + units.filter(regular).length > slots) reasons.push("Only " + slots + " formations can occupy the destination. Excess arrivals wait for space.");
     for (const u of units) {
       if (["army","corps"].includes(u.kind)) reasons.push(u.name + " is an HQ. Remove it to attack.");
       else if (u.engaged) reasons.push(u.name + " must break contact before scheduling an attack.");
       else if (preview.get(u.id).minutes > last * tick) reasons.push(u.name + " cannot arrive this turn. As ready continues next turn.");
+      for (const step of preview.get(u.id).blocked || []) {
+        reasons.push(u.name + " · full stack at " + step.join(",") + ". Arrival assumes it clears. Shift-click a different waypoint to detour.");
+      }
       if (u.command_delay) reasons.push(u.name + " · HQ delay " + u.command_delay * tick + " min included.");
       if (u.cooldown > 1) reasons.push(u.name + " · recovery adds " + (u.cooldown - 1) * tick + " min.");
     }
@@ -640,7 +672,7 @@ async function plan(tile) {
       button.onclick = () => {
         menu.close();
         issueGroup(units.map(u => {
-          const order = {unit_id: u.id, type: intent.value, target, stance};
+          const order = {unit_id: u.id, type: intent.value, target, stance, path: preview.get(u.id).path};
           if (intent.value === "attack" && timing.value) order.attack_tick = Number(timing.value);
           return order;
         }));
@@ -902,6 +934,12 @@ $("speed").onchange = () => {
   if (playback) { pauseReplay(); playReplay(); }
 };
 document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && waypoint && !menu.open) {
+    waypoint = null;
+    $("guidance").textContent = guidance();
+    setStatus("Waypoint cleared.");
+    draw();
+  }
   if (replay && !$("contacts").open && !$("turn-journal").open && event.key === "Escape") exitReplay();
 });
 $("attack-time").title = "Elapsed time from turn start. Early units wait outside the target. As ready allows separate arrivals.";
@@ -971,7 +1009,7 @@ function journalEntries(frames, index) {
     const before = previous.objectives.find(p => p.q === o.q && p.r === o.r);
     const owner = o.observed_owner;
     if (!before || before.observed_owner === owner || owner === "unknown") continue;
-    const who = owner ? state.scenario.sides[owner].name : "Unoccupied";
+    const who = owner ? state.scenario.sides[owner].name : "Neutral";
     items.push({index, hex:[o.q, o.r], kind:"control", highlight:true, summary:o.name + " · " + who});
   }
   for (const event of frame.events) {

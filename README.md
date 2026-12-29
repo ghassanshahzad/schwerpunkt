@@ -43,10 +43,19 @@ Flying Column can turn south at Old Ferry or stay on the north road for
 Reed Ford and the gate. The Guard can reinforce the ridge, prepare Linden,
 or send its grenadiers east. Both armies have cavalry for scouting.
 
-Only occupation at the end of turn six scores territory. Force preservation
+Infantry and cavalry capture an objective when they enter it, even if
+they march on. It stays yours until an enemy combat formation enters.
+HQs cannot capture. Winning a fight still requires an advance onto the
+hex to take control. The Guard starts with all three objectives. At the
+end of turn six, each objective scores once for its owner. Force preservation
 adds up to 30 points. A force holding the Tollhouse and Linden leads the gate
 holder by just six territorial points. Launch the same scenario to reload a
 save. The default Crossroads game lasts ten turns.
+
+The objective list distinguishes ungarrisoned holdings from neutral ground.
+Outside sight, the last reported owner can be out of date. Older saves
+initialise control from current occupants since previous captures were
+never recorded.
 
 ## Turn replay
 
@@ -174,6 +183,16 @@ time when both can arrive this turn. Unchecking a formation preserves the
 displayed time for the other. You can revise it manually before committing.
 
 ## Movement and enemy control
+
+Each passable hex holds two combat formations. HQs use no slots. Hover
+over a friendly stack to see its count. The automatic route avoids full
+friendly stacks along the way, even if that means leaving a road.
+**Shift-click a waypoint**, then **right-click the destination** to choose
+an approach for the selected formation or group. Escape clears the waypoint.
+The preview uses the plotted path for travel time and attack scheduling.
+If no detour exists, a full hex is flagged in the preview. A formation
+must wait for space before entering it. Stacks can change during a turn.
+
 
 Moving between two hexes adjacent to the same enemy division costs one
 extra half-hour in Crossroads. Withdraw and entry into an enemy-occupied
@@ -337,7 +356,10 @@ per formation cut off for one hour. The JSON also includes control by turn
 and turns with an attack order against the counterattack objective. These
 figures use both armies' private state and stay outside player reports.
 
-### Playtest baseline, 29 December 2026
+### Earlier playtest baseline, 29 December 2026
+
+These figures predate persistent objective control and route detours.
+They describe the earlier end-of-game occupation rule.
 
 `python3 -m tests.operational_trials --seeds 6` completed 240 games.
 Positive margins favour the West. Each side uses the same movement,

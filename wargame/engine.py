@@ -63,6 +63,7 @@ def new_game(scenario, seed=None, *, doctrines=None):
        "turn":1,"tick":0,"phase":"planning","committed":{s:False for s in SIDES},
        "units":units,"engagements":{},"contacts":{s:{} for s in SIDES},"events":[],
        "next_engagement":1,"result":None}
+    update_control(g)
     validate_state(g)
     if "supply" in scenario:
         supply.Network(g).deliver(g, initial=True)
@@ -157,6 +158,29 @@ def transmission_ticks(g, links):
     return sum(not link["connected"] for link in links) * g["scenario"].get("command_delay_ticks", 1)
 
 
+def full_stacks(g, unit):
+    if not regular(unit):
+        return set()
+    counts = Counter(pos(v) for v in g["units"].values()
+                     if v["side"] == unit["side"] and regular(v) and alive(v))
+    return {p for p, n in counts.items() if n >= STACK_LIMIT}
+
+
+def automatic_path(g, unit, dest, via=None):
+    blocked = full_stacks(g, unit)
+    start = pos(unit)
+    path = []
+    for end in ([via, dest] if via is not None else [dest]):
+        try:
+            steps = pathfind(g, start, end, avoid=blocked)
+        except RuleError:
+            # A narrow corridor may clear before the column arrives.
+            steps = pathfind(g, start, end)
+        path.extend(steps)
+        start = end
+    return path
+
+
 def validate_order(g,side,data):
     if not isinstance(data,dict):
         raise RuleError("Each order must be an object.")
@@ -184,7 +208,8 @@ def validate_order(g,side,data):
         raise RuleError("Choose a different destination or Hold.")
     path=data.get("path")
     if path is None:
-        path=pathfind(g,pos(u),dest)
+        via = point(data["via"]) if "via" in data else None
+        path = automatic_path(g, u, dest, via)
     else:
         if not isinstance(path,list) or len(path)>len(g["scenario"]["tiles"])*2:
             raise RuleError("Invalid explicit path.")
@@ -229,7 +254,9 @@ def preview_route(g, side, data):
         if elapsed <= g["scenario"]["turn_hours"] * 60:
             end = dest
         previous = dest
-    return {"path": order["path"], "minutes": elapsed, "end": list(end)}
+    full = full_stacks(g, unit)
+    return {"path": order["path"], "minutes": elapsed, "end": list(end),
+            "blocked": [step for step in order["path"] if tuple(step) in full]}
 
 
 def submit_orders(g,side,orders,*, turn=None):
@@ -287,7 +314,7 @@ def recalc_order(g,u):
     if pos(u)==tuple(o["target"]):
         u["order"]=hold();return
     o.pop("control_wait", None)
-    try:o["path"]=pathfind(g,pos(u),tuple(o["target"]));o["progress"]=0
+    try:o["path"]=automatic_path(g,u,tuple(o["target"]));o["progress"]=0
     except RuleError:u["order"]=hold()
 
 def can_enter(g,u,dest,occ=None):
@@ -440,6 +467,9 @@ def resolve_movement(g):
             if not o["path"]:
                 u["order"]=hold()
                 event(g,[u["side"]],f'{u["name"]} reached its destination.',"orders",t)
+
+    update_control(g)
+
 
 def change_fatigue(g, unit, amount):
     delta = amount * g["scenario"]["tick_minutes"] / 30
@@ -654,6 +684,11 @@ def visibility(g,side):
 def update_intelligence(g, report=True):
     for side in SIDES:
         visible=visibility(g,side);contacts=g["contacts"][side]
+        memory = g.setdefault("observed_control", {}).setdefault(side, {})
+        for objective in g["scenario"]["objectives"]:
+            if pos(objective) in visible:
+                key = objective_key(objective)
+                memory[key] = g.get("control", {}).get(key)
         seen=set()
         scouts = [pos(unit) for unit in g["units"].values()
                   if unit["side"] == side and alive(unit)
@@ -701,10 +736,31 @@ def contact_reports(g, side):
             c["confidence"] = "low"
     return reports
 
+def objective_key(o):
+    return f'{o["q"]},{o["r"]}'
+
+
+def update_control(g):
+    """Only physical entry by a surviving combat formation transfers the flag."""
+    control = g.setdefault("control", {})
+    occ = occupancy(g)
+    for o in g["scenario"]["objectives"]:
+        for unit in occ.get(pos(o), []):
+            if regular(unit):
+                control[objective_key(o)] = unit["side"]
+                break
+
+
+def owner(g, objective, occ):
+    # Also cover legacy saves and scenarios edited before the first tick.
+    return next((u["side"] for u in occ.get(pos(objective), []) if regular(u)),
+                g.get("control", {}).get(objective_key(objective)))
+
+
 def scores(g):
     occ=occupancy(g);result={}
     for s in SIDES:
-        held=[o for o in g["scenario"]["objectives"] if any(u["side"]==s and regular(u) for u in occ.get(pos(o),[]))]
+        held=[o for o in g["scenario"]["objectives"] if owner(g, o, occ) == s]
         units=[u for u in g["units"].values() if u["side"]==s and regular(u)]
         preserve=round(30*sum(u["strength"] for u in units)/max(1,sum(u["max_strength"] for u in units)),1)
         result[s]={"objectives":sum(o["points"] for o in held),"preservation":preserve,"total":round(sum(o["points"] for o in held)+preserve,1)}
@@ -713,6 +769,7 @@ def scores(g):
 def resolve_turn(g):
     if g["phase"]!="planning" or not all(g["committed"].values()):
         raise RuleError("Both sides must commit before resolution.")
+    update_control(g)
     g["phase"]="resolving";g["tick"]=0
     ticks=int(g["scenario"]["turn_hours"]*60/g["scenario"]["tick_minutes"])
     rng=random.Random(g["seed"]*1000003+g["turn"])
@@ -737,6 +794,7 @@ def resolve_turn(g):
                 if not contact or contact["hex"] != order["target"]:
                     event(g, [unit["side"]], f'{unit["name"]} missed the attack time.', "orders", order["target"])
         resolve_combat(g,rng)
+        update_control(g)
         if network:
             network.deliver(g)
         update_intelligence(g)
@@ -773,11 +831,12 @@ def battlefield(g,side,network=None):
     occ=occupancy(g)
     for o in sc["objectives"]:
         item=copy.deepcopy(o);p=pos(o)
-        if any(u["side"]==side and regular(u) for u in occ.get(p,[])):owner=side
-        elif p in vis:
-            owner=next((u["side"] for u in occ.get(p,[]) if regular(u)),None)
-        else:owner="unknown"
-        item["observed_owner"]=owner;objectives.append(item)
+        item["observed_owner"] = owner(g, o, occ) if p in vis else "unknown"
+        if p in vis:
+            item["garrisoned"] = any(regular(u) for u in occ.get(p, []))
+        else:
+            item["last_owner"] = g.get("observed_control", {}).get(side, {}).get(objective_key(o))
+        objectives.append(item)
     if "supply" in sc:
         (network or supply.Network(g)).annotate(side, own, g["contacts"][side].values())
     return {"turn":g["turn"], "tick":g["tick"], "objectives":objectives, "units":own,
@@ -809,7 +868,8 @@ def observation(g,side):
             "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],
             "result":copy.deepcopy(g["result"]),
             "order_schema":{"version":VERSION,"side":side,"turn":g["turn"],"orders":[{"unit_id":"<friendly unit id>","type":"march","target":[0,0],"stance":"balanced"}]},
-            "rules":{"command":"New movement orders add the friendly unit command_delay in ticks. Hold, Defend and breaking contact are immediate.",
+            "rules":{"objectives":"Combat formations capture on entry. Control persists until enemy recapture. Unknown means outside sight.",
+                     "command":"New movement orders add the friendly unit command_delay in ticks. Hold, Defend and breaking contact are immediate.",
                      "supply":"When enabled, supply_route is estimated from sightings. Stocks change by +8/h linked or -4/h cut. At zero, power is 65% and recovery 25%.",
                      "control_delay_ticks":sc.get("control_delay_ticks", 1),
                      "attack_tick":"Optional attack arrival tick this turn, starting at 1. Use the same tick and target to coordinate.",
@@ -926,7 +986,7 @@ def local_orders(g,side):
              and c["confidence"] != "archived"}
     tiles, roads = maps(g)
     units = [u for u in obs["units"] if alive(u) and regular(u)]
-    held = {pos(o) for o in objectives if o["observed_owner"] == side}
+    held = {pos(o) for o in objectives if operations.believed_owner(o) == side}
     open_goals = [o for o in objectives if pos(o) not in held]
     focus = tuple(plan["focus"] or ())
     style = plan["doctrine"]
@@ -1111,6 +1171,18 @@ def validate_state(g):
         if set(g["committed"])!=set(SIDES) or any(type(v) is not bool for v in g["committed"].values()):raise RuleError("Invalid commit state.")
         tiles,_=maps(g)
         if not tiles:raise RuleError("Empty map.")
+        if "control" not in g:
+            update_control(g)
+        memory = g.get("observed_control", {})
+        if not isinstance(memory, dict) or any(
+                side not in SIDES or not isinstance(reports, dict)
+                or any(v is not None and v not in SIDES for v in reports.values())
+                for side, reports in memory.items()):
+            raise RuleError("Invalid remembered control.")
+        flags = g["control"]
+        if (not isinstance(flags, dict) or any(v not in SIDES for v in flags.values())
+                or not set(flags).issubset({objective_key(o) for o in g["scenario"]["objectives"]})):
+            raise RuleError("Invalid objective control.")
         if "supply" in g["scenario"]:
             supply.validate(g["scenario"]["supply"], tiles)
         for key in ("army_range", "corps_range", "command_delay_ticks"):

@@ -22,6 +22,65 @@ def order(g,s,uid,target,typ="march",stance="balanced",path=None):
     if path is not None:o["path"]=path
     e.submit_orders(g,s,[o])
 
+class ControlAndRoutingTests(unittest.TestCase):
+    def test_crossing_then_leaving_flags_the_objective(self):
+        g = mini()
+        g["units"]["R"].update(q=4, r=4)
+        g["scenario"]["turn_hours"] = 5
+        order(g, "blue", "B", (3, 2), path=[[2, 2], [3, 2]])
+        for side in e.SIDES:
+            e.commit(g, side)
+        e.resolve_turn(g)
+        self.assertEqual(e.pos(g["units"]["B"]), (3, 2))
+        objective = g["replay"]["blue"][-1]["objectives"][0]
+        self.assertEqual(objective["observed_owner"], "blue")
+        self.assertFalse(objective["garrisoned"])
+        saved = json.loads(json.dumps(g))
+        e.validate_state(saved)
+        self.assertEqual(e.scores(saved)["blue"]["objectives"], 30)
+        saved["units"]["B"].update(q=0, r=0)
+        saved["units"]["R"].update(q=2, r=2, kind="army")
+        e.update_control(saved)
+        self.assertEqual(e.scores(saved)["blue"]["objectives"], 30)
+        saved["units"]["R"]["kind"] = "cavalry"
+        e.update_control(saved)
+        e.update_intelligence(saved)
+        self.assertEqual(e.scores(saved)["red"]["objectives"], 30)
+        self.assertEqual(e.scores(saved)["blue"]["objectives"], 0)
+        report = e.observation(saved, "blue")["objectives"][0]
+        self.assertEqual((report["observed_owner"], report["last_owner"]), ("unknown", "blue"))
+
+    def test_full_road_detour_and_manual_waypoint(self):
+        g = mini()
+        g["scenario"]["roads"] = [[[1, 2], [2, 2]], [[2, 2], [3, 2]]]
+        data = dict(unit_id="B", type="attack", target=[3, 2])
+        for uid in ("B2", "B3"):
+            g["units"][uid] = dict(g["units"]["B"], id=uid, q=2)
+        route = e.preview_route(g, "blue", data)
+        self.assertNotIn([2, 2], route["path"])
+        self.assertFalse(route["blocked"])
+        data["via"] = [2, 3]
+        via = e.preview_route(g, "blue", data)
+        self.assertIn([2, 3], via["path"])
+        e.submit_orders(g, "blue", [data])
+        self.assertEqual(g["units"]["B"]["order"]["path"], via["path"])
+        forced = dict(data, via=[2, 2])
+        self.assertEqual(e.preview_route(g, "blue", forced)["blocked"], [[2, 2]])
+        g["units"]["B3"]["kind"] = "corps"
+        del data["via"]
+        self.assertEqual(e.preview_route(g, "blue", data)["minutes"], 180)
+
+    def test_no_detour_reports_wait(self):
+        g = mini()
+        for t in g["scenario"]["tiles"]:
+            if t["r"] != 2:
+                t["terrain"] = "river"
+        for uid in ("B2", "B3"):
+            g["units"][uid] = dict(g["units"]["B"], id=uid, q=2)
+        route = e.preview_route(g, "blue", dict(unit_id="B", type="attack", target=[3, 2]))
+        self.assertEqual(route["blocked"], [[2, 2]])
+
+
 class PlanningTests(unittest.TestCase):
     def test_preview_does_not_issue_order(self):
         game = mini()

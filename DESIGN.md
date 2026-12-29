@@ -51,7 +51,7 @@ contact, terrain, uncertainty and objective trade-offs without a large OOB.
   Visibility derives from friendly formations; reports persist across turns.
 - Movement, engagements, retreat, reconnaissance and reinforcement of contact
   are recorded in a chronological event log for review.
-- Objective scoring: occupation at the scenario end, plus a limited force
+- Objective scoring uses the last controlling side at scenario end, plus a limited force
   preservation score. Objective values, sides and duration are scenario data.
 
 ## Deferred
@@ -247,3 +247,17 @@ across turn boundaries. Keep the original strength band, identification
 and hex until the next observation. A rechecked position or a report
 twelve hours old enters the archive. Reacquisition uses the original
 contact number. These are prototype conventions shared by both armies.
+
+
+## Control and routing trial
+
+Initial occupation and subsequent entry by infantry or cavalry set control.
+Check after movement and combat, including retreats. Leaving the objective
+empty preserves ownership. Contested arrivals without actual entry do not
+transfer control. Score each flag once. Store actual control privately and
+maintain a separate last observation per army for areas outside sight.
+
+Automatic routes exclude full friendly intermediate stacks where possible.
+A single optional `via` hex splits pathfinding into two legs. The browser
+submits the previewed path as an explicit route. Forced passages and full
+destinations retain the ordinary wait-for-space rule. HQs ignore this cap.

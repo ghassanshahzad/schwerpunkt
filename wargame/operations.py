@@ -12,13 +12,19 @@ def doctrine(seed, side):
     return random.Random(f"{seed}:{side}:doctrine").choice(DOCTRINES)
 
 
+def believed_owner(goal):
+    if goal["observed_owner"] == "unknown":
+        return goal.get("last_owner")
+    return goal["observed_owner"]
+
+
 def advance_plan(view, previous, style):
     """Keep an axis until captured or stalled. Never inspect the other side's plan."""
     side = view["side"]
     turn = view["turn"]
     goals = view["objectives"]
     units = [u for u in view["units"] if rules.alive(u) and rules.regular(u)]
-    held = [rules.pos(o) for o in goals if o["observed_owner"] == side]
+    held = [rules.pos(o) for o in goals if believed_owner(o) == side]
     contacts = [rules.pos(c) for c in view["contacts"] if c["current"] and rules.regular(c)]
     plan = {"doctrine": style, "held": [list(p) for p in held], "turn": turn,
             "reserve": None, "focus": None, "phase": "advance"}
@@ -148,7 +154,7 @@ def reserve_order(game, view, unit, plan):
         total = sum(o["points"] for o in view["objectives"])
         covered, line = 0, []
         for goal in sorted(view["objectives"], key=lambda o: -o["points"]):
-            if goal["observed_owner"] == view["side"]:
+            if believed_owner(goal) == view["side"]:
                 covered += goal["points"]
                 line.append(rules.pos(goal))
             if covered > total / 2:
