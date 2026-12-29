@@ -9,7 +9,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
-from . import engine, operations, supply
+from . import engine, operations, planning, supply
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = {"/":("index.html","text/html; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8")}
@@ -37,6 +37,9 @@ class Session:
         if side not in engine.SIDES:raise engine.RuleError("Unknown side.")
         if path == "/api/replay":
             return copy.deepcopy(self.game.get("replay", {}).get(side, []))
+        if path == "/api/approaches":
+            return planning.approach_plan(self.game, side, payload.get("units"), payload.get("target"),
+                                          stage=payload.get("stage") is True)
         if path == "/api/corps-plan":
             return engine.corps_plan(self.game, side, payload.get("hq"), payload.get("target"),
                                      payload.get("mission"))

@@ -430,11 +430,26 @@ function draw(){
     ctx.lineWidth = 3;
     ctx.stroke();
   }
-  for (const u of formations()) {const p=locate(u.q,u.r);hexPath(p.x,p.y,S-2);ctx.strokeStyle="#2d4f66";ctx.lineWidth=2.5;ctx.stroke();
-    const path=preview?.get(u.id)?.path ?? u.order.path;if(path.length){
+  const plotUnits = draftRoutes ? state.units.filter(u => draftRoutes.has(u.id)) : formations();
+  for (const u of plotUnits) {const p=locate(u.q,u.r);hexPath(p.x,p.y,S-2);ctx.strokeStyle="#2d4f66";ctx.lineWidth=2.5;ctx.stroke();
+    const path=draftRoutes?.get(u.id)?.path ?? preview?.get(u.id)?.path ?? u.order.path;if(path.length){
       ctx.beginPath();ctx.moveTo(p.x,p.y);for(const step of path){const q=locate(...step);ctx.lineTo(q.x,q.y)}ctx.strokeStyle=SIDE_COL[u.side];ctx.lineWidth=3;ctx.setLineDash([7,4]);ctx.stroke();ctx.setLineDash([]);
       const target=locate(...path[path.length-1]);ctx.beginPath();ctx.arc(target.x,target.y,9,0,2*Math.PI);ctx.strokeStyle=SIDE_COL[u.side];ctx.lineWidth=2;ctx.stroke();
     }
+  }
+  if (draftRoutes) {
+    ctx.save();
+    ctx.font = "bold 11px monospace";
+    ctx.textAlign = "center";
+    for (const row of draftRoutes.values()) {
+      if (!row.approach) continue;
+      const p = locate(...row.approach);
+      ctx.fillStyle = "#2e3440";
+      ctx.fillRect(p.x-13,p.y-20,26,14);
+      ctx.fillStyle = "#eceff4";
+      ctx.fillText(row.order.unit_id.split("-").at(-1),p.x,p.y-9);
+    }
+    ctx.restore();
   }
   if ($("links").getAttribute("aria-pressed") === "true") {
     ctx.save();
@@ -679,6 +694,11 @@ async function plan(tile) {
       };
       $("stances").append(button);
     }
+    $("approaches").hidden = units.length !== 2 || units.some(u => !regular(u) || u.engaged);
+    $("approaches").onclick = () => {
+      menu.close();
+      openDraft({target, units:units.map(u => u.id)});
+    };
     const relief = $("relief");
     relief.replaceChildren();
     if (units.length === 1 && regular(unit) && !unit.engaged && !via &&
@@ -974,16 +994,27 @@ $("auto").title = "Commit your orders and resolve the entire turn against the lo
 $("plot").title = "Click a destination to preview the route and check timing before issuing orders.";
 
 let draftRequest = 0;
+let draftRoutes = null;
+let pairDraft = null;
 async function draftOrders() {
   const request = ++draftRequest;
   const objective = state.objectives[Number($("mission-target").value)];
-  const target = [objective.q, objective.r];
+  const target = pairDraft?.target ?? [objective.q, objective.r];
+  const mission = $("mission-type").value;
+  $("draft-help").textContent = mission === "stage" ?
+    "March to separate approaches and stop. Contact en route can still lead to combat." :
+    mission === "envelop" ? "Arrive together from separate approaches. The estimate includes known control delays. Movement and contact can disrupt timing." :
+    "Review the proposed routes on the map. Uncheck any division to keep its current orders.";
+  draftRoutes = null;
+  draw();
   const draft = $("draft");
   draft.textContent = "Planning…";
   $("approve").disabled = true;
   try {
-    const plan = await json("/api/corps-plan", {
-      side:state.side, hq:selected, target, mission:$("mission-type").value
+    const plan = pairDraft ? await json("/api/approaches", {
+      side:state.side, target, units:pairDraft.units, stage:mission === "stage"
+    }) : await json("/api/corps-plan", {
+      side:state.side, hq:selected, target, mission
     });
     if (request !== draftRequest || !$("mission").open) return;
     if (plan.turn !== state.turn) throw Error("Turn changed. Refresh the game.");
@@ -995,15 +1026,26 @@ async function draftOrders() {
       const box = node("input");
       box.type = "checkbox";
       box.checked = true;
-      box.onchange = () => $("approve").disabled = !checkedOrders().length;
-      choices.push({box, order:row.order});
+      box.onchange = refreshDraft;
+      choices.push({box, order:row.order, row});
       const timing = row.order.attack_tick ? " · attack " + turnTime(row.order.attack_tick) : "";
-      label.append(box, node("span", row.name + " · " + row.minutes / 60 + " h travel" + timing));
+      const approach = row.approach ? " · via " + row.approach.join(",") : "";
+      const delay = row.control_minutes ? " · includes " + row.control_minutes + " min control delay" : "";
+      const blocked = row.blocked?.length ? " · full stack " + row.blocked[0].join(",") : "";
+      label.append(box, node("span", row.name + approach + " · " + row.minutes / 60 + " h" + timing + delay + blocked));
       draft.append(label);
     }
     for (const note of plan.notes) draft.append(node("div", note, "muted"));
     if (!choices.length) draft.append(node("p", "No available divisions for this mission."));
-    $("approve").disabled = !choices.length;
+    function refreshDraft() {
+      const chosen = choices.filter(item => item.box.checked);
+      $("approve").disabled = !chosen.length;
+      draftRoutes = new Map(chosen.map(item => [item.order.unit_id, item.row]));
+      $("approve").textContent = chosen.length === 1 && mission === "envelop" ?
+        "Issue single attack without flank" : "Issue checked orders";
+      draw();
+    }
+    refreshDraft();
     $("approve").onclick = () => {
       const orders = checkedOrders();
       if (!orders.length) return;
@@ -1014,12 +1056,25 @@ async function draftOrders() {
     if (request === draftRequest) draft.textContent = error.message;
   }
 }
-$("staff").onclick = () => {
-  $("mission-name").textContent = selectedUnit().name;
+function openDraft(pair) {
+  pairDraft = pair;
+  $("mission-name").textContent = pair ? "Approaches to " + pair.target.join(",") : selectedUnit().name;
+  $("mission-target").closest("label").hidden = !!pair;
   $("mission-target").replaceChildren(...state.objectives.map((o, i) =>
     new Option(o.name + " · " + key(o.q, o.r), i)));
+  for (const option of $("mission-type").options) {
+    option.disabled = !!pair && !["stage","envelop"].includes(option.value);
+    option.hidden = option.disabled;
+  }
+  $("mission-type").value = pair ? "envelop" : "march";
   $("mission").showModal();
   return draftOrders();
+}
+$("staff").onclick = () => openDraft(null);
+$("mission").onclose = () => {
+  ++draftRequest;
+  pairDraft = draftRoutes = null;
+  draw();
 };
 $("mission-type").onchange = $("mission-target").onchange = draftOrders;
 

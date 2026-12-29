@@ -9,7 +9,7 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import operations, supply
+from . import operations, planning, supply
 
 SIDES = ("blue", "red")
 KINDS = {"infantry", "cavalry", "army", "corps"}
@@ -921,7 +921,7 @@ def corps_plan(g, side, hq_id, destination, mission):
     target = point(destination)
     if not any(pos(o) == target for o in g["scenario"]["objectives"]):
         raise RuleError("Select a scenario objective.")
-    if mission not in ("march", "attack", "probe"):
+    if mission not in ("march", "attack", "probe", "stage", "envelop"):
         raise RuleError("Unknown corps mission.")
     reserved = 0
     candidates = []
@@ -943,6 +943,9 @@ def corps_plan(g, side, hq_id, destination, mission):
         elif here:
             notes.append(unit["name"] + " · already on objective")
         else:
+            if mission in ("stage", "envelop"):
+                candidates.append(unit["id"])
+                continue
             order = {"unit_id":unit["id"], "type":mission, "target":list(target)}
             try:
                 route = preview_route(g, side, order)
@@ -950,6 +953,17 @@ def corps_plan(g, side, hq_id, destination, mission):
                 notes.append(unit["name"] + " · no route")
                 continue
             candidates.append({"name":unit["name"], "order":order, **route})
+    if mission in ("stage", "envelop"):
+        try:
+            if mission == "envelop" and reserved:
+                raise RuleError("A formation already occupies or is heading for this objective.")
+            plan = planning.approach_plan(g, side, candidates, target, stage=mission == "stage")
+        except RuleError as exc:
+            return {"turn":g["turn"], "proposals":[], "notes":[*notes, str(exc)]}
+        selected = {row["order"]["unit_id"] for row in plan["proposals"]}
+        notes.extend(g["units"][uid]["name"] + " · reserve" for uid in candidates if uid not in selected)
+        plan["notes"] = notes
+        return plan
     candidates.sort(key=lambda row: (row["minutes"], row["order"]["unit_id"]))
     slots = max(0, STACK_LIMIT - reserved)
     if mission == "probe":

@@ -182,6 +182,18 @@ by estimated arrival time. Probe sends one division. Attack proposes a shared
 time when both can arrive this turn. Unchecking a formation preserves the
 displayed time for the other. You can revise it manually before committing.
 
+**Stage on two approaches** drafts marches to separate hexes next to the
+objective. **Flank attack** drafts a simultaneous attack this turn. Both
+options search for an angle of at least 120°, avoiding known opponents
+and full stacks. Staging can take several turns. Attacks include estimated
+delays from current sightings and can still be interrupted.
+
+For a specific pair, Ctrl-click two divisions and right-click any target.
+Choose **Plan two approaches** to preview an alternative to the direct
+routes. Uncheck an order to remove its route from the map. These drafts
+choose their own approaches independently of a manually placed waypoint.
+Cancel leaves orders untouched. Approved orders use balanced stance.
+
 ## Movement and enemy control
 
 Each passable hex holds two combat formations. HQs use no slots. Hover

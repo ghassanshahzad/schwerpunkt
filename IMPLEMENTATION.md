@@ -11,6 +11,8 @@ and preserves the engine/UI separation.
 
 - `wargame/engine.py`: state, axial geometry, pathfinding, validated orders,
   seeded WEGO ticks, contact/engagements, fog of war, scoring and local opponent.
+- `wargame/planning.py` drafts separated routes for selected pairs or corps.
+  Every proposed route passes ordinary order preview and validation.
 - `wargame/operations.py` keeps doctrine and objectives in the private save.
   A side-filtered view drives each new plan at the planning boundary.
 - `wargame/supply.py` computes delivery and estimated routes separately.

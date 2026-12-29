@@ -120,3 +120,7 @@ dialog label {display:flex;align-items:center;justify-content:space-between}
 #orders {max-height:90dvh;overflow:auto}
 #relief:not(:empty) {border-top:1px solid var(--line);margin-top:12px;padding:10px 0}
 #relief button {width:100%;text-align:left;margin-bottom:4px;white-space:normal}
+
+#mission {margin:auto 1vw auto auto;max-height:90dvh;overflow:auto}
+#mission label[hidden],#approaches[hidden] {display:none}
+#approaches {width:100%;margin:8px 0}

@@ -271,3 +271,14 @@ column to fill a spot vacated in the same interval, including exchanges
 between two full stacks. An ordinary move still pays all travel and control
 delays. The rotation shortcut issues two ordinary march orders together.
 They resolve independently whenever space permits.
+
+## Two-approach planning trial
+
+Search each neighbouring hex for a route that avoids the target until the
+last step. Pair routes from distinct divisions whose approach hexes lie two
+hexes apart. Prefer the earliest joint arrival, fewer shared hexes, shorter
+total travel and higher cohesion relative to fatigue. The estimate includes
+known lateral control delays. A flank attack requires both formations to
+arrive within the turn. Staging stops on the approaches and leaves attack
+orders to the commander. This grants no bonus unless the usual combat
+conditions hold when contact actually occurs.

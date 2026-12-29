@@ -84,6 +84,7 @@
     <label id="timing">Attack at <select id="attack-time"></select></label>
     <p id="meaning"></p>
     <div id="stances"></div>
+    <button id="approaches" hidden>Plan two approaches</button>
     <div id="relief"></div>
     <button id="cancel">Cancel</button>
   </dialog>
@@ -91,7 +92,8 @@
     <form method="dialog"><button>Cancel</button></form>
     <h2 id="mission-name">Corps orders</h2>
     <label>Objective <select id="mission-target"></select></label>
-    <label>Mission <select id="mission-type"><option value="march">March</option><option value="attack">Attack</option><option value="probe">Probe</option></select></label>
+    <label>Mission <select id="mission-type"><option value="march">March</option><option value="attack">Attack</option><option value="probe">Probe</option><option value="stage">Stage on two approaches</option><option value="envelop">Flank attack</option></select></label>
+    <p class="muted" id="draft-help"></p>
     <div id="draft"></div>
     <button id="approve" class="primary">Issue checked orders</button>
   </dialog>
