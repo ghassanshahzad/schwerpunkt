@@ -81,6 +81,13 @@ def advance_plan(view, previous, style):
     elif plan["phase"] == "relieve":
         candidates = [o for o in goals if rules.pos(o) in exposed]
     focus = rules.pos(max(candidates, key=rank))
+    # Only respond to reported raiders. A failed delivery does not identify
+    # the hidden hex responsible for the interruption.
+    sources = view["scenario"].get("supply", {}).get(side, [])
+    at_risk = [tuple(p) for p in sources if danger(p)]
+    if at_risk and turn < view["scenario"]["max_turns"]:
+        focus = max(at_risk, key=lambda p: (p in contacts, danger(p)))
+        plan["phase"] = "resupply"
     plan["focus"] = list(focus)
     plan["since"] = previous["since"] if old == list(focus) else turn
     # An army with only a screen left cannot afford a reserve.
@@ -89,6 +96,7 @@ def advance_plan(view, previous, style):
                  and turn < view["scenario"]["max_turns"] - 1)
     if keep_back:
         eligible = [u for u in units if not u["engaged"] and rules.pos(u) not in held
+                    and u.get("in_supply", True)
                     and u["cohesion"] >= 50 and u["fatigue"] < 70]
         if eligible:
             reserve = max(eligible, key=lambda u: (
@@ -97,6 +105,22 @@ def advance_plan(view, previous, style):
                 - 20 * danger(rules.pos(u))))
             plan["reserve"] = reserve["id"]
     return plan
+
+
+def rejoin_order(game, view, unit, obstacles):
+    """Fall back toward a known delivery route without inspecting the true network."""
+    start = rules.pos(unit)
+    routes = {tuple(p) for u in view["units"] for p in u.get("supply_route", [])}
+    routes.update(tuple(p) for p in view["scenario"]["supply"][view["side"]])
+    for dest in sorted(routes - obstacles - {start}, key=lambda p: (rules.distance(start, p), p)):
+        try:
+            path = rules.pathfind(game, start, dest, avoid=obstacles)
+        except rules.RuleError:
+            continue
+        return {"unit_id": unit["id"], "type": "march", "stance": "cautious",
+                "target": list(dest), "path": path}
+    return {"unit_id": unit["id"], "type": "hold"}
+
 
 def reserve_order(game, view, unit, plan):
     """Move the reserve toward a support position without occupying a crossing."""

@@ -212,3 +212,21 @@ for relief, exploitation, counterattack or the last two turns. Ready
 pairs may spend up to two extra hours seeking a separate approach within
 the current turn. These are playtest heuristics. Visibility, movement
 costs, order delays and combat rules are shared with human commanders.
+
+## Supply prototype
+
+The optional scenario `supply` object contains one or more depot coordinates
+per side, keyed by `blue` and `red`, plus a positive `range_ticks`. All
+depots are public. Minimum travel cost from any open friendly depot uses
+the movement graph, including roads and fords. Enemy infantry and cavalry
+interdict their hex and unscreened adjacent hexes. Friendly infantry and
+cavalry screen only their own hex. Staff counters neither consume nor block
+supply. There is no discrete wagon movement or depot inventory.
+
+After movement and combat each interval, add 8 stock per hour with a
+connection or subtract 4 without one, clamped to 0–100. Each missing
+point reduces combat power by 0.35% and Hold or Defend recovery by 0.75%
+starting next interval. Preparation and order eligibility stay unchanged.
+These are experimental values. The true route stays private. The projected
+route in a report uses only current sightings. A failed delivery reports
+the affected friendly formation and time, with no cause or enemy location.

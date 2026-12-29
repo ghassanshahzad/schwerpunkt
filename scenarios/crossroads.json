@@ -9,6 +9,7 @@
   "tick_minutes": 30,
   "max_turns": 10,
   "seed": 1805,
+  "supply": {"blue": [[1, 7]], "red": [[16, 7]], "range_ticks": 48},
   "tiles": [
     {
       "q": 0,

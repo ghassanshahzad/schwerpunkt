@@ -9,6 +9,7 @@
   "tick_minutes": 30,
   "max_turns": 6,
   "seed": 1812,
+  "supply": {"blue": [[0, 7]], "red": [[17, 7]], "range_ticks": 52},
   "sides": {
     "blue": {
       "name": "Army of the West",

@@ -9,7 +9,7 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import operations
+from . import operations, supply
 
 SIDES = ("blue", "red")
 KINDS = {"infantry", "cavalry", "army", "corps"}
@@ -64,6 +64,8 @@ def new_game(scenario, seed=None, *, doctrines=None):
        "units":units,"engagements":{},"contacts":{s:{} for s in SIDES},"events":[],
        "next_engagement":1,"result":None}
     validate_state(g)
+    if "supply" in scenario:
+        supply.Network(g).deliver(g, initial=True)
     update_intelligence(g, report=False)
     if doctrines and any(side not in SIDES or style not in operations.DOCTRINES
                          for side, style in doctrines.items()):
@@ -446,12 +448,13 @@ def change_fatigue(g, unit, amount):
 
 def rest_or_prepare(g, unit):
     order = unit["order"]
+    recovery = .25 + .0075 * unit.get("supply", 100)
     if order["type"] == "hold":
-        change_fatigue(g, unit, -2)
-        unit["cohesion"] = min(100, round(unit["cohesion"] + .55, 2))
-        unit["morale"] = min(100, round(unit["morale"] + .12, 2))
+        change_fatigue(g, unit, -2 * recovery)
+        unit["cohesion"] = min(100, round(unit["cohesion"] + .55 * recovery, 2))
+        unit["morale"] = min(100, round(unit["morale"] + .12 * recovery, 2))
     elif order["type"] == "defend":
-        change_fatigue(g, unit, -.5)
+        change_fatigue(g, unit, -.5 * recovery)
         if order["prepared_minutes"] < 240:
             order["prepared_minutes"] = min(240, order["prepared_minutes"] + g["scenario"]["tick_minutes"])
             if order["prepared_minutes"] == 240:
@@ -467,6 +470,8 @@ def combat_modifiers(u, terrain, defending):
         factors[order["stance"]] = 1.12 if order["stance"] == "aggressive" else .87
     if u.get("fatigue"):
         factors["fatigue"] = 1 - .003 * u["fatigue"]
+    if u.get("supply", 100) < 100:
+        factors["supply"] = .65 + .0035 * u["supply"]
     if defending:
         if order.get("prepared_minutes"):
             factors["prepared defence"] = 1 + .2 * order["prepared_minutes"] / 240
@@ -689,7 +694,8 @@ def resolve_turn(g):
     for unit in g["units"].values():
         unit.pop("saved_preparation", None)
     g["replay"] = {side: [] for side in SIDES}
-    record_frame(g)
+    network = supply.Network(g) if "supply" in g["scenario"] else None
+    record_frame(g, network)
     for t in range(1,ticks+1):
         g["tick"]=t
         for u in g["units"].values():
@@ -706,8 +712,10 @@ def resolve_turn(g):
                 if not contact or contact["hex"] != order["target"]:
                     event(g, [unit["side"]], f'{unit["name"]} missed the attack time.', "orders", order["target"])
         resolve_combat(g,rng)
+        if network:
+            network.deliver(g)
         update_intelligence(g)
-        record_frame(g)
+        record_frame(g, network)
     for s in SIDES:
         event(g,[s],f'Turn {g["turn"]} resolved.',"turn")
     if g["turn"]>=g["scenario"]["max_turns"]:
@@ -719,7 +727,7 @@ def resolve_turn(g):
     validate_state(g)
     return g
 
-def battlefield(g,side):
+def battlefield(g,side,network=None):
     if side not in SIDES:raise RuleError("Unknown side.")
     sc=g["scenario"]
     own=[]
@@ -745,14 +753,16 @@ def battlefield(g,side):
             owner=next((u["side"] for u in occ.get(p,[]) if regular(u)),None)
         else:owner="unknown"
         item["observed_owner"]=owner;objectives.append(item)
+    if "supply" in sc:
+        (network or supply.Network(g)).annotate(side, own, g["contacts"][side].values())
     return {"turn":g["turn"], "tick":g["tick"], "objectives":objectives, "units":own,
             "contacts":copy.deepcopy(list(g["contacts"][side].values())),
             "visible_hexes":[list(p) for p in sorted(vis)]}
 
 
-def record_frame(g):
+def record_frame(g, network=None):
     for side in SIDES:
-        frame = battlefield(g, side)
+        frame = battlefield(g, side, network)
         entries = []
         for entry in reversed(g["events"]):
             if (entry["turn"], entry["tick"]) != (g["turn"], g["tick"]):
@@ -768,13 +778,14 @@ def observation(g,side):
     return {**battlefield(g,side), "version":VERSION, "side":side,
             "replay_turn":g["replay"][side][0]["turn"] if g.get("replay", {}).get(side) else None,
             "phase":g["phase"],"committed":dict(g["committed"]),
-            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides")},
+            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply") if k in sc},
             "battles":[{k:copy.deepcopy(v) for k,v in entry.items() if k!="sides"}
                        for entry in g["events"] if side in entry["sides"] and entry["kind"] in ("combat", "battle")][-300:],
             "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],
             "result":copy.deepcopy(g["result"]),
             "order_schema":{"version":VERSION,"side":side,"turn":g["turn"],"orders":[{"unit_id":"<friendly unit id>","type":"march","target":[0,0],"stance":"balanced"}]},
             "rules":{"command":"New movement orders add the friendly unit command_delay in ticks. Hold, Defend and breaking contact are immediate.",
+                     "supply":"When enabled, supply_route is estimated from sightings. Stocks change by +8/h linked or -4/h cut. At zero, power is 65% and recovery 25%.",
                      "control_delay_ticks":sc.get("control_delay_ticks", 1),
                      "attack_tick":"Optional attack arrival tick this turn, starting at 1. Use the same tick and target to coordinate.",
                      "order_types":sorted(DO),"stances":sorted(STANCES),"terrain_travel_ticks":COST,"stack_limit_divisions":STACK_LIMIT,
@@ -869,6 +880,8 @@ def refresh_plans(g, doctrines=None):
         style = (doctrines or {}).get(side) or previous.get("doctrine") or operations.doctrine(g["seed"], side)
         view = battlefield(g, side)
         view.update(side=side, scenario={"max_turns": g["scenario"]["max_turns"]})
+        if "supply" in g["scenario"]:
+            view["scenario"]["supply"] = g["scenario"]["supply"]
         plans[side] = operations.advance_plan(view, previous, style)
 
 
@@ -892,6 +905,11 @@ def local_orders(g,side):
     focus = tuple(plan["focus"] or ())
     style = plan["doctrine"]
     final_turn = g["turn"] == obs["scenario"]["max_turns"]
+    if plan["phase"] == "resupply" and focus not in {pos(o) for o in objectives}:
+        if any(pos(u) == focus for u in units):
+            held.add(focus)
+        else:
+            open_goals.append(dict(q=focus[0], r=focus[1], points=36, observed_owner=None))
     goals = open_goals or objectives
     if open_goals and focus in held and plan["phase"] == "relieve":
         goals = open_goals + [o for o in objectives if pos(o) == focus]
@@ -925,6 +943,14 @@ def local_orders(g,side):
     routes = {}
     occupied = Counter(pos(u) for u in units)
     obstacles = current | {p for p, count in occupied.items() if count >= STACK_LIMIT}
+    if not final_turn and plan["phase"] != "resupply" and "supply" in obs["scenario"]:
+        for unit in mobile[:]:
+            if unit.get("in_supply") is False and unit["supply"] <= 60:
+                order = operations.rejoin_order(g, obs, unit, obstacles)
+                if order.get("target"):
+                    obstacles.add(tuple(order["target"]))
+                result.append(order)
+                mobile.remove(unit)
     minutes = obs["scenario"]["tick_minutes"]
     horizon = obs["scenario"]["turn_hours"] * 60
     for goal in goals:
@@ -1044,6 +1070,8 @@ def validate_state(g):
         if set(g["committed"])!=set(SIDES) or any(type(v) is not bool for v in g["committed"].values()):raise RuleError("Invalid commit state.")
         tiles,_=maps(g)
         if not tiles:raise RuleError("Empty map.")
+        if "supply" in g["scenario"]:
+            supply.validate(g["scenario"]["supply"], tiles)
         for key in ("army_range", "corps_range", "command_delay_ticks"):
             setting = g["scenario"].get(key, 0)
             if type(setting) is not int or setting < 0:
@@ -1064,6 +1092,10 @@ def validate_state(g):
             if type(saved) not in (int, float) or not 0 <= saved <= 240:
                 raise RuleError("Invalid saved preparation.")
             fatigue = u.setdefault("fatigue", 0)
+            if type(u.get("supply", 100)) not in (int, float) or not 0 <= u.get("supply", 100) <= 100:
+                raise RuleError("Invalid supply level.")
+            if type(u.get("in_supply", True)) is not bool:
+                raise RuleError("Invalid supply link.")
             if type(fatigue) not in (int, float) or not 0 <= fatigue <= 100:
                 raise RuleError("Invalid fatigue.")
             if o["type"] == "defend":
@@ -1116,7 +1148,7 @@ def validate_state(g):
                     raise RuleError("Invalid operational focus.")
             if not isinstance(plan["held"], list) or any(point(p) not in tiles for p in plan["held"]):
                 raise RuleError("Invalid operational history.")
-            if plan["phase"] not in ("advance", "counterattack", "exploit", "relieve", "secure"):
+            if plan["phase"] not in ("advance", "counterattack", "exploit", "relieve", "secure", "resupply"):
                 raise RuleError("Invalid operational phase.")
             if plan["reserve"] is not None and g["units"][plan["reserve"]]["side"] != side:
                 raise RuleError("Invalid reserve.")

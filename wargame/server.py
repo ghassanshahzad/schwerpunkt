@@ -9,7 +9,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
-from . import engine, operations
+from . import engine, operations, supply
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = {"/":("index.html","text/html; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8")}
@@ -65,6 +65,10 @@ class Session:
             if not isinstance(g,dict):raise engine.RuleError("Expected a full save object.")
             engine.validate_state(g)
             if g["phase"]=="resolving":raise engine.RuleError("Cannot load an interrupted resolution.")
+            if "supply" not in g["scenario"] and "supply" in old["scenario"]:
+                g["scenario"]["supply"] = copy.deepcopy(old["scenario"]["supply"])
+                if g["scenario"] == old["scenario"]:
+                    supply.Network(g).deliver(g, initial=True)
             if g["scenario"]!=old["scenario"]:raise engine.RuleError("Save scenario does not match this server.")
         else:raise engine.RuleError("Unknown action.")
         if g["phase"]=="planning" and all(g["committed"].values()):

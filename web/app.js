@@ -23,6 +23,7 @@ let replay = null;
 let playback = null;
 let preview = null;
 const help = {
+  Supply: "Stocks fall 4 per hour cut off and recover 8 per hour linked. At zero, combat power falls to 65% and recovery to 25%. Enemy formations block their hex and adjacent ground unless screened.",
   Fatigue: "Each 10 fatigue costs 3% power. Per half-hour, travel adds 1 and combat adds 3. Hold removes 2 and Defend removes 0.5 outside contact.",
   Strength: "Combat power scales with strength. Below 8 after losses, the formation is removed.",
   Cohesion: "Low cohesion reduces power. Below 25 forces retreat, below 15 causes rout. Flanked balanced units try to withdraw below 29. Hold outside combat to recover.",
@@ -38,6 +39,10 @@ function guidance() {
   const hqs = units.filter(u => ["army", "corps"].includes(u.kind));
   if (hqs.length) return hqs.map(u => u.name).join(", ") + " · HQs cannot attack, probe or prepare defences. Ctrl-click roster entries to change the group.";
   const engaged = units.filter(u => u.engaged);
+  if ($("supply").getAttribute("aria-pressed") === "true" && state.scenario.supply) {
+    return "D · depot   /   Teal · estimated route   /   Red ring · cut off   /   Range " +
+      state.scenario.supply.range_ticks * state.scenario.tick_minutes / 60 + " travel hours. Roads extend reach.";
+  }
   if (engaged.length) return engaged.map(u => u.name).join(", ") + " · In contact. Timed attacks require disengagement first.";
   if (units.some(u => u.cohesion < 25)) return "Attack allowed. Cohesion below 25 after losses forces retreat. Hold to recover outside combat.";
   if (units.length > 1) return units.length + " selected · A shared attack time works from one hex. Flanking needs different approaches.";
@@ -77,6 +82,7 @@ function refresh(){
   $("side").value=state.side;
   for(const o of $("side").options)o.textContent=state.scenario.sides[o.value].name;
   $("brief").textContent=state.scenario.sides[state.side].brief;
+  $("supply").hidden = !state.scenario.supply;
   $("army-count").textContent=`${state.units.filter(u=>u.strength>0).length} counters`;
   tiles=new Map(state.scenario.tiles.map(t=>[key(t.q,t.r),t]));
   visible=new Set(state.visible_hexes.map(p=>key(...p)));
@@ -98,6 +104,11 @@ function renderUnits(){
     const row=node("button",undefined,"unit-row"+(level===2?" division":"")+(group.has(u.id)?" selected":""));
     const symbol=node("span",u.kind==="army"?"A":u.kind==="corps"?"HQ":u.kind==="cavalry"?"C":"×","unit-symbol "+u.side);
     row.append(symbol,node("span",u.name,"unit-name"),node("span",u.strength<=0?"lost":u.engaged?"contact":u.order.type==="hold"?"hold":u.order.type,"info"));
+    if (u.strength > 0 && u.in_supply === false) {
+      row.lastChild.textContent = "cut " + Math.round(u.supply) + "%";
+      row.lastChild.classList.add("delay");
+      row.title = "Supply interrupted · " + title(u.order.type) + (u.engaged ? " · in contact" : "");
+    }
     row.disabled=u.strength<=0;row.addEventListener("click",event=>selectUnit(u.id,true,event.ctrlKey || event.metaKey));list.append(row);
   }
   const us=state.units,roots=us.filter(u=>!u.parent||!us.some(v=>v.id===u.parent));
@@ -153,6 +164,13 @@ function renderDetail(){
   if (u.order.command_wait) panel.append(node("div", "Awaiting orders · " + u.order.command_wait * state.scenario.tick_minutes + " min"));
   metric(panel,"Strength",u.strength,u.max_strength);metric(panel,"Cohesion",u.cohesion);metric(panel,"Morale",u.morale);
   metric(panel, "Fatigue", u.fatigue ?? 0);
+  if (u.supply != null) {
+    metric(panel, "Supply", u.supply);
+    const deficit = 100 - u.supply;
+    const impact = deficit ? " · power −" + +(deficit * .35).toFixed(1) + "% · recovery −" + +(deficit * .75).toFixed(1) + "%" : "";
+    const status = u.in_supply ? (deficit ? "Resupplying +8/h" : "Supply linked") : "Cut off −4/h";
+    panel.append(node("div", status + impact, u.in_supply ? "muted" : "delay"));
+  }
   const o=u.order;
   if (o.type === "defend") {
     panel.append(node("div", "Prepared defence +" + o.prepared_minutes / 12 + "% of 20%"));
@@ -281,6 +299,44 @@ function fitMap(){
   camera.z=Math.min((w-32)/(b.x-a.x+2*S),(h-32)/(b.y-a.y+2*S));
   camera.x=w/2-(a.x+b.x)/2*camera.z;camera.y=h/2-(a.y+b.y)/2*camera.z;draw();
 }
+function drawSupply() {
+  const config = state.scenario.supply;
+  if (!config || $("supply").getAttribute("aria-pressed") !== "true") return;
+  ctx.save();
+  for (const unit of state.units) {
+    if (unit.strength <= 0 || unit.supply == null) continue;
+    const p = locate(unit.q, unit.r);
+    if (!unit.in_supply) {
+      hexPath(p.x, p.y, S - 6);
+      ctx.strokeStyle = "#922e31";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    } else if (group.has(unit.id) && unit.supply_route) {
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      for (const step of unit.supply_route) {
+        const q = locate(...step);
+        ctx.lineTo(q.x, q.y);
+      }
+      ctx.strokeStyle = "#105758";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+  }
+  for (const side of ["blue", "red"]) {
+    for (const depot of config[side]) {
+      const p = locate(...depot);
+      ctx.fillStyle = SIDE_COL[side];
+      ctx.fillRect(p.x - 8, p.y - 27, 16, 15);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "bold 12px monospace";
+      ctx.fillStyle = "#eceff4";
+      ctx.fillText("D", p.x, p.y - 19);
+    }
+  }
+  ctx.restore();
+}
 function draw(){
   const w=canvas.clientWidth,h=canvas.clientHeight,ratio=window.devicePixelRatio||1;
   if(!w||!h)return;
@@ -339,6 +395,7 @@ function draw(){
       ctx.stroke();
     }
   }
+  drawSupply();
   for (const u of formations()) {const p=locate(u.q,u.r);hexPath(p.x,p.y,S-2);ctx.strokeStyle="#2d4f66";ctx.lineWidth=2.5;ctx.stroke();
     const path=preview?.get(u.id)?.path ?? u.order.path;if(path.length){
       ctx.beginPath();ctx.moveTo(p.x,p.y);for(const step of path){const q=locate(...step);ctx.lineTo(q.x,q.y)}ctx.strokeStyle=SIDE_COL[u.side];ctx.lineWidth=3;ctx.setLineDash([7,4]);ctx.stroke();ctx.setLineDash([]);
@@ -461,6 +518,13 @@ canvas.addEventListener("pointerleave",()=>{if(!drag)showHover(null)});
 canvas.addEventListener("wheel",e=>{e.preventDefault();const r=canvas.getBoundingClientRect();zoom(Math.exp(-e.deltaY*.0015),e.clientX-r.left,e.clientY-r.top)},{passive:false});
 new ResizeObserver(()=>{if(firstFit||!state)draw();else fitMap()}).observe($("map-wrap"));
 $("fit").onclick=fitMap;$("zoom-in").onclick=()=>zoom(1.2);$("zoom-out").onclick=()=>zoom(1/1.2);
+$("supply").onclick = () => {
+  const enabled = $("supply").getAttribute("aria-pressed") !== "true";
+  $("supply").setAttribute("aria-pressed", enabled);
+  $("guidance").textContent = guidance();
+  setStatus(enabled ? "Select formations to trace estimated supply routes from current sightings." : "Supply overlay hidden.");
+  draw();
+};
 $("links").onclick = () => {
   const enabled = $("links").getAttribute("aria-pressed") !== "true";
   $("links").setAttribute("aria-pressed", enabled);

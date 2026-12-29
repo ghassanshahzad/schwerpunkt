@@ -13,6 +13,9 @@ and preserves the engine/UI separation.
   seeded WEGO ticks, contact/engagements, fog of war, scoring and local opponent.
 - `wargame/operations.py` keeps doctrine and objectives in the private save.
   A side-filtered view drives each new plan at the planning boundary.
+- `wargame/supply.py` computes delivery and estimated routes separately.
+  Only estimated routes enter friendly observations and replay frames.
+  The per-turn routing cache is transient.
 - `wargame/server.py`: localhost adapter, filtered observations, order/session
   actions, scenario loading, saves and restore.
 - `web/`: original canvas hex map and controls, no external dependencies.

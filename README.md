@@ -101,6 +101,33 @@ For older saves, the map shows the percentage band recorded at the time
 recorded estimates are marked unknown. Export intelligence includes these same
 side-filtered reports.
 
+## Keeping a line of supply
+
+Turn on **Supply** and select one or more divisions. Each **D** marks a
+public depot in army colours. Teal lines show estimated routes from
+current sightings. A red ring and **cut** in the roster mean that supplies
+stopped arriving. Reports tell you which formation lost its link. A hidden
+raider's location stays hidden.
+
+Trace through passable hexes, using roads to extend reach. Enemy infantry
+and cavalry block their own hex and all six neighbours. A friendly
+formation can keep its own hex open. Staff counters have no such effect.
+
+| Scenario | Western depot | Eastern depot | Maximum one-way travel |
+| --- | --- | --- | --- |
+| Crossroads | 1,7 | 16,7 | 24 hours |
+| The Long Hook | 0,7 | 17,7 | 26 hours |
+
+Stocks start at 100. An isolated formation loses 4 per hour and regains
+8 per hour once linked. One 12-hour turn cut off leaves 52 supply,
+reducing power by 16.8% and recovery by 36%. At zero these reductions
+reach 35% and 75%. You can still issue orders. The local opponent can
+send help to a threatened depot or pull depleted mobile troops back.
+
+Older browser saves for either map start with full stocks when loaded.
+Standalone headless scenarios and saves without a `supply` block keep
+their previous rules.
+
 ## Command and headquarters
 
 Toggle **HQ links** to see your chain of command. Solid lines show links
@@ -258,8 +285,8 @@ Use a separate save for browser and file-only sessions.
 - Interface: `web/`; tests: `tests/`
 - Run tests: `python3 -m unittest discover -s tests -v`
 
-Command ranges, reconnaissance and combat modifiers are playtest values.
-Detailed supply, historical orders of battle, a map editor and campaigns
+Command ranges, reconnaissance, supply and combat modifiers are playtest values.
+Convoy movement, historical orders of battle, a map editor and campaigns
 remain future work.
 
 Headless Firefox checks covered group orders, corps planning, HQ links,

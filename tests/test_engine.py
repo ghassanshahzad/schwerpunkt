@@ -11,6 +11,7 @@ def scenario():
 
 def mini():
     sc=scenario()
+    sc.pop("supply", None)
     sc.update(width=5,height=5,tiles=[{"q":q,"r":r,"terrain":"plain"} for q in range(5) for r in range(5)],roads=[],max_turns=10,turn_hours=1,tick_minutes=30,objectives=[{"q":2,"r":2,"name":"Central","points":30}])
     base={"kind":"infantry","strength":100,"max_strength":100,"experience":60,"cohesion":100,"morale":90,"parent":None}
     sc["units"]=[dict(base,id="B",name="Blue division",side="blue",q=1,r=2),dict(base,id="R",name="Red division",side="red",q=3,r=2)]
