@@ -337,6 +337,31 @@ per formation cut off for one hour. The JSON also includes control by turn
 and turns with an attack order against the counterattack objective. These
 figures use both armies' private state and stay outside player reports.
 
+### Playtest baseline, 29 December 2026
+
+`python3 -m tests.operational_trials --seeds 6` completed 240 games.
+Positive margins favour the West. Each side uses the same movement,
+combat, intelligence and supply rules.
+
+| Trial | Western wins | Eastern wins | Mean western margin | Recaptures |
+| --- | ---: | ---: | ---: | ---: |
+| Crossroads, free play | 57 | 39 | +2.6 VP | 191 |
+| Long Hook, free play | 72 | 24 | −4.1 VP | 38 |
+| Long Hook, Guard digs in | 12 | 12 | −13.9 VP | 7 |
+| Long Hook, western hook | 22 | 2 | +8.0 VP | 5 |
+
+The West won frequently but narrowly on The Long Hook. Larger Guard
+wins pulled the free-play mean below zero. Twenty of the 22 scripted
+western victories were by less than 10 points. Both Guard wins against
+the hook came from defence in depth. Six seeds per pairing give a
+regression baseline. Human play and scenario balance remain open questions.
+
+For a manual check, play the West twice with `--seed 17`, first against
+`--doctrine depth` and then `--doctrine interior`. Repeat the same opening.
+At the end of turn two, check the journal for the first supply interruption,
+where the Guard reinforced, and whether the southern road stayed open.
+At the end of turn six, record who held Linden and the East Gate.
+
 ## Crossing balance experiments
 
 Run `python3 -m tests.crossing_balance --seeds 100` from the project root.
