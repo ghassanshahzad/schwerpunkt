@@ -282,3 +282,12 @@ known lateral control delays. A flank attack requires both formations to
 arrive within the turn. Staging stops on the approaches and leaves attack
 orders to the commander. This grants no bonus unless the usual combat
 conditions hold when contact actually occurs.
+
+## Garrison decisions with persistent control
+
+A local detachment within two steps can occupy a visibly ungarrisoned
+objective. It cannot be engaged, still recovering from retreat or guarding
+another objective. When holding under half the territorial points, an
+unthreatened single garrison can leave during a counterattack or the final
+turn. Current and recent contact reports within two hexes prevent release.
+The commander uses last observed ownership for unseen positions.

@@ -221,3 +221,36 @@ def flank_route(game, first, second, target, obstacles, routes, horizon):
                 best = mover["id"], alternative
     if best:
         routes[best[0], target] = best[1]
+
+
+def unopposed_orders(game, view, units, goals, held, obstacles):
+    """Use a nearby detachment to take visibly empty ground at low cost."""
+    orders = {}
+    for goal in sorted(goals, key=lambda o: -o["points"]):
+        if goal.get("garrisoned") is not False:
+            continue
+        target = rules.pos(goal)
+        if any(u["order"]["target"] == list(target) for u in units):
+            continue
+        choices = []
+        for unit in units:
+            start = rules.pos(unit)
+            if unit["id"] in orders or unit["engaged"] or start in held:
+                continue
+            if rules.distance(start, target) > 2 or unit["cooldown"]:
+                continue
+            try:
+                path = rules.pathfind(game, start, target, avoid=obstacles)
+            except rules.RuleError:
+                continue
+            if len(path) > 2:
+                continue
+            order = dict(unit_id=unit["id"], type="march", target=list(target), path=path)
+            route = rules.preview_route(game, view["side"], order)
+            if route["minutes"] > view["scenario"]["turn_hours"] * 60:
+                continue
+            choices.append((route["minutes"], -unit["cohesion"], unit["id"], order))
+        if choices:
+            _, _, uid, order = min(choices)
+            orders[uid] = order
+    return orders

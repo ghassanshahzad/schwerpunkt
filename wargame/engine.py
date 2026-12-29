@@ -1053,11 +1053,23 @@ def local_orders(g,side):
         goals = [o for o in objectives if pos(o) in protect]
     elif open_goals and focus in held and plan["phase"] == "relieve":
         goals = open_goals + [o for o in objectives if pos(o) == focus]
+    # A flag needs a garrison only when the threat justifies it. A nearby
+    # unoccupied objective can be reclaimed even during a defensive operation.
+    occupied = Counter(pos(u) for u in units)
+    obstacles = current | {p for p, count in occupied.items() if count >= STACK_LIMIT}
+    detachments = operations.unopposed_orders(g, obs, units, open_goals, held, obstacles)
+    result.extend(detachments.values())
+    for move in detachments.values():
+        claimed[tuple(move["target"])] += 1
+    territorial = sum(o["points"] for o in objectives if pos(o) in held)
+    behind = 2 * territorial < sum(o["points"] for o in objectives)
     mobile = []
     # Leave the less mobile division in place when a road objective is stacked.
     for u in sorted(units, key=lambda unit: (unit["cohesion"] - unit["fatigue"], unit["id"])):
         uid = u["id"]
         here = pos(u)
+        if uid in detachments:
+            continue
         if u["engaged"]:
             keep_line = here in held and (final_turn or here in protect)
             if not keep_line and u["cohesion"] < (45 if style == "depth" else 35):
@@ -1070,7 +1082,11 @@ def local_orders(g,side):
                 claimed[here] += 1
             continue
         tired = u["fatigue"] >= 75 or u["cohesion"] < 35
-        if here in held and (not claimed[here] or not open_goals or here in protect):
+        quiet = not any(distance(p, here) <= 2 for p in current | stale)
+        can_release = (behind and quiet and not tired and not claimed[here]
+                       and occupied[here] == 1 and plan["phase"] != "resupply"
+                       and (final_turn or plan["phase"] == "counterattack"))
+        if here in held and not can_release and (not claimed[here] or not open_goals or here in protect):
             claimed[here] += 1
             if here in protect and u["order"].get("prepared_minutes") and u["cohesion"] >= 35:
                 tired = False
@@ -1084,8 +1100,6 @@ def local_orders(g,side):
 
     # Try to bypass reported troops and full friendly stacks en route.
     routes = {}
-    occupied = Counter(pos(u) for u in units)
-    obstacles = current | {p for p, count in occupied.items() if count >= STACK_LIMIT}
     if not final_turn and plan["phase"] != "resupply" and "supply" in obs["scenario"]:
         for unit in mobile[:]:
             if unit.get("in_supply") is False and unit["supply"] <= 60 and not protect:

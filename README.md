@@ -246,7 +246,10 @@ clear passage. The replay shows delays and missed attack times.
   cycle units. Hover over contact counters for the approximate report.
 - Choose **Resolve with local opponent** to commit your plan, let the test
   opponent commit its plan, and resolve a turn. The opponent moves HQs toward subordinates,
-  keeps a garrison at captured objectives and sends spare divisions forward.
+  usually keeps a garrison at captured objectives and sends spare divisions
+  forward. When behind on territory it can release an unthreatened garrison
+  for a counterattack or a final push. A nearby detachment can retake a
+  visibly empty objective even while the main body defends.
   It tries to bypass full stacks, probes stale reports and pairs ready
   divisions for attacks on reported positions. When it holds every objective,
   it reinforces threatened ground first.

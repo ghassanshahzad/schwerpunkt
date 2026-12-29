@@ -84,6 +84,38 @@ class OperationsTests(unittest.TestCase):
         e.refresh_plans(g)
         self.assertFalse(g["plans"]["red"].get("protect"))
 
+    def test_quiet_garrison_can_move_when_behind_on_final_turn(self):
+        g = opening()
+        g["turn"] = g["scenario"]["max_turns"]
+        g["units"]["B-D1"].update(q=6, r=7)
+        g["units"]["R-D1"].update(q=12, r=8)
+        g["units"]["R-D2"].update(q=13, r=8)
+        for uid, u in g["units"].items():
+            if u["side"] == "blue" and uid != "B-D1" and e.regular(u):
+                u["strength"] = 0
+        e.update_control(g)
+        e.update_intelligence(g)
+        e.refresh_plans(g)
+        orders = e.local_orders(g, "blue")
+        action = next(o for o in orders if o["unit_id"] == "B-D1")
+        self.assertEqual(action["target"], [10, 7])
+        e.submit_orders(g, "blue", orders)
+
+    def test_retake_empty_outpost_while_protecting_main_line(self):
+        g = opening()
+        g["units"]["R-D1"].update(q=7, r=7, cohesion=30)
+        g["units"]["B-D1"].update(q=6, r=7)
+        e.update_control(g)
+        g["units"]["B-D1"].update(q=4, r=7)
+        g["units"]["B-D6"].update(q=10, r=6)
+        e.update_intelligence(g)
+        e.refresh_plans(g)
+        self.assertIn([10, 7], g["plans"]["red"]["protect"])
+        orders = e.local_orders(g, "red")
+        march = next(o for o in orders if o["unit_id"] == "R-D1")
+        self.assertEqual((march["type"], march["target"]), ("march", [6, 7]))
+        e.submit_orders(g, "red", orders)
+
     def test_private_plan_survives_save_and_legacy_fallback(self):
         g = opening("interior")
         initial = e.local_orders(g, "blue")
