@@ -9,7 +9,7 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import operations, planning, supply
+from . import campaign, operations, planning, supply
 
 SIDES = ("blue", "red")
 KINDS = {"infantry", "cavalry", "army", "corps"}
@@ -55,14 +55,22 @@ def load_scenario(path):
 
 def new_game(scenario, seed=None, *, doctrines=None):
     scenario=copy.deepcopy(scenario)
-    units={}
+    units = {}
+    pending = {}
     for u in scenario.pop("units"):
+        if u["id"] in units or u["id"] in pending:
+            raise RuleError("Duplicate formation ID.")
         u.update(order=hold(), cooldown=0)
-        units[u["id"]]=u
+        if "arrival_turn" in u:
+            pending[u["id"]] = u
+        else:
+            units[u["id"]] = u
     g={"version":VERSION,"scenario":scenario,"seed":scenario["seed"] if seed is None else int(seed),
        "turn":1,"tick":0,"phase":"planning","committed":{s:False for s in SIDES},
        "units":units,"engagements":{},"contacts":{s:{} for s in SIDES},"events":[],
        "next_engagement":1,"result":None}
+    if pending:
+        g["reinforcements"] = pending
     update_control(g)
     validate_state(g)
     if "supply" in scenario:
@@ -231,12 +239,13 @@ def validate_order(g,side,data):
         if engagement_of(g, uid):
             raise RuleError("A formation in contact cannot schedule an attack.")
         tiles, roads = maps(g)
-        earliest = max(0, u["cooldown"] - 1) + delay
+        wait = max(0, u["cooldown"] - 1) + delay
+        work = 0
         previous = pos(u)
         for step in path:
-            earliest += edge_cost(tiles, roads, previous, tuple(step))
+            work += edge_cost(tiles, roads, previous, tuple(step))
             previous = tuple(step)
-        if earliest > data["attack_tick"]:
+        if campaign.elapsed(g, work, wait) > data["attack_tick"]:
             raise RuleError(f'{u["name"]} cannot reach the target by that time.')
         order["attack_tick"] = data["attack_tick"]
     return uid, order
@@ -246,11 +255,14 @@ def preview_route(g, side, data):
     unit = g["units"][uid]
     tiles, roads = maps(g)
     minutes = g["scenario"]["tick_minutes"]
-    elapsed = (max(0, unit["cooldown"] - 1) + order.get("command_wait", 0)) * minutes
+    wait = max(0, unit["cooldown"] - 1) + order.get("command_wait", 0)
+    elapsed = wait * minutes
+    work = 0
     previous = end = pos(unit)
     for step in order["path"]:
         dest = tuple(step)
-        elapsed += edge_cost(tiles, roads, previous, dest) * minutes
+        work += edge_cost(tiles, roads, previous, dest)
+        elapsed = campaign.elapsed(g, work, wait) * minutes
         if elapsed <= g["scenario"]["turn_hours"] * 60:
             end = dest
         previous = dest
@@ -441,6 +453,7 @@ def resolve_movement(g):
     tiles,roads=maps(g)
     occ=occupancy(g)
     arrivals=defaultdict(list)
+    pace = .5 if campaign.night(g) else 1
     for uid in sorted(g["units"]):
         u=g["units"][uid];o=u["order"]
         if not alive(u) or engagement_of(g,uid) or u["cooldown"] or not o["path"]:continue
@@ -455,7 +468,7 @@ def resolve_movement(g):
             recalc_order(g,u);continue
         if o["progress"] < step:
             change_fatigue(g, u, 1)
-            o["progress"] += 1
+            o["progress"] = min(step, o["progress"] + pace)
         if o["progress"] < step:
             continue
         if "control_wait" not in o:
@@ -703,10 +716,13 @@ def visibility(g,side):
     tiles,_=maps(g)
     own=[u for u in g["units"].values() if u["side"]==side and alive(u)]
     visible=set()
+    dark = campaign.night(g)
     for u in own:
         radius = 1 if not regular(u) or tiles[pos(u)]["terrain"] == "forest" else 2
         if u["kind"] == "cavalry":
             radius += 1
+        if dark:
+            radius = max(1, radius - 1)
         for q in range(u["q"]-radius,u["q"]+radius+1):
             for r in range(u["r"]-radius,u["r"]+radius+1):
                 p=(q,r)
@@ -848,6 +864,13 @@ def resolve_turn(g):
     else:
         g["turn"]+=1;g["tick"]=0;g["phase"]="planning"
         g["committed"]={s:False for s in SIDES}
+        arrived = campaign.enter(g)
+        if arrived:
+            update_control(g)
+            if network:
+                network.deliver(g, initial=True)
+        if arrived or "start" in g["scenario"]:
+            update_intelligence(g)
         refresh_plans(g)
     validate_state(g)
     return g
@@ -885,7 +908,7 @@ def battlefield(g,side,network=None):
     receipts = {}
     if mission and (mission["side"] == side or g["phase"] == "ended"):
         receipts["deliveries"] = list(g["deliveries"])
-    return {**receipts, "turn":g["turn"], "tick":g["tick"], "objectives":objectives, "units":own,
+    return {**campaign.report(g, side), **receipts, "turn":g["turn"], "tick":g["tick"], "objectives":objectives, "units":own,
             "contacts":contact_reports(g, side),
             "visible_hexes":[list(p) for p in sorted(vis)]}
 
@@ -908,7 +931,7 @@ def observation(g,side):
     return {**battlefield(g,side), "version":VERSION, "side":side,
             "replay_turn":g["replay"][side][0]["turn"] if g.get("replay", {}).get(side) else None,
             "phase":g["phase"],"committed":dict(g["committed"]),
-            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief") if k in sc},
+            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start") if k in sc},
             "battles":[{k:copy.deepcopy(v) for k,v in entry.items() if k!="sides"}
                        for entry in g["events"] if side in entry["sides"] and entry["kind"] in ("combat", "battle")][-300:],
             "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],
@@ -1284,8 +1307,9 @@ def validate_state(g):
         delay = g["scenario"].get("control_delay_ticks", 1)
         if type(delay) is not int or delay < 0:
             raise RuleError("Control delay must be a nonnegative tick count.")
+        campaign.validate(g)
         seen=set()
-        for uid,u in g["units"].items():
+        for uid,u in {**g["units"], **g.get("reinforcements", {})}.items():
             if uid!=u["id"] or u["side"] not in SIDES or u["kind"] not in KINDS:raise RuleError("Invalid unit identity.")
             if pos(u) not in tiles or tiles[pos(u)]["terrain"] not in COST:raise RuleError("Unit is off map or impassable terrain.")
             for field in ("strength","cohesion","morale","experience","max_strength"):

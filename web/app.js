@@ -59,6 +59,11 @@ let group = new Set();
 function formations() {
   return state.units.filter(unit => group.has(unit.id) && unit.strength > 0);
 }
+function localTime(stamp) {
+  // Read scenario time directly, independent of the browser's time zone.
+  const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  return +stamp.slice(8,10) + " " + months[+stamp.slice(5,7)-1] + " " + stamp.slice(11,16);
+}
 function turnTime(tick) {
   const minutes = tick * state.scenario.tick_minutes;
   return "+" + Math.floor(minutes / 60) + "h" + String(minutes % 60).padStart(2, "0");
@@ -104,9 +109,33 @@ function refresh(){
     for (const id of ["save","load","reset","export"]) $(id).disabled = true;
     $("turn-label").textContent = "Replay · Turn " + state.turn + " · " + turnTime(state.tick);
   }
+  $("turn-label").classList.toggle("night", !!state.clock?.night);
+  if (state.clock) {
+    const light = state.clock.night ? "Night · ½ pace" : "Day";
+    const stage = replay ? "Replay " : state.phase === "ended" ? "End " : "";
+    $("turn-label").textContent = stage + "T" + state.turn + "/" + state.scenario.max_turns +
+      " · " + localTime(state.clock.local) + " · " + light;
+  }
   if(firstFit){fitMap();firstFit=false}else draw();
 }
 function renderUnits(){
+  const entries = $("entry-list");
+  entries.replaceChildren();
+  $("arrivals").hidden = !state.arrivals?.length;
+  if (state.arrivals?.length) {
+    $("arrivals").querySelector("summary").textContent = "Reinforcements · " + state.arrivals.length;
+    for (const u of state.arrivals) {
+      const when = u.arrival_turn <= state.turn ? "Delayed" : "T" + u.arrival_turn;
+      const button = node("button", when + " · " + u.name + " · " + key(u.q, u.r));
+      button.onclick = () => {
+        const p = locate(u.q, u.r);
+        camera.x = canvas.clientWidth/2 - p.x*camera.z;
+        camera.y = canvas.clientHeight/2 - p.y*camera.z;
+        draw();
+      };
+      entries.append(button);
+    }
+  }
   const list=$("unit-list");list.replaceChildren();
   function add(u,level){
     const row=node("button",undefined,"unit-row"+(level===2?" division":"")+(group.has(u.id)?" selected":""));
@@ -191,7 +220,8 @@ function renderDetail(){
     const progress = o.progress * state.scenario.tick_minutes;
     const total = u.step_ticks * state.scenario.tick_minutes;
     const waiting = o.attack_tick > state.tick && o.path.length === 1 && progress >= total;
-    panel.append(node("div", waiting ? "Waiting for attack time" : "To " + step + " · " + progress + "/" + total + " min"));
+    const status = state.clock ? Math.floor(progress * 100 / total) + "% of step" : progress + "/" + total + " min";
+    panel.append(node("div", waiting ? "Waiting for attack time" : "To " + step + " · " + status));
   }
   if (o.attack_tick) panel.append(node("div", "Attack at " + turnTime(o.attack_tick)));
   const includesHQ = formations().some(v => v.kind === "army" || v.kind === "corps");
@@ -663,6 +693,7 @@ async function plan(tile) {
     preview = new Map(units.map((u, i) => [u.id, routes[i]]));
     $("destination").textContent = units.length + " formation(s) → " + target.join(",");
     $("estimate").replaceChildren(node("div", "Earliest arrival · clear passage"));
+    if (state.clock?.night) $("estimate").append(node("p","Night · Half pace, shorter sight, normal fatigue per hour. Estimate includes dawn.", "delay"));
     if (state.rules.control_delay_ticks) {
       const minutes = state.rules.control_delay_ticks * state.scenario.tick_minutes;
       $("estimate").append(node("p", "Moving between two hexes controlled by the same enemy division adds " + minutes + " min. Withdraw is exempt.", "muted"));

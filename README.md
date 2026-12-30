@@ -24,6 +24,18 @@ choose a command. **Start game** replaces the current game. Save first.
 To restore a save from another map, start that scenario and use **Load**.
 Command-line seed and doctrine settings carry over when switching maps.
 
+## Dated operations
+
+Check the turn header for local time. Day lasts from 06:00 to 18:00.
+At night, troops march at half pace and sight is one hex shorter (minimum
+one). An hour on the road still costs two fatigue. Order previews account
+for dawn and dusk. Attack times remain relative to the start of the turn.
+
+Open **Reinforcements** above the roster to see friendly arrivals and
+select an entry road. Troops arrive ready for orders at the beginning of
+their scheduled turn. A full, enemy-held or contested entry can delay
+them until the next turn. The three undated maps keep their original rules.
+
 ## The Relief of Veyr
 
 `python3 run.py --scenario scenarios/veyr.json` starts a six-turn relief

@@ -11,6 +11,8 @@ and preserves the engine/UI separation.
 
 - `wargame/engine.py`: state, axial geometry, pathfinding, validated orders,
   seeded WEGO ticks, contact/engagements, fog of war, scoring and local opponent.
+- `wargame/campaign.py` handles the optional calendar, day and night travel,
+  scheduled reinforcements and side-specific arrival notices.
 - `wargame/planning.py` drafts separated routes for selected pairs or corps.
   Every proposed route passes ordinary order preview and validation.
 - `wargame/operations.py` keeps doctrine and objectives in the private save.

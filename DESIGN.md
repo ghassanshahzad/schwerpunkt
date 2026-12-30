@@ -306,3 +306,21 @@ The receiving commander can redirect forces to a reported break in the
 least-cost road to an isolated garrison. It can send a screen into an
 unobserved gap. It has no access to hidden positions or the true line.
 These checks are abstractions for prototype play, without physical wagons.
+
+## Dated operations and arrivals
+
+A scenario can give a local ISO date and time in `start`. Dated turns
+last 12 hours in half-hour intervals. Day begins at 06:00 and night at
+18:00. An interval of night marching earns half a normal interval of
+progress and costs normal fatigue. Fractional progress survives dawn.
+Travel previews include changes of light. A night's sight radius is one
+hex shorter with a one-hex minimum. Close contact and supply tracing use
+the same rules at all hours. These are prototype assumptions.
+
+A unit with `arrival_turn` waits off map until that planning boundary.
+Check entries in scheduled order and break ties by ID. A blocked road,
+including a contested hex, delays entry until the next planning boundary.
+Only the receiving commander sees the schedule and notices. Entering
+formations receive fresh orders normally. Waiting units have no influence
+on control, visibility, supply or combat. Undated scenarios retain the
+existing movement and sight rules.
