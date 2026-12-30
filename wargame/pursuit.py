@@ -109,6 +109,28 @@ def assignments(game, view, plan):
 
     # Put a screen across each road. Support it when there is evidence of a
     # column nearby. The enemy's actual destination and exit log are private.
+    # Clear an exposed pocket with spare troops. Keep at least one screen
+    # on each occupied road and never detach a lone border guard.
+    if rules.rally.enabled(game):
+        occupied = Counter(rules.pos(u) for u in troops)
+        pinned = {rules.pos(c) for c in view["contacts"] if c["current"] and rules.regular(c)
+                  and (c.get("retreating") or any(rules.distance(rules.pos(c), p) <= 2 for p in targets))}
+        for p in sorted(pinned):
+            if p in targets:
+                continue
+            options = []
+            for troop in active:
+                start = rules.pos(troop)
+                if (troop["id"] in assigned or troop["cohesion"] < 50 or troop["fatigue"] > 70
+                        or (start in targets and occupied[start] <= 1) or rules.distance(p, start) > 4):
+                    continue
+                approach = route(troop, p)
+                if approach and len(approach[1]) <= 4:
+                    options.append((approach[0], -troop["strength"], troop["id"], approach[1], start))
+            if options:
+                _, _, uid, path, start = min(options)
+                assigned[uid] = dict(unit_id=uid, type="attack", target=list(p), path=path)
+                occupied[start] -= 1
     remaining = view["scenario"]["max_turns"] - view["turn"] + 1
     def priority(p):
         if style in ("depth", "interior"):
@@ -128,7 +150,7 @@ def assignments(game, view, plan):
             except rules.RuleError:
                 pass
         danger = any(rules.distance(dest, p) <= 3 for p in contacts)
-        guard = [u for u in troops if rules.pos(u) == dest]
+        guard = [u for u in troops if rules.pos(u) == dest and u["id"] not in assigned]
         reinforce = danger or style in ("depth", "offensive")
         need = min(2 if reinforce else 1, len(troops) // len(targets))
         for u in guard:

@@ -9,7 +9,7 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import breakout, bridges, campaign, endings, operations, planning, pursuit, supply
+from . import breakout, bridges, campaign, endings, operations, planning, pursuit, rally, supply
 
 SIDES = ("blue", "red")
 KINDS = {"infantry", "cavalry", "army", "corps"}
@@ -208,14 +208,15 @@ def validate_order(g,side,data):
         raise RuleError(f"Unavailable friendly unit: {uid!r}")
     typ=data.get("type")
     stance=data.get("stance","balanced")
-    if not isinstance(typ,str) or typ not in DO | {"exit"} | bridges.ORDERS:
+    if not isinstance(typ,str) or typ not in DO | {"exit","pursue"} | bridges.ORDERS:
         raise RuleError("Unknown order type.")
     if not isinstance(stance,str) or stance not in STANCES:
         raise RuleError("Unknown stance.")
     if not regular(u) and typ in {"attack","probe","defend"}:
         raise RuleError("HQs cannot attack, probe or prepare defences.")
     check_attack_time(g, data)
-    if typ in ("hold", "defend"):
+    rally.check_order(g,u,typ)
+    if typ in ("hold", "defend", "pursue"):
         order = hold()
         order.update(type=typ, stance=stance)
         if typ == "defend":
@@ -371,6 +372,9 @@ def can_enter(g,u,dest,occ=None):
 
 def retreat(g,u,from_hex,forced=True):
     """Abstract withdrawal: units already outside contact may simply break off."""
+    if forced and regular(u) and rally.enabled(g):
+        rally.forced(g, u, tuple(from_hex))
+        return True
     was_withdraw=u["order"]["type"]=="withdraw"
     if pos(u)==tuple(from_hex):
         tiles,roads=maps(g)
@@ -442,7 +446,7 @@ def control_delay(g, unit, dest, occupants):
     for origin in neighbors(pos(unit)):
         if distance(origin, dest) != 1:
             continue
-        if any(other["side"] == opposing and regular(other) for other in occupants.get(origin, [])):
+        if any(other["side"] == opposing and rally.projects(other) for other in occupants.get(origin, [])):
             return delay
     return 0
 
@@ -600,6 +604,8 @@ def rest_or_prepare(g, unit):
 def combat_modifiers(u, terrain, defending):
     factors = {}
     order = u["order"]
+    if u.get("condition"):
+        factors[u["condition"]] = {"disordered":.75,"routed":.4,"shattered":.2}[u["condition"]]
     if order["type"] in ("attack", "probe"):
         factors[order["type"]] = 1.12 if order["type"] == "attack" else .8
     if order["stance"] != "balanced":
@@ -715,11 +721,11 @@ def resolve_combat(g,rng):
                     u["cohesion"]=max(0,round(u["cohesion"]-stress,2))
                     morale_loss = (.4 + 1.5 * pressure) * rng.uniform(.8, 1.2)
                     u["morale"] = max(0, round(u["morale"] - morale_loss * (1.5 if flanked else 1), 2))
-                    if u["strength"]<8 or u["cohesion"]<25 or u["morale"]<24:
+                    if u["strength"]<8 or u["cohesion"]<25 or u["morale"]<24 or u.get("condition") in ("routed","shattered"):
                         if u["strength"]<8:u["strength"]=0
                         e["members"][s].remove(u["id"])
                         if alive(u):
-                            reason = "cohesion below 25" if u["cohesion"] < 25 else "morale below 24"
+                            reason = u.get("condition") or ("cohesion below 25" if u["cohesion"] < 25 else "morale below 24")
                             event(g, [s], f'{u["name"]} forced to retreat due to {reason}.', "combat", t)
                             retreat(g,u,t)
                         else:event(g,[s],f'{u["name"]} is no longer combat effective.',"combat",pos(u))
@@ -779,6 +785,8 @@ def visibility(g,side):
             radius += 1
         if dark:
             radius = max(1, radius - 1)
+        if u.get("condition"):
+            radius = 1
         for q in range(u["q"]-radius,u["q"]+radius+1):
             for r in range(u["r"]-radius,u["r"]+radius+1):
                 p=(q,r)
@@ -816,6 +824,8 @@ def update_intelligence(g, report=True):
                            "contact_id":contacts[uid]["contact_id"] if not first else f"C-{len(contacts)+1:02d}","kind":u["kind"],"q":u["q"],"r":u["r"],
                            "strength_estimate":band,"last_seen_turn":g["turn"],
                            "last_seen_tick":g["tick"],"current":True}
+            if u.get("condition") in ("routed", "shattered"):
+                contacts[uid]["retreating"] = True
             reacquired = not first and not prior["current"]
             refined = close and prior.get("observation") != "close reconnaissance"
             if report and (first or reacquired or refined):
@@ -856,14 +866,14 @@ def update_control(g):
     occ = occupancy(g)
     for o in g["scenario"]["objectives"]:
         for unit in occ.get(pos(o), []):
-            if regular(unit):
+            if rally.projects(unit):
                 control[objective_key(o)] = unit["side"]
                 break
 
 
 def owner(g, objective, occ):
     # Also cover legacy saves and scenarios edited before the first tick.
-    return next((u["side"] for u in occ.get(pos(objective), []) if regular(u)),
+    return next((u["side"] for u in occ.get(pos(objective), []) if rally.projects(u)),
                 g.get("control", {}).get(objective_key(objective)))
 
 
@@ -902,6 +912,7 @@ def resolve_turn(g):
             if u["cooldown"]:u["cooldown"]-=1
             if not engagement_of(g, u["id"]):
                 rest_or_prepare(g, u)
+                rally.recover(g, u)
         resolve_movement(g)
         for unit in g["units"].values():
             order = unit["order"]
@@ -945,6 +956,7 @@ def battlefield(g,side,network=None):
     for u in g["units"].values():
         if u["side"]!=side:continue
         detail=copy.deepcopy(u)
+        detail.update(rally.condition_report(g, u))
         links = command_links(g, u)
         detail["command_links"] = links
         detail["command_delay"] = transmission_ticks(g, links)
@@ -960,7 +972,7 @@ def battlefield(g,side,network=None):
         item=copy.deepcopy(o);p=pos(o)
         item["observed_owner"] = owner(g, o, occ) if p in vis else "unknown"
         if p in vis:
-            item["garrisoned"] = any(regular(u) for u in occ.get(p, []))
+            item["garrisoned"] = any(rally.projects(u) for u in occ.get(p, []))
         else:
             item["last_owner"] = g.get("observed_control", {}).get(side, {}).get(objective_key(o))
         objectives.append(item)
@@ -993,7 +1005,7 @@ def observation(g,side):
     return {**battlefield(g,side), "version":VERSION, "side":side,
             "replay_turn":g["replay"][side][0]["turn"] if g.get("replay", {}).get(side) else None,
             "phase":g["phase"],"committed":dict(g["committed"]),
-            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end") if k in sc},
+            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end","rally") if k in sc},
             "battles":[{k:copy.deepcopy(v) for k,v in entry.items() if k!="sides"}
                        for entry in g["events"] if side in entry["sides"] and entry["kind"] in ("combat", "battle")][-300:],
             "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],
@@ -1004,9 +1016,10 @@ def observation(g,side):
                      "supply":"When enabled, supply_route is estimated from sightings. Stocks change by +8/h linked or -4/h cut. At zero, power is 65% and recovery 25%.",
                      "control_delay_ticks":sc.get("control_delay_ticks", 1),
                      "attack_tick":"Optional attack arrival tick this turn, starting at 1. Use the same tick and target to coordinate.",
+                     **({"rally":"Disordered troops may Hold or Withdraw. Routed and shattered troops must Hold. Shattered troops need support. Free cavalry can use pursue beside a fight."} if rally.enabled(g) else {}),
                      **({"bridges":"Adjacent infantry may demolish or repair, targeting the bridge without moving. Marching combat formations repair on approach. Only reported damage enters estimates."} if "bridges" in sc else {}),
                      **({"exit":"Target an exit with a combat formation out of contact. Replacing its order resets passage. Successful departure is permanent."} if breakout.available(sc, side) else {}),
-                     "order_types":sorted(DO | ({"exit"} if breakout.available(sc, side) else set()) | (bridges.ORDERS if "bridges" in sc else set())),"stances":sorted(STANCES),"terrain_travel_ticks":COST,"stack_limit_divisions":STACK_LIMIT,
+                     "order_types":sorted(DO | ({"pursue"} if rally.enabled(g) else set()) | ({"exit"} if breakout.available(sc, side) else set()) | (bridges.ORDERS if "bridges" in sc else set())),"stances":sorted(STANCES),"terrain_travel_ticks":COST,"stack_limit_divisions":STACK_LIMIT,
                      "path":"Optional adjacent hex list ending at target; omitted = pathfinding. Hold and Defend have no target. Defend builds up to +20% over four hours. Hold recovers fatigue faster. Omitted units retain their existing orders."}}
 
 def corps_plan(g, side, hq_id, destination, mission):
@@ -1032,6 +1045,8 @@ def corps_plan(g, side, hq_id, destination, mission):
             continue
         if engagement_of(g, unit["id"]):
             notes.append(unit["name"] + " · in contact")
+        elif unit.get("condition"):
+            notes.append(unit["name"] + " · rallying")
         elif unit["order"]["type"] != "hold":
             notes.append(unit["name"] + " · existing " + unit["order"]["type"])
         elif unit["fatigue"] >= 75 or unit["cohesion"] < 35:
@@ -1126,7 +1141,11 @@ def local_orders(g,side):
     if not plan:
         plan = operations.advance_plan(obs, {}, operations.doctrine(g["seed"], side))
     result = list(staff_moves(g, obs))
-    assigned = pursuit.assignments(g, obs, plan)
+    recovering = {u["id"] for u in obs["units"] if u.get("condition")}
+    obs["units"] = [u for u in obs["units"] if u["id"] not in recovering]
+    assigned = rally.local_reserves(g, obs)
+    obs["units"] = [u for u in obs["units"] if u["id"] not in assigned]
+    assigned.update(pursuit.assignments(g, obs, plan))
     result.extend(order for order in assigned.values() if order)
     objectives = obs["objectives"]
     if not objectives:
@@ -1389,7 +1408,8 @@ def validate_state(g):
                 if not isinstance(u[field],(int,float)) or not 0<=u[field]<=10000:raise RuleError("Invalid unit metric.")
             if u["strength"]>u["max_strength"] or any(u[k]>100 for k in ("cohesion","morale","experience")):raise RuleError("Invalid unit bounds.")
             o=u["order"]
-            if o["type"] not in DO | {"exit"} | bridges.ORDERS or o["stance"] not in STANCES or not isinstance(o["path"],list):raise RuleError("Invalid saved order.")
+            if o["type"] not in DO | {"exit","pursue"} | bridges.ORDERS or o["stance"] not in STANCES or not isinstance(o["path"],list):raise RuleError("Invalid saved order.")
+            rally.validate(g,u)
             saved = u.get("saved_preparation", 0)
             if type(saved) not in (int, float) or not 0 <= saved <= 240:
                 raise RuleError("Invalid saved preparation.")

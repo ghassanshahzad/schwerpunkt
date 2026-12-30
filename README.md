@@ -56,6 +56,27 @@ first. No further combat or supply checks take place. The score is a record
 of the position when conceded. In the file workflow the equivalent command
 is `python3 -m wargame.headless concede private-save.json red`.
 
+### Keeping a reserve
+
+In Ulm a forced retreat leaves a division **disordered**. It can Hold or
+Withdraw. **Routed** troops fall back again after three intervals unless
+covered. **Shattered** troops need an organised neighbour or HQ within one
+hex to rally. Routed and shattered formations can only Hold. They cannot
+capture ground or cut a supply line. Recovery requires at least 35 cohesion
+and morale after the cooldown. Hold is faster near support.
+
+Keep a free division with at least 40 cohesion within one hex of a retreat
+to screen it. A second forced defeat while continuously cut off can mean
+surrender without cover. Restoring the supply line clears this risk. A
+formation caught while routed or shattered can also surrender.
+
+Select free cavalry adjacent to an enemy and click **Reserve for pursuit**.
+If the enemy breaks onto unscreened plains or hills, the horse pursue
+once, inflict straggling losses and return to Hold. The cavalry must have
+at least 50 cohesion, at most 60 fatigue and no cooldown. The equivalent
+order is `{"unit_id":"F-Kle","type":"pursue"}`. Sightings may report
+retreating troops. Only their commander gets the exact condition.
+
 ### Mounted movement
 
 In Ulm, cavalry needs one daylight hour per road hex and infantry needs

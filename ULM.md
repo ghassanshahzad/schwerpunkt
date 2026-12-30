@@ -37,7 +37,10 @@ Klein starts two hexes south of the Ulm crossing at 7,12. His dragoons
 cover six road hexes in the time it takes infantry to cover four.
 A pursuit straight up the road can put them behind the column. Try
 cutting across to a junction while Dupont screens the other exit.
-Supplies move at their usual pace, and the mounted bonus disappears
+You can instead keep cavalry beside an enemy formation with **Reserve
+for pursuit**. If the enemy retreats uncovered onto plains or hills, the
+cavalry pursue. Leave an organised infantry reserve near your own line
+to screen a reverse. Supplies move at their usual pace, and the mounted bonus disappears
 when entering a bridge hex.
 
 Watch **Reinforcements** for the foot dragoons, reserve cavalry and elements

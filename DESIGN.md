@@ -372,3 +372,29 @@ scheduled awards, compare secured points against the opposing ceiling.
 Count all flags as swingable. Protect only preservation already off map.
 Assume all other surviving or expected strength could escape. Stop only
 for a strict lead over that ceiling. Concession explicitly overrides VP.
+
+## Breakdown and rally
+
+In scenarios with rally enabled, a forced retreat moves attackers as well
+as defenders. A division must take a legal retreat away from the fight or
+risk surrender. Forced retreat disorders a formation. Severe failure or
+a second defeat before rallying causes rout. Routed troops fall back one
+more hex after 90 minutes unless covered. Repeated defeat, morale under
+20 during rout or cavalry pursuit can shatter them. Disorder, rout and
+shattering multiply combat power by 0.75, 0.4 and 0.2 respectively. Routed
+or shattered troops cannot contest renewed contact without cover. They
+continue to occupy space until taken, rallied or withdrawn.
+
+An unengaged organised division with 40 cohesion screens within one hex.
+A fresh mounted reserve ordered to pursue beside the original position
+can react once to an uncovered retreat onto a plain or hill. It spends
+12 fatigue, disorganises the retreat and costs the victim 15% of its
+remaining strength and 10 morale. The mounted counter represents the
+parent formation and stays in place. A previously broken victim can
+surrender. The values are prototype abstractions.
+
+Hold until cooldown expires and morale and cohesion both reach 35.
+Organised friends or HQs within one hex increase recovery. Shattered
+troops require this support. Repeated defeat while continuously cut off,
+or pressure on isolated shattered troops, can force surrender. The
+previous cut-off defeat ceases to count on resupply.

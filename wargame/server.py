@@ -87,7 +87,7 @@ class Session:
                 g["scenario"]["supply"] = copy.deepcopy(old["scenario"]["supply"])
                 if g["scenario"] == old["scenario"]:
                     supply.Network(g).deliver(g, initial=True)
-            for option in ("cavalry_road_ticks", "early_end"):
+            for option in ("cavalry_road_ticks", "early_end", "rally"):
                 if option in old["scenario"]:
                     g["scenario"].setdefault(option, old["scenario"][option])
             if ("bridges" in old["scenario"] and "bridges" not in g["scenario"]

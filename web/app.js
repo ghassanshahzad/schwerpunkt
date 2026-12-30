@@ -45,6 +45,8 @@ function guidance() {
   const units = formations();
   const hqs = units.filter(u => ["army", "corps"].includes(u.kind));
   if (hqs.length) return hqs.map(u => u.name).join(", ") + " · HQs cannot attack, probe or prepare defences. Ctrl-click roster entries to change the group.";
+  const broken = units.find(u => u.condition);
+  if (broken) return broken.name + " · " + title(broken.condition) + ". " + rallyHint(broken);
   const engaged = units.filter(u => u.engaged);
   if ($("supply").getAttribute("aria-pressed") === "true" && state.scenario.supply) {
     return "D · depot   /   Teal · estimated route   /   Red ring · cut off   /   Range " +
@@ -141,8 +143,8 @@ function renderUnits(){
   function add(u,level){
     const row=node("button",undefined,"unit-row"+(level===2?" division":"")+(group.has(u.id)?" selected":""));
     const symbol=node("span",u.kind==="army"?"A":u.kind==="corps"?"HQ":u.kind==="cavalry"?"C":"×","unit-symbol "+u.side);
-    row.append(symbol,node("span",u.name,"unit-name"),node("span",u.strength<=0?"lost":u.engaged?"contact":u.order.type==="hold"?"hold":u.order.type,"info"));
-    if (u.strength > 0 && u.in_supply === false) {
+    row.append(symbol,node("span",u.name,"unit-name"),node("span",u.condition==="surrendered"?"surrender":u.strength<=0?"lost":u.engaged?"contact":u.condition || u.order.type,"info"));
+    if (u.strength > 0 && !u.condition && u.in_supply === false) {
       row.lastChild.textContent = "cut " + Math.round(u.supply) + "%";
       row.lastChild.classList.add("delay");
       row.title = "Supply interrupted · " + title(u.order.type) + (u.engaged ? " · in contact" : "");
@@ -161,7 +163,7 @@ function selectUnit(id,center=false,extend=false){
   else group.add(id);
   selected = [...group].at(-1);plotting=false;const u=selectedUnit();
   if(u){
-    $("order-type").value=["hold","exit","demolish","repair"].includes(u.order.type)?"march":u.order.type;
+    $("order-type").value=["hold","exit","demolish","repair","pursue"].includes(u.order.type)?"march":u.order.type;
     if (group.size > 1) $("order-type").value = "attack";
     $("stance").value=u.order.stance;
     if(center){
@@ -218,6 +220,12 @@ function bridgeActions(panel, unit) {
   }
 }
 
+function rallyHint(u) {
+  if (u.flight) return "Falling back. Fresh neighbours can cover the withdrawal.";
+  if (u.condition === "shattered" && !u.rally_support) return "Bring an HQ or organised division within one hex to rally.";
+  const choices = u.condition === "disordered" ? "Hold to rally or withdraw." : "Must hold to rally.";
+  return choices + " Needs 35 cohesion and morale, and recovery complete.";
+}
 function renderDetail(){
   const panel=$("unit-detail"),u=selectedUnit();panel.replaceChildren();
   $("guidance").textContent = guidance();
@@ -225,7 +233,18 @@ function renderDetail(){
   if(!u){panel.append(node("p","Select a counter or formation.","muted"));return}
   if (group.size > 1) panel.append(node("strong", group.size + " selected · " + formations().map(v=>v.name).join(", ")));
   panel.append(node("h3",u.name),node("div",`${title(u.kind)} · Hex ${u.q},${u.r}${u.engaged?" · IN CONTACT":""}`,"sub"));
-  bridgeActions(panel, u);
+  if (u.cut_off_defeat) panel.append(node("div","Defeated while cut off. Restore supply or cover the next retreat to prevent surrender.", "delay"));
+  if (u.condition) {
+    panel.append(node("div",title(u.condition) + " · " + rallyHint(u), "delay"));
+    if (u.rally_support) panel.append(node("div","Rally support present","muted"));
+  } else if (u.kind === "cavalry" && state.scenario.rally && group.size === 1 && !replay) {
+    const button = node("button","Reserve for pursuit","bridge-action");
+    button.id = "pursue";
+    button.disabled = !canEdit() || u.engaged || u.cooldown || u.cohesion < 50 || u.fatigue > 60;
+    button.onclick = () => issueGroup([{unit_id:u.id,type:"pursue"}]);
+    panel.append(button,node("p","Wait beside an enemy division. Pursue its retreat into open ground unless screened. Needs 50 cohesion, at most 60 fatigue and no contact or cooldown.","muted"));
+  }
+  if (!u.condition) bridgeActions(panel, u);
   const names = new Map(state.units.map(unit => [unit.id, unit.name]));
   for (const link of u.command_links || []) {
     const label = link.to ? names.get(link.to) + " · " + link.distance + "/" + link.range + " hexes" : "HQ unavailable";
@@ -272,11 +291,15 @@ function renderDetail(){
   }
   if (o.attack_tick) panel.append(node("div", "Attack at " + turnTime(o.attack_tick)));
   const includesHQ = formations().some(v => v.kind === "army" || v.kind === "corps");
-  for(const el of $("order-type").options)el.disabled=includesHQ&&(el.value==="attack"||el.value==="probe"||el.value==="defend");
-  if($("order-type").selectedOptions[0]?.disabled)$("order-type").value="march";
+  const broken = formations().filter(v => v.condition);
+  for (const el of $("order-type").options) {
+    el.disabled = (includesHQ && ["attack","probe","defend"].includes(el.value)) ||
+      broken.some(v => el.value !== "hold" && !(el.value === "withdraw" && v.condition === "disordered"));
+  }
+  if ($("order-type").selectedOptions[0]?.disabled) $("order-type").value=broken.length?"hold":"march";
   $("staff").hidden = u.kind !== "corps" || group.size !== 1;
   $("staff").disabled = !canEdit() || !state.objectives.length;
-  $("defend").disabled = !canEdit() || includesHQ;
+  $("defend").disabled = !canEdit() || includesHQ || !!broken.length;
   $("plot").disabled=!canEdit();$("hold").disabled=!canEdit();$("order-type").disabled=!canEdit();$("stance").disabled=!canEdit();
   $("plot").textContent=plotting?"Cancel plotting":stationary()?"Issue " + $("order-type").value + " order":"Plot destination";
   canvas.classList.toggle("plotting",plotting);
@@ -809,6 +832,7 @@ function plottedContact(c) {
   return c.confidence !== "archived";
 }
 function contactStatus(c) {
+  if (c.current && c.retreating) return "Current · retreating";
   if (c.current) return c.confidence ? "Current · " + c.confidence + " confidence" : "Current";
   if (c.age_minutes == null) return "Stale";
   const hours = Math.floor(c.age_minutes / 60);
@@ -929,13 +953,14 @@ async function plan(tile, plotExit = false) {
     const alreadyThere = units.filter(u => u.q === tile.q && u.r === tile.r);
     const mission = state.scenario.breakout;
     const exitRoad = mission?.side === state.side && mission.exits.find(r => r.q === tile.q && r.r === tile.r);
-    const canExit = exitRoad && units.every(u => !u.engaged && !["army","corps"].includes(u.kind));
+    if (units.some(u => ["routed","shattered"].includes(u.condition))) throw Error("Rally broken formations before moving.");
+    const canExit = exitRoad && units.every(u => !u.condition && !u.engaged && !["army","corps"].includes(u.kind));
     if (plotExit && !canExit) throw Error("Select combat formations out of contact to plot an exit.");
     if (alreadyThere.length && !canExit) {
       throw Error(alreadyThere.map(u => u.name).join(", ") + " already at destination. Remove from group or choose another hex.");
     }
     const routes = await Promise.all(units.map(u => json("/api/preview", {
-      side: state.side, order: {unit_id: u.id, type: alreadyThere.includes(u) ? "exit" : "march", target, via: alreadyThere.includes(u) ? undefined : via || undefined}
+      side: state.side, order: {unit_id: u.id, type: alreadyThere.includes(u) ? "exit" : u.condition ? "withdraw" : "march", target, via: alreadyThere.includes(u) ? undefined : via || undefined}
     })));
     if (state !== current || waypoint !== via || !canEdit() || selection !== [...group].join() || menu.open) return;
     preview = new Map(units.map((u, i) => [u.id, routes[i]]));
@@ -988,7 +1013,7 @@ async function plan(tile, plotExit = false) {
       if (!alreadyThere.length && !option.disabled && !["hold","defend"].includes(option.value)) intent.add(new Option(option.text, option.value));
     }
     if (canExit) intent.add(new Option("Exit map", "exit"));
-    intent.value = plotExit || alreadyThere.length ? "exit" : stationary() ? "march" : $("order-type").value;
+    intent.value = plotExit || alreadyThere.length ? "exit" : units.some(u=>u.condition) ? "withdraw" : stationary() ? "march" : $("order-type").value;
     intent.onchange();
     $("stances").replaceChildren();
     for (const stance of state.rules.stances) {
@@ -1004,7 +1029,7 @@ async function plan(tile, plotExit = false) {
       };
       $("stances").append(button);
     }
-    $("approaches").hidden = !!alreadyThere.length || units.length !== 2 || units.some(u => !regular(u) || u.engaged);
+    $("approaches").hidden = !!alreadyThere.length || units.length !== 2 || units.some(u => !regular(u) || u.engaged || u.condition);
     $("approaches").onclick = () => {
       menu.close();
       openDraft({target, units:units.map(u => u.id)});

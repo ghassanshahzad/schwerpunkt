@@ -93,3 +93,10 @@ null for a draw. Older ended saves can have only `result`. Concession is
 a planning action requiring the side and current turn in the browser API.
 No resolution or new replay occurs. Validate deliveries only through the
 last completed turn when restoring a conceded operation.
+
+`rally: true` turns on `wargame/rally.py`. Broken units retain identity
+in the private save. The owning observation and replay include condition,
+support and any pending flight. Surrender zeroes strength. Only a current
+or remembered report of visible flight can set `retreating` on a contact.
+The observer never receives exact enemy states, reasons or prisoner totals.
+The local opponent omits rallying units from its mobile pool.

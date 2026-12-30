@@ -54,8 +54,8 @@ class Network:
     def annotate(self, side, units, contacts, closed=()):
         """Never return the actual path. Reconstruct it using current sightings only."""
         own = [u for u in units if rules.regular(u) and rules.alive(u)]
-        enemy = {rules.pos(c) for c in contacts if c["current"] and rules.regular(c)}
-        previous = self.trace(side, {rules.pos(u) for u in own}, enemy, closed)
+        enemy = {rules.pos(c) for c in contacts if c["current"] and rules.regular(c) and not c.get("retreating")}
+        previous = self.trace(side, {rules.pos(u) for u in own if rules.rally.projects(u)}, enemy, closed)
         for unit in own:
             p = rules.pos(unit)
             if not unit.get("in_supply") or p not in previous:
@@ -70,7 +70,8 @@ class Network:
         positions = {side: set() for side in rules.SIDES}
         formations = [u for u in game["units"].values() if rules.regular(u) and rules.alive(u)]
         for u in formations:
-            positions[u["side"]].add(rules.pos(u))
+            if rules.rally.projects(u):
+                positions[u["side"]].add(rules.pos(u))
         closed = bridges.repairs(game, None)
         links = {s: self.trace(s, positions[s], positions[rules.enemy(s)], closed) for s in rules.SIDES}
         hours = game["scenario"]["tick_minutes"] / 60
@@ -79,6 +80,8 @@ class Network:
             linked = p in links[side]
             old = u.get("in_supply", linked)
             u["in_supply"] = linked
+            if linked:
+                u.pop("cut_off_defeat", None)
             u.setdefault("supply", 100)
             if initial:
                 continue

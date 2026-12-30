@@ -115,6 +115,10 @@
     await $("game-start").onclick();
     assert(state.scenario.id === "ulm" && state.side === "red", "Ulm selection");
     assert($("turn-label").textContent.includes("11 Oct 06:00") && $("arrivals").hidden, "Ulm morning");
+    selectUnit("A-Fer");
+    $("pursue").click();
+    for(let i=0;i<100 && busy;i++) await new Promise(r=>setTimeout(r,25));
+    assert(selectedUnit().order.type==="pursue", "pursuit reserve");
     selectUnit("A-Gyu");
     assert(document.querySelector(".bridge-action").textContent.includes("Elchingen"), "bridge action");
     document.querySelector(".bridge-action").click();
