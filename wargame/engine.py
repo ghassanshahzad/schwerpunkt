@@ -9,7 +9,7 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import breakout, bridges, campaign, endings, operations, planning, pursuit, rally, supply
+from . import breakout, bridges, campaign, endings, march, operations, planning, pursuit, rally, supply
 
 SIDES = ("blue", "red")
 KINDS = {"infantry", "cavalry", "army", "corps"}
@@ -535,10 +535,12 @@ def resolve_movement(g):
         if len(o["path"]) == 1 and g["tick"] < o.get("attack_tick", 0):
             continue
         arrivals[t].append(u)
+    march.release(g, roads, arrivals)
     blocked=set()
     # Contacts are detected against tick-start occupants before ordinary movement.
     for t in sorted(arrivals):
         here=occ.get(t,[]); incoming=arrivals[t]
+        if not incoming: continue
         everybody=here+incoming
         sides={u["side"] for u in everybody if regular(u)}
         existing=next((e for e in g["engagements"].values() if tuple(e["hex"])==t),None)
@@ -561,6 +563,7 @@ def resolve_movement(g):
             if u["id"] not in moves:
                 event(g, [u["side"]], f'{u["name"]} waiting for space at {t[0]},{t[1]}.', "movement", t)
                 continue
+            march.moved(g, u, t, roads)
             u["q"],u["r"]=t
             o=u["order"];o["path"].pop(0);o["progress"]=0
             o.pop("control_wait", None)
@@ -1005,7 +1008,7 @@ def observation(g,side):
     return {**battlefield(g,side), "version":VERSION, "side":side,
             "replay_turn":g["replay"][side][0]["turn"] if g.get("replay", {}).get(side) else None,
             "phase":g["phase"],"committed":dict(g["committed"]),
-            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end","rally") if k in sc},
+            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end","rally","column_ticks") if k in sc},
             "battles":[{k:copy.deepcopy(v) for k,v in entry.items() if k!="sides"}
                        for entry in g["events"] if side in entry["sides"] and entry["kind"] in ("combat", "battle")][-300:],
             "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],
@@ -1368,7 +1371,8 @@ def validate_state(g):
         if g["version"]!=VERSION or g["phase"] not in ("planning","resolving","ended"):raise RuleError("Unsupported save.")
         if not isinstance(g["turn"],int) or g["turn"]<1:raise RuleError("Invalid turn.")
         if set(g["committed"])!=set(SIDES) or any(type(v) is not bool for v in g["committed"].values()):raise RuleError("Invalid commit state.")
-        tiles,_=maps(g)
+        tiles,roads=maps(g)
+        march.validate(g, roads)
         if not tiles:raise RuleError("Empty map.")
         if "control" not in g:
             update_control(g)

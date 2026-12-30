@@ -14,6 +14,8 @@ and preserves the engine/UI separation.
 - `wargame/campaign.py` handles the optional calendar, day and night travel,
   scheduled reinforcements and side-specific arrival notices.
 - `wargame/breakout.py` handles exit orders, passage queues and points.
+  `wargame/march.py` applies `column_ticks` to successful friendly road
+  moves before the next tick. Road reservations remain private in saves.
   `wargame/pursuit.py` assigns columns and road guards from friendly reports.
 - `wargame/planning.py` drafts separated routes for selected pairs or corps.
   Every proposed route passes ordinary order preview and validation.

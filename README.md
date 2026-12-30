@@ -77,7 +77,16 @@ at least 50 cohesion, at most 60 fatigue and no cooldown. The equivalent
 order is `{"unit_id":"F-Kle","type":"pursue"}`. Sightings may report
 retreating troops. Only their commander gets the exact condition.
 
-### Mounted movement
+### Columns and mounted movement
+
+In Ulm two friendly divisions taking the same road in the same direction
+must pass each edge at least 2½ hours apart, even across turns. The longest
+wait gets priority, then formation ID. The route dialog warns about shared
+stretches. Arrival estimates assume a clear road. Shift-click a waypoint to
+use another approach, or send the leading division ahead on its own.
+The final step of Attack and Probe represents troops deploying together.
+It is exempt, as are HQs, opposite traffic and cross-country movement.
+The spacing is a prototype assumption.
 
 In Ulm, cavalry needs one daylight hour per road hex and infantry needs
 ninety minutes. At night both times double. Entering a river crossing,

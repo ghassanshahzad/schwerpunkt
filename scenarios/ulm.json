@@ -10,6 +10,7 @@
   "max_turns": 11,
   "early_end": true,
   "rally": true,
+  "column_ticks": 5,
   "start": "1805-10-11T06:00",
   "seed": 1805,
   "army_range": 6,

@@ -284,6 +284,7 @@ function renderDetail(){
     const status = state.clock ? Math.floor(progress * 100 / total) + "% of step" : progress + "/" + total + " min";
     panel.append(node("div", waiting ? "Waiting for attack time" : "To " + step + " · " + status));
   }
+  if (o.column_wait && !u.engaged) panel.append(node("div", "Column ahead · " + o.column_wait * state.scenario.tick_minutes + " min lost", "delay"));
   if (o.type === "exit" && !o.path.length && state.scenario.breakout?.passage_ticks) {
     const hours = state.scenario.tick_minutes / 60;
     const status = u.engaged ? "Exit interrupted" : o.passage ? "Passing exit" : "Awaiting passage";
@@ -942,6 +943,34 @@ $("intent").onchange = () => {
   $("timing").hidden = $("intent").value !== "attack";
   $("meaning").textContent = meanings[$("intent").value];
 };
+function columnWarning(routes) {
+  const gap = state.scenario.column_ticks;
+  if (!gap) return "";
+  const roads = new Set(state.scenario.roads.map(edge => edge.map(String).sort().join("–")));
+  const used = new Map();
+  for (const u of state.units) {
+    if (!u.strength || ["army","corps"].includes(u.kind)) continue;
+    const path = routes.get(u.id)?.path || u.order.path;
+    let last = [u.q, u.r];
+    for (const next of path) {
+      if (roads.has([String(last), String(next)].sort().join("–"))) {
+        const direction = last + " → " + next;
+        if (!used.has(direction)) used.set(direction, new Set());
+        used.get(direction).add(u);
+      }
+      last = next;
+    }
+  }
+  for (const [edge, units] of used) {
+    if (units.size > 1 && [...units].some(u => routes.has(u.id))) {
+      return "Shared road " + edge + " · " + [...units].map(u => u.name).join(", ") +
+        ". Columns pass at least " + gap * state.scenario.tick_minutes / 60 +
+        " h apart. Final assault steps are exempt. Times exclude queues. Shift-click a waypoint to split the column.";
+    }
+  }
+  return "";
+}
+
 async function plan(tile, plotExit = false) {
   const unit = selectedUnit();
   if (!canEdit() || !unit || !tile || menu.open) return;
@@ -986,6 +1015,8 @@ async function plan(tile, plotExit = false) {
     }
     if (units.length > 1 && timing.options.length > 1) timing.selectedIndex = 1;
     const reasons = [];
+    const traffic = columnWarning(preview);
+    if (traffic) reasons.push(traffic);
     if (canExit && mission.passage_ticks) reasons.push("Exit requires another " + mission.passage_ticks * tick / 60 + " h on the road per formation, one at a time. Replacing an order resets passage.");
     if (via) reasons.push("Via " + via.join(",") + ".");
     const slots = state.rules.stack_limit_divisions;

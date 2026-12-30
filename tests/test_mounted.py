@@ -8,7 +8,9 @@ from wargame import engine as e
 
 class MountedTests(unittest.TestCase):
     def test_road_advance_and_timing_are_unit_specific(self):
-        g = e.new_game(ulm())
+        sc = ulm()
+        sc.pop("column_ticks", None)  # Compare both arms on a clear road.
+        g = e.new_game(sc)
         mounted = dict(unit_id="A-Fer",type="attack",target=[8,4])
         infantry = dict(mounted,unit_id="A-Got")
         self.assertEqual(e.preview_route(g,"red",mounted)["minutes"],240)
