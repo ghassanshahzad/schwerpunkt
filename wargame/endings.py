@@ -33,12 +33,19 @@ def bounds(game):
             return 30
         return live[army]["preservation"]
 
-    return {
+    ranges = {
         side: (round(guaranteed + round(30 * saved / base, 1), 1),
                round(ceiling + flags + upper(side), 1)),
         other: (round(pool - ceiling, 1),
                 round(pool - guaranteed + flags + upper(other), 1)),
     }
+    schedule = sc.get("relief")
+    if schedule:
+        remaining = (len(schedule["turns"]) - len(game["deliveries"])) * schedule["points"]
+        for army, (low, high) in ranges.items():
+            banked = live[army]["relief"]
+            ranges[army] = (round(low + banked, 1), round(high + banked + remaining, 1))
+    return ranges
 
 
 def reason(game):
@@ -49,7 +56,7 @@ def reason(game):
         return "secured" if breakout.decided(game) else None
     if any(not field_force(game, s) for s in rules.SIDES):
         return "field_clear"
-    if "breakout" in sc and "relief" not in sc:
+    if "breakout" in sc:
         ranges = bounds(game)
         if any(ranges[s][0] > ranges[rules.enemy(s)][1] for s in rules.SIDES):
             return "decisive"

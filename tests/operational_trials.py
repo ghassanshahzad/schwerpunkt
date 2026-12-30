@@ -9,6 +9,7 @@ from wargame import engine as e, operations
 
 ROOT = Path(__file__).resolve().parents[1]
 STYLES = operations.DOCTRINES
+ULM_OPENINGS = ("west", "east", "split", "guard", "cut", "split-cut", "stand")
 
 
 def hook_orders(game):
@@ -32,6 +33,22 @@ def hook_orders(game):
 
 
 def opening_orders(game, side, opening):
+    if opening in ("guard", "cut", "split-cut", "stand") and side == "red":
+        # Hold Ulm for one or three deadlines. Cut the Elchingen bridge
+        # with a second detachment, then send it west if still free.
+        guard = {"A-Lou": 4 if opening in ("guard", "stand", "split-cut") else 2}
+        if opening != "guard":
+            guard["A-Gyu"] = 2
+        if game["turn"] == 1:
+            route = "split" if opening == "split-cut" else "west"
+            orders = [o for o in opening_orders(game, side, route) if o["unit_id"] not in guard]
+            orders.append(dict(unit_id="A-Lou", type="defend"))
+            if "A-Gyu" in guard:
+                orders.append(dict(unit_id="A-Gyu", type="demolish", target=[10, 10]))
+            return orders
+        return [dict(unit_id=uid, type="exit", target=[8,0]) for uid, due in guard.items()
+                if due == game["turn"] and e.alive(game["units"][uid])
+                and not game["units"][uid].get("condition") and not e.engagement_of(game, uid)]
     if opening in ("west", "east", "split") and side == "red":
         if game["turn"] > 1:
             return []  # All-in escape, no replotting after interception.
@@ -107,6 +124,7 @@ def trial(scenario, seed, blue, red, opening="free"):
     return dict(map=scenario["id"], seed=seed, opening=opening, blue=blue, red=red,
                 margin=margin, cut_hours=cut_hours, counterattack_turns=counters,
                 deliveries=game.get("deliveries", []), turns=game["turn"],
+                ending=game.get("outcome", {}).get("reason"),
                 escaped=len(game.get("escaped", {})), breakout=game["result"]["red"].get("breakout"),
                 recaptures=recaptures, control=history)
 
@@ -114,7 +132,7 @@ def trial(scenario, seed, blue, red, opening="free"):
 def cases(name, opening, seed):
     scenario = e.load_scenario(ROOT / "scenarios" / (name + ".json"))
     for blue, red in product(STYLES, repeat=2):
-        if opening in ("dig", "west", "east", "split", "siege") and red != "interior":
+        if opening in ("dig", *ULM_OPENINGS, "siege") and red != "interior":
             continue
         if opening in ("hook", "centre", "sally") and blue != "offensive":
             continue
@@ -139,7 +157,7 @@ def main():
     if args.openings:
         runs.extend(("veyr", opening) for opening in ("centre", "sally", "siege"))
         if args.scenario == "ulm":
-            runs.extend(("ulm", opening) for opening in ("west", "east", "split"))
+            runs.extend(("ulm", opening) for opening in ULM_OPENINGS)
     for name, opening in runs:
         if args.scenario and args.scenario != name:
             continue

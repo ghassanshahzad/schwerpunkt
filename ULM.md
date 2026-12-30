@@ -25,6 +25,13 @@ roadblock. Keeping a rear guard at Ulm costs strength that might otherwise
 get away. Its job is to buy time and keep the Danube between the French
 and the retreating army.
 
+At the end of turns 1, 2 and 3, a supplied combat formation in Ulm
+can dispatch a wagon train. Routed and shattered units cannot do so.
+Use the **Supply** overlay to look for a link to the north. Stored
+rations will keep a guard fighting after the line is cut, but cannot
+take wagons through enemy positions. Check the three receipts under
+Objectives before committing to another night.
+
 ## Grande Armée
 
 Dupont begins at Albeck, on the north bank and beyond easy reach of Ney.
@@ -43,7 +50,7 @@ cavalry pursue. Leave an organised infantry reserve near your own line
 to screen a reverse. Supplies move at their usual pace, and the mounted bonus disappears
 when entering a bridge hex.
 
-Watch **Reinforcements** for the foot dragoons, reserve cavalry and elements
+Watch **Reinforcements** for Suchet, the foot dragoons, reserve cavalry and elements
 of II Corps. If an entry is blocked, the column must wait until another
 planning interval. Keep an eye on the eastern roads and use **Supply** to
 check how far your own pursuit can go.
@@ -72,20 +79,28 @@ state and the daylight hours of work outstanding.
 | Albeck | 4 |
 | Günzburg | 4 |
 | Austrian breakout and French containment, shared | 100 |
+| Ulm wagons, shared | 3 × 13 |
 | Preservation, each army separately | Up to 30 |
 
 Every 10% of original Austrian combat strength that escapes gives Austria
 10 of the 100 points. France takes the balance. Losses on the way count,
 and departing formations still contribute to preservation. Both sides
-can keep captured objectives without a garrison. If France holds all four
-and preservation is equal, Austria needs **more than 66%** through to win.
-With Ulm alone still Austrian, that threshold falls to **more than 48%**.
+can keep captured objectives without a garrison. France scores for each
+missed train. With France holding all four towns and equal preservation,
+Austria needs more than **85.5%** of its strength through with no trains,
+**72.5%** with one, **59.5%** with two or **46.5%** with all three.
+Keeping Ulm itself lowers each threshold by 18 percentage points. Scores
+round to tenths. A concession or early collapse can leave trains unplayed.
 At each turn boundary play ends if either army has no combat troops left
 or due to arrive, or if even a complete reversal of the remaining stakes
 cannot change the winner. The score records actual control at that point.
 Use **Concede…** in planning to accept defeat earlier.
 
 ## Historical basis and limits
+
+The trains, the march intervals and the staggered commitment of the French
+columns model competing demands. Their values and timing are design
+assumptions.
 
 The operation opens on the day of Haslach–Jungingen. The French had
 shifted much of their strength south of the Danube. Dupont's exposed

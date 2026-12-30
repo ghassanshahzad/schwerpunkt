@@ -37,10 +37,15 @@ def assignments(game, view, plan):
 
     assigned = {}
     style = plan["doctrine"]
+    schedule = view["scenario"].get("relief", {})
+    wagons = schedule.get("kind") == "train" and view["turn"] <= schedule["turns"][-1]
     if mission["side"] == view["side"]:
         # Keep a rear guard in the main position while the columns form.
         main = max(view["objectives"], key=lambda o: o["points"], default=None)
         guard_turns = {"forward": 0, "interior": 1, "depth": 3, "offensive": 0}
+        if wagons:
+            main = next(o for o in view["objectives"] if list(rules.pos(o)) == schedule["target"])
+            guard_turns.update(interior=1, depth=1, offensive=schedule["turns"][-1])
         if main and view["turn"] <= guard_turns[style] and len(troops) > 2:
             garrison = [u for u in active if rules.pos(u) == rules.pos(main)]
             if garrison:
@@ -48,7 +53,7 @@ def assignments(game, view, plan):
                 assigned[guard["id"]] = dict(unit_id=guard["id"], type="defend")
         # When an observed pursuer is on the far bank, let the rear guard
         # delay the crossing, provided the escape columns do not need it.
-        if style == "depth" and view["turn"] <= guard_turns[style]:
+        if (style == "depth" or (wagons and style == "offensive")) and view["turn"] <= guard_turns[style]:
             for bridge in view.get("crossings", []):
                 p = rules.pos(bridge)
                 if not bridge["current"] or bridge["remaining"] or p in contacts:
@@ -67,11 +72,21 @@ def assignments(game, view, plan):
                 routes = [route(guard, dest) for dest in targets]
                 if not any(result and list(p) not in result[1] for result in routes):
                     continue
-                assigned = {guard["id"]: dict(unit_id=guard["id"], type="demolish", target=list(p))}
+                assigned[guard["id"]] = dict(unit_id=guard["id"], type="demolish", target=list(p))
                 break
         # A concentrated push can overwhelm a roadblock but costs time in the
         # queue. Columns in depth split earlier to get both exits working.
         congestion = {"forward": .15, "interior": .45, "depth": 1, "offensive": .05}[style]
+        concentration = None
+        if wagons and style != "depth" and main and view["turn"] <= 2:
+            # Keep small detachments from peeling off alone into an
+            # enemy screen. Rank exits by distance from the depot and
+            # known threats, then let a sighted block overrule the plan.
+            def exposure(dest):
+                return rules.distance(rules.pos(main), dest) + sum(
+                    max(0, 8 - rules.distance(dest, c)) for c in contacts)
+            concentration = min(targets, key=exposure)
+            congestion = .05
         traffic = Counter()
         for u in sorted(active, key=lambda u: (u["order"]["type"] != "exit", -u["strength"], u["id"])):
             uid, order = u["id"], u["order"]
@@ -92,6 +107,8 @@ def assignments(game, view, plan):
                         risk += 4 * sum(any(rules.distance(tuple(step), p) <= 1 for p in contacts)
                                         for step in path)
                     queue = mission.get("passage_ticks", 0) * traffic[dest] * congestion
+                    if concentration and dest != concentration:
+                        queue += 16
                     if not path:
                         queue = 0
                     options.append((cost + queue + risk, dest, path))
@@ -104,7 +121,48 @@ def assignments(game, view, plan):
                     assigned[uid] = None
                 else:
                     assigned[uid] = dict(unit_id=uid, type="exit", target=list(dest), path=path,
-                                         stance="aggressive" if dest in contacts or style == "offensive" else "balanced")
+                                         stance="aggressive" if dest in contacts or style == "offensive" or concentration else "balanced")
+        return assigned
+
+    # Forward closes the shortest escape corridor from both ends.
+    # Interior uses the exposed screen to cover the nearest exit,
+    # then brings support up the other road and presses the depot.
+    if (wagons and style in ("forward", "interior") and view["turn"] == 1
+            and len(targets) >= 2 and len(active) > len(targets)):
+        depot = tuple(schedule["target"])
+        _, road, _, guard = min((rules.distance(rules.pos(u), p), p, u["id"], u)
+                                for u in active for p in targets)
+        if style == "forward":
+            road = min(targets, key=lambda p: rules.distance(depot, p))
+        if rules.pos(guard) != road:
+            assigned[guard["id"]] = dict(unit_id=guard["id"], type="attack",
+                                          target=list(road), stance="aggressive")
+        choices = []
+        for u in active:
+            if u["id"] in assigned or rules.pos(u) == depot:
+                continue
+            try:
+                path = rules.automatic_path(game, u, depot)
+            except rules.RuleError:
+                continue
+            choices.append((len(path), u["id"], path))
+        count = 2 if style == "forward" else 3
+        for _, uid, path in sorted(choices)[:count]:
+            assigned[uid] = dict(unit_id=uid, type="attack", target=list(depot),
+                                 stance="aggressive", path=path)
+        if style == "interior":
+            road = min((p for p in targets if p != road), key=lambda p: rules.distance(depot, p))
+        support = [u for u in active if u["id"] not in assigned]
+        relief = [(result[0], u["id"], result[1]) for u in support
+                  if (result := route(u, road)) and result[1]]
+        if relief:
+            _, uid, path = min(relief)
+            assigned[uid] = dict(unit_id=uid, type="march", target=list(road), path=path)
+        for u in support:
+            approach = route(u, depot)
+            if u["id"] not in assigned and approach and approach[1]:
+                assigned[u["id"]] = dict(unit_id=u["id"], type="attack", target=list(depot),
+                                         stance="aggressive", path=approach[1])
         return assigned
 
     # Put a screen across each road. Support it when there is evidence of a
@@ -131,6 +189,10 @@ def assignments(game, view, plan):
                 _, _, uid, path, start = min(options)
                 assigned[uid] = dict(unit_id=uid, type="attack", target=list(p), path=path)
                 occupied[start] -= 1
+    if schedule.get("kind") == "train" and style == "interior":
+        # Once the crossings open bring up a second division on both
+        # roads. The first division alone can be pushed off the junction.
+        style = "offensive"
     remaining = view["scenario"]["max_turns"] - view["turn"] + 1
     def priority(p):
         if style in ("depth", "interior"):

@@ -90,13 +90,23 @@ class Session:
             for option in ("cavalry_road_ticks", "early_end", "rally", "column_ticks"):
                 if option in old["scenario"]:
                     g["scenario"].setdefault(option, old["scenario"][option])
-            if ("bridges" in old["scenario"] and "bridges" not in g["scenario"]
-                    and {**g["scenario"], "bridges": old["scenario"]["bridges"]} == old["scenario"]):
+            # A pre-train save cannot reconstruct past deliveries or move
+            # divisions back off the map. Retain its briefing and scoring.
+            expected = {k: v for k, v in self.scenario.items() if k != "units"}
+            if expected.get("relief", {}).get("kind") == "train" and "relief" not in g["scenario"]:
+                expected.pop("relief")
+                expected["sides"] = copy.deepcopy(expected["sides"])
+                for army in engine.SIDES:
+                    brief = g["scenario"].get("sides", {}).get(army, {}).get("brief")
+                    if isinstance(brief, str):
+                        expected["sides"][army]["brief"] = brief
+            if ("bridges" in expected and "bridges" not in g["scenario"]
+                    and {**g["scenario"], "bridges": expected["bridges"]} == expected):
                 # First-edition operations only modelled intact crossings.
                 g["scenario"]["bridges"] = copy.deepcopy(old["scenario"]["bridges"])
                 for army in engine.SIDES:
                     engine.bridges.observe(g, army, engine.visibility(g, army), False)
-            if g["scenario"]!=old["scenario"]:raise engine.RuleError("Save scenario does not match this server.")
+            if g["scenario"]!=expected:raise engine.RuleError("Save scenario does not match this server.")
         else:raise engine.RuleError("Unknown action.")
         if g["phase"]=="planning" and all(g["committed"].values()):
             engine.resolve_turn(g)

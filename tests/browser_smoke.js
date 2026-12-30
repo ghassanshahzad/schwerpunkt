@@ -115,6 +115,7 @@
     await $("game-start").onclick();
     assert(state.scenario.id === "ulm" && state.side === "red", "Ulm selection");
     assert($("turn-label").textContent.includes("11 Oct 06:00") && $("arrivals").hidden, "Ulm morning");
+    assert(document.querySelector(".delivery").innerText.includes("wagon train"), "train briefing");
     selectUnit("A-Fer");
     $("pursue").click();
     for(let i=0;i<100 && busy;i++) await new Promise(r=>setTimeout(r,25));
@@ -145,11 +146,13 @@
       exitReplay();
       if (turn===1) assert(state.clock.night && $("turn-label").classList.contains("night"), "Ulm night");
     }
+    assert(state.deliveries.join() === "true,true" && document.querySelector(".delivery").innerText.includes("T2 Sent"), "train ledger");
     stats.escaped = state.evacuation.saved;
     assert(document.querySelector(".breakout summary").textContent.includes(String(stats.escaped)), "escape summary");
     $("side").value="blue"; await switchSide();
     assert(!state.evacuation && !$("arrivals").hidden && state.units.some(u=>u.id==="F-Bar"), "arrival and exit privacy");
     assert(document.body.scrollHeight<=innerHeight && document.body.scrollWidth<=innerWidth, "Ulm page overflow");
+    assert(!state.deliveries && document.querySelector(".delivery").innerText.includes("T2 Unknown"), "hidden wagon receipts");
     selectUnit("F-Loi");
     assert(document.querySelector(".bridge-action").textContent.includes("Repair"), "bank repair");
     assert(document.querySelector(".crossings").textContent.includes("Damaged"), "bridge report");

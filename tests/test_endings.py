@@ -29,7 +29,7 @@ class EndingsTests(unittest.TestCase):
             if winner == "blue":
                 for u in g["units"].values():
                     if u["side"] == "red" and e.regular(u):
-                        u["strength"] = 12
+                        u["strength"] = 10
             else:
                 g["tick"] = 1
                 for u in list(g["units"].values()):

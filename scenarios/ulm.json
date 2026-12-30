@@ -11,6 +11,13 @@
   "early_end": true,
   "rally": true,
   "column_ticks": 5,
+  "relief": {
+    "kind": "train",
+    "side": "red",
+    "target": [8, 9],
+    "turns": [1, 2, 3],
+    "points": 13
+  },
   "start": "1805-10-11T06:00",
   "seed": 1805,
   "army_range": 6,
@@ -21,11 +28,11 @@
   "sides": {
     "blue": {
       "name": "Grande Armée",
-      "brief": "Cut the Geislingen and Heidenheim roads. Dupont stands alone at Albeck. Bring the southern columns across the Danube, cover your depots and take Ulm by dusk on 16 October."
+      "brief": "Storm Ulm or cut its supply to stop Austrian wagons on turns 1–3. Dupont stands alone at Albeck. Cover the escape roads before reinforcements arrive, or concentrate against the town."
     },
     "red": {
       "name": "Army of Germany",
-      "brief": "Save the army. Use Plot exit on the Geislingen or Heidenheim road. Send strong divisions through early or keep a rear guard to hold Ulm and the crossings. French reinforcements are expected."
+      "brief": "A supplied division in Ulm sends out wagons at the end of turns 1–3. Each train is worth 13 VP. Decide when to leave. Use Plot exit for Geislingen or Heidenheim."
     }
   },
   "supply": {
@@ -547,9 +554,9 @@
     {"id": "F-Dup", "name": "Dupont", "q": 11, "r": 6, "side": "blue", "parent": "F-VI", "kind": "infantry", "strength": 78, "max_strength": 78, "experience": 76, "cohesion": 100, "morale": 90, "fatigue": 8},
     {"id": "F-Loi", "name": "Loison", "q": 10, "r": 11, "side": "blue", "parent": "F-VI", "kind": "infantry", "strength": 97, "max_strength": 97, "experience": 68, "cohesion": 100, "morale": 90, "fatigue": 8},
     {"id": "F-Mal", "name": "Malher", "q": 13, "r": 11, "side": "blue", "parent": "F-VI", "kind": "infantry", "strength": 98, "max_strength": 98, "experience": 64, "cohesion": 100, "morale": 90, "fatigue": 8},
-    {"id": "F-Oud", "name": "Oudinot", "q": 10, "r": 12, "side": "blue", "parent": "F-V", "kind": "infantry", "strength": 98, "max_strength": 98, "experience": 75, "cohesion": 100, "morale": 90, "fatigue": 8},
+    {"id": "F-Oud", "name": "Oudinot", "q": 12, "r": 16, "side": "blue", "parent": "F-V", "kind": "infantry", "strength": 98, "max_strength": 98, "experience": 75, "cohesion": 100, "morale": 90, "fatigue": 8},
     {"id": "F-Gaz", "name": "Gazan", "q": 12, "r": 11, "side": "blue", "parent": "F-V", "kind": "infantry", "strength": 96, "max_strength": 96, "experience": 64, "cohesion": 100, "morale": 90, "fatigue": 8},
-    {"id": "F-Suc", "name": "Suchet", "q": 13, "r": 12, "side": "blue", "parent": "F-V", "kind": "infantry", "strength": 115, "max_strength": 115, "experience": 66, "cohesion": 100, "morale": 90, "fatigue": 8},
+    {"id": "F-Suc", "name": "Suchet", "arrival_turn": 3, "q": 12, "r": 16, "side": "blue", "parent": "F-V", "kind": "infantry", "strength": 115, "max_strength": 115, "experience": 66, "cohesion": 100, "morale": 90, "fatigue": 8},
     {"id": "F-Kle", "name": "Klein · dragoons", "q": 7, "r": 12, "side": "blue", "parent": "F-A", "kind": "cavalry", "strength": 65, "max_strength": 65, "experience": 68, "cohesion": 100, "morale": 90, "fatigue": 8},
     {"id": "F-Bar", "name": "Foot dragoons", "q": 18, "r": 7, "side": "blue", "parent": "F-VI", "kind": "infantry", "strength": 59, "max_strength": 59, "experience": 56, "cohesion": 100, "morale": 90, "fatigue": 8, "arrival_turn": 2},
     {"id": "F-Bou", "name": "Bourcier · dragoons", "q": 18, "r": 7, "side": "blue", "parent": "F-A", "kind": "cavalry", "strength": 60, "max_strength": 60, "experience": 66, "cohesion": 100, "morale": 90, "fatigue": 8, "arrival_turn": 4},

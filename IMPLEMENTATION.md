@@ -66,6 +66,13 @@ stakes. Only the owning side sees `evacuation` and its log. The fraction
 saved uses all assigned regular maximum strength, including pending and
 lost units. Round to tenths and give the remainder to containment.
 
+A breakout may also use a `relief` schedule with `kind` set to `train`.
+It reuses Veyr's supply checks, friendly receipts and end-of-turn timing.
+Only a regular capable of holding ground at the target can dispatch a
+train. A flag or stored supplies alone do not qualify. `endings.bounds`
+credits settled points to their respective sides and gives each upper
+bound the benefit of all future trains.
+
 ## Bridges
 
 `wargame/bridges.py` handles a scenario's optional `bridges` object with

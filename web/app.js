@@ -392,18 +392,22 @@ function renderOperations(){
     const town = state.objectives.find(o => key(o.q,o.r) === relief.target.join(","));
     const name = state.scenario.sides[relief.side].name;
     const panel = node("div", undefined, "delivery");
-    panel.append(node("strong", town.name + " · " + relief.points + " VP per delivery"),
-      node("p", name + " needs a supplied formation here at each deadline. The other army scores for a failed delivery."));
+    const train = relief.kind === "train";
+    panel.append(node("strong", town.name + " · " + relief.points + (train ? " VP per wagon train" : " VP per delivery")),
+      node("p", name + " needs a supplied combat formation here at each deadline. " + (train
+        ? "An empty town or a cut supply line gives the points to the enemy."
+        : "The other army scores for a failed delivery.")));
     const schedule = node("div");
     const completed = replay ? state.tick * state.scenario.tick_minutes >= state.scenario.turn_hours * 60 : state.phase === "ended" && state.outcome?.reason !== "concession";
     for (const [i, turn] of relief.turns.entries()) {
       const status = state.deliveries?.[i];
       const past = turn < state.turn || (turn === state.turn && completed);
-      const label = status === true ? "Delivered" : status === false ? "Missed" : state.result ? "Unplayed" : past ? "Unknown" : turn === state.turn ? "Due" : "Pending";
+      const label = status === true ? (train ? "Sent" : "Delivered") : status === false ? "Missed" : state.result ? "Unplayed" : past ? "Unknown" : turn === state.turn ? "Due" : "Pending";
       schedule.append(node("span", "T" + turn + " " + label, label === "Due" ? "delay" : ""));
     }
     panel.append(schedule);
-    obj.append(panel);
+    if (train) obj.prepend(panel);
+    else obj.append(panel);
   }
   const res=$("results");res.replaceChildren();
   if (state.result) {
@@ -422,7 +426,7 @@ function renderOperations(){
       const row=node("div",undefined,"score");
       row.append(node("span",state.scenario.sides[s].name),node("b",v.total.toFixed(1)));
       const parts = ["Objectives " + v.objectives, "Preservation " + v.preservation];
-      if (v.relief != null) parts.push("Relief " + v.relief);
+      if (v.relief != null) parts.push((relief?.kind === "train" ? "Wagons " : "Relief ") + v.relief);
       if (v.breakout != null) parts.push((s === mission.side ? "Breakout " : "Containment ") + v.breakout);
       res.append(row,node("div",parts.join(" · "),"muted"));
     }

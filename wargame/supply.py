@@ -95,6 +95,7 @@ def validate_relief(game):
     sc = game["scenario"]
     mission = sc["relief"]
     if (not isinstance(mission, dict) or "supply" not in sc
+            or mission.get("kind", "relief") not in ("relief", "train")
             or mission.get("side") not in rules.SIDES
             or rules.point(mission.get("target")) not in {rules.pos(o) for o in sc["objectives"]}
             or type(mission.get("points")) is not int or mission["points"] <= 0):
@@ -118,10 +119,12 @@ def check_relief(game):
     if not mission or game["turn"] not in mission["turns"]:
         return
     target, side = tuple(mission["target"]), mission["side"]
-    arrived = any(rules.alive(u) and rules.regular(u) and u["side"] == side
+    arrived = any(rules.alive(u) and rules.rally.projects(u) and u["side"] == side
                   and rules.pos(u) == target and u.get("in_supply") for u in game["units"].values())
     game["deliveries"].append(arrived)
     report = "Relief delivered" if arrived else "Relief missed"
+    if mission.get("kind") == "train":
+        report = "Wagon train sent" if arrived else "Wagon train lost"
     rules.event(game, [side], f'{report} at {target[0]},{target[1]}.', "supply", target)
 
 

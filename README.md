@@ -41,12 +41,27 @@ historical sources, design estimates and a first plan for either army.
   all four towns is worth 32 VP. The two armies split another 100 VP
   based on Austrian strength saved. Preservation is worth up to 30 each.
 
+### Getting the wagons out
+
+At the end of turns **1, 2 and 3**, Austria can send a wagon train out
+of Ulm. Each is worth **13 VP** to Austria if a combat formation capable of
+holding ground is in town with an open supply line at that instant. Otherwise
+France gets the 13. Check **Supply** and the ledger above Objectives.
+Carried stock alone cannot move the train. A flag stays yours after
+departure, but an empty town cannot dispatch wagons. France learns the
+actual receipts only at the end. Older saves retain their previous scoring.
+
+Suchet now enters from the south on turn three. Oudinot starts on the
+Krumbach road. The opening gives the French a choice between a rapid
+assault, interception and a wider screen. The timing and train values
+are experimental. They do not assert a historical wagon timetable.
+
 ### Ending the operation
 
 Ulm checks for an early result at each turn boundary. It stops when one
 army has no combat troops left or expected, or when even the best remaining
 result for the trailing side cannot change the winner. The check gives the
-trailing army every flag and the benefit of all possible escapes or blocks.
+trailing army every flag, every outstanding train and the benefit of all possible escapes or blocks.
 A possible draw keeps play open. Actual scores use the flags captured and
 troops saved when play stops. The last replay stays available.
 
@@ -512,28 +527,25 @@ Use `--width 1280 --height 800` to check a smaller desktop window.
 ## Operational trials
 
 Run `python3 -m tests.operational_trials --scenario ulm --openings --first-seed 1805`
-for the 16 doctrine pairings and 12 fixed Austrian openings. **West** and
-**east** send every division to the same exit. **Split** sends three east
-and four west. All three use aggressive stance and leave the initial
-orders alone even after a setback. The JSON records how many formations
-got through and how much of the breakout pool Austria earned.
+for 16 doctrine pairings and 28 scripted games per seed. Add `--seeds 3`
+and `--json /tmp/ulm.json` to save every result to a new file. West, east
+and split send everyone immediately, with three divisions east in the
+split. The scripts leave interrupted routes alone.
 
-Adding `--seeds 2` covers seeds 1805 and 1806. With mounted movement and
-bridge work enabled, the 56-game sample gave these results.
+| Opening | Garrison at Ulm | Elchingen | Main body |
+| --- | --- | --- | --- |
+| guard | Leave on T4 | Open | West |
+| cut | Leave on T2 | Demolish | West |
+| stand | Leave on T4 | Demolish | West |
+| split-cut | Leave on T4 | Demolish | Split |
 
-| Austrian opening | French wins | Austrian wins | Mean French margin | Mean Austrian strength saved |
-| --- | ---: | ---: | ---: | ---: |
-| Both opponents choose their orders | 20 | 12 | +1.7 VP | 65.5% |
-| All west | 2 | 6 | −14.9 VP | 73.3% |
-| All east | 5 | 3 | +44.8 VP | 42.0% |
-| Split | 7 | 1 | +1.3 VP | 65.4% |
-
-The western road remains the strongest scripted approach. In a human
-test, compare a direct pursuit with sending a column ahead to interrupt
-the Geislingen road. Record when the first interception occurred, how
-many divisions were already through, and who held Ulm. Keep the seed
-and doctrine fixed for the comparison. These two seeds are a regression
-sample and give limited evidence about balance against a human.
+When ordered to demolish, Gyulay attempts to leave west on T2.
+Detachments only receive their follow-up exit order if available then.
+Compare **guard** and **cut** against `--doctrine forward` and
+`--doctrine interior` with the same seed. Watch which road Dupont takes,
+which bridge the first reinforcements use, whether the garrison still
+has supply at dusk, and how many divisions pass before interception.
+Try **stand** to isolate the cost of keeping the garrison another day.
 
 Run `python3 -m tests.operational_trials --scenario veyr --openings --seeds 2`
 to compare a centre push with and without a sally. Four mobile formations
