@@ -87,27 +87,36 @@ def maps(g):
     return ({pos(t):t for t in sc["tiles"]},
             {frozenset((tuple(a),tuple(b))) for a,b in sc["roads"]})
 
-def edge_cost(tiles, roads, a,b):
+def road_ticks(g, unit):
+    if unit and unit["kind"] == "cavalry":
+        return g["scenario"].get("cavalry_road_ticks", 3)
+    return 3
+
+
+def edge_cost(tiles, roads, a,b, road=3):
     if b not in tiles or a not in tiles or distance(a,b)!=1:
         return None
     terrain=tiles[b]["terrain"]
     if terrain not in COST:
         return None
     if frozenset((a,b)) in roads:
-        return 4 if terrain=="ford" else 3
+        return 4 if terrain=="ford" else road
     return COST[terrain]
 
-def pathfind(g,start,goal,*,avoid=(),side=None):
+def pathfind(g,start,goal,*,avoid=(),side=None,unit=None):
     """Return steps excluding start; raises RuleError on disconnected targets."""
     tiles,roads=maps(g)
     if start not in tiles or goal not in tiles or tiles[goal]["terrain"] not in COST:
         raise RuleError("Destination is outside the map or impassable.")
     if start==goal:
         return []
+    road = road_ticks(g, unit)
+    if unit:
+        side = unit["side"]
     repairs = bridges.repairs(g, side) if side else {}
     best={start:0}
     parent={}
-    queue=[(distance(start,goal)*3,0,start)]
+    queue=[(distance(start,goal)*road,0,start)]
     while queue:
         _,cost,p=heapq.heappop(queue)
         if cost!=best.get(p):
@@ -120,13 +129,13 @@ def pathfind(g,start,goal,*,avoid=(),side=None):
         for n in neighbors(p):
             if n in avoid and n != goal:
                 continue
-            step=edge_cost(tiles,roads,p,n)
+            step=edge_cost(tiles,roads,p,n,road)
             if step is None:
                 continue
             nc=cost+step+repairs.get(n, 0)
             if nc<best.get(n,float("inf")):
                 best[n]=nc;parent[n]=p
-                heapq.heappush(queue,(nc+distance(n,goal)*3,nc,n))
+                heapq.heappush(queue,(nc+distance(n,goal)*road,nc,n))
     raise RuleError("No traversable route to destination.")
 
 def event(g,sides,message,kind="info",hex_=None):
@@ -181,10 +190,10 @@ def automatic_path(g, unit, dest, via=None):
     path = []
     for end in ([via, dest] if via is not None else [dest]):
         try:
-            steps = pathfind(g, start, end, avoid=blocked, side=unit["side"])
+            steps = pathfind(g, start, end, avoid=blocked, unit=unit)
         except RuleError:
             # A narrow corridor may clear before the column arrives.
-            steps = pathfind(g, start, end, side=unit["side"])
+            steps = pathfind(g, start, end, unit=unit)
         path.extend(steps)
         start = end
     return path
@@ -256,7 +265,7 @@ def validate_order(g,side,data):
         previous = pos(u)
         repairs = bridges.repairs(g, side)
         for step in path:
-            work += edge_cost(tiles, roads, previous, tuple(step)) + repairs.pop(tuple(step), 0)
+            work += edge_cost(tiles, roads, previous, tuple(step), road_ticks(g, u)) + repairs.pop(tuple(step), 0)
             previous = tuple(step)
         if campaign.elapsed(g, work, wait) > data["attack_tick"]:
             raise RuleError(f'{u["name"]} cannot reach the target by that time.')
@@ -283,7 +292,7 @@ def preview_route(g, side, data):
         if dest in repairs:
             work += repairs.pop(dest)
             delays.append(list(dest))
-        work += edge_cost(tiles, roads, previous, dest)
+        work += edge_cost(tiles, roads, previous, dest, road_ticks(g, unit))
         elapsed = campaign.elapsed(g, work, wait) * minutes
         if elapsed <= g["scenario"]["turn_hours"] * 60:
             end = dest
@@ -499,7 +508,7 @@ def resolve_movement(g):
             if o["type"] == "exit":
                 leaving.append(u)
             continue
-        t=tuple(o["path"][0]);step=edge_cost(tiles,roads,pos(u),t)
+        t=tuple(o["path"][0]);step=edge_cost(tiles,roads,pos(u),t,road_ticks(g,u))
         if step is None:
             recalc_order(g,u);continue
         if t in damaged:
@@ -941,7 +950,7 @@ def battlefield(g,side,network=None):
         e=engagement_of(g,u["id"])
         detail["engaged"]=bool(e);detail["engagement_hex"]=e["hex"][:] if e else None
         if u["order"]["path"]:
-            detail["step_ticks"] = edge_cost(tiles, roads, pos(u), tuple(u["order"]["path"][0]))
+            detail["step_ticks"] = edge_cost(tiles, roads, pos(u), tuple(u["order"]["path"][0]), road_ticks(g, u))
         own.append(detail)
     vis=visibility(g,side)
     objectives=[]
@@ -983,7 +992,7 @@ def observation(g,side):
     return {**battlefield(g,side), "version":VERSION, "side":side,
             "replay_turn":g["replay"][side][0]["turn"] if g.get("replay", {}).get(side) else None,
             "phase":g["phase"],"committed":dict(g["committed"]),
-            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges") if k in sc},
+            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks") if k in sc},
             "battles":[{k:copy.deepcopy(v) for k,v in entry.items() if k!="sides"}
                        for entry in g["events"] if side in entry["sides"] and entry["kind"] in ("combat", "battle")][-300:],
             "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],
@@ -1221,10 +1230,10 @@ def local_orders(g,side):
             if pos(unit) == target:
                 continue
             try:
-                path = pathfind(g, pos(unit), target, avoid=obstacles, side=side)
+                path = pathfind(g, pos(unit), target, avoid=obstacles, unit=unit)
             except RuleError:
                 try:
-                    path = pathfind(g, pos(unit), target, side=side)
+                    path = pathfind(g, pos(unit), target, unit=unit)
                 except RuleError:
                     continue
             route = preview_route(g, side, {"unit_id":unit["id"], "type":"march",
@@ -1364,6 +1373,9 @@ def validate_state(g):
         delay = g["scenario"].get("control_delay_ticks", 1)
         if type(delay) is not int or delay < 0:
             raise RuleError("Control delay must be a nonnegative tick count.")
+        speed = g["scenario"].get("cavalry_road_ticks", 3)
+        if type(speed) is not int or speed not in (2, 3):
+            raise RuleError("Cavalry road time must be 2 or 3 ticks.")
         campaign.validate(g)
         breakout.validate(g, tiles)
         bridges.validate(g, tiles)

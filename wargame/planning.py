@@ -40,7 +40,7 @@ def approach_plan(game, side, ids, destination, *, stage=False):
             if approach != start and (approach in avoided or approach in reserved):
                 continue
             try:
-                path = rules.pathfind(game, start, approach, avoid=avoided, side=side)
+                path = rules.pathfind(game, start, approach, avoid=avoided, unit=unit)
             except rules.RuleError:
                 continue
             if not stage:

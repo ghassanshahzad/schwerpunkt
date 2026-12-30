@@ -144,3 +144,6 @@ dialog label {display:flex;align-items:center;justify-content:space-between}
 .crossings button {display:flex;justify-content:space-between;align-items:baseline;gap:6px;margin:2px 0;font:11px monospace}
 .crossings span {text-align:right;white-space:normal}
 .bridge-action {font:11px monospace;display:block;width:100%;text-align:left;border:1px solid var(--line);margin:5px 0}
+.panel,.unit-list {scrollbar-width:thin;scrollbar-color:#56647a var(--panel)}
+.breakout:first-child {border-top:0}
+.breakout button {white-space:normal}

@@ -133,7 +133,7 @@ def rejoin_order(game, view, unit, obstacles):
     routes.update(tuple(p) for p in view["scenario"]["supply"][view["side"]])
     for dest in sorted(routes - obstacles - {start}, key=lambda p: (rules.distance(start, p), p)):
         try:
-            path = rules.pathfind(game, start, dest, avoid=obstacles, side=view["side"])
+            path = rules.pathfind(game, start, dest, avoid=obstacles, unit=unit)
         except rules.RuleError:
             continue
         return {"unit_id": unit["id"], "type": "march", "stance": "cautious",
@@ -173,7 +173,7 @@ def reserve_order(game, view, unit, plan):
                         return {"unit_id": unit["id"], "type": "hold"}
                     continue
                 try:
-                    path = rules.pathfind(game, start, dest, avoid=unsafe, side=view["side"])
+                    path = rules.pathfind(game, start, dest, avoid=unsafe, unit=unit)
                 except rules.RuleError:
                     continue
                 return {"unit_id": unit["id"], "type": "march", "target": list(dest), "path": path}
@@ -208,7 +208,7 @@ def flank_route(game, first, second, target, obstacles, routes, horizon):
             if approach in obstacles or rules.distance(approach, route_for(partner)["approach"]) != 2:
                 continue
             try:
-                path = rules.pathfind(game, rules.pos(mover), approach, avoid=obstacles | {target}, side=mover["side"])
+                path = rules.pathfind(game, rules.pos(mover), approach, avoid=obstacles | {target}, unit=mover)
                 order = {"unit_id":mover["id"], "type":"attack", "path":path + [list(target)],
                          "target":list(target)}
                 alternative = rules.preview_route(game, mover["side"], order)
@@ -240,7 +240,7 @@ def unopposed_orders(game, view, units, goals, held, obstacles):
             if rules.distance(start, target) > 2 or unit["cooldown"]:
                 continue
             try:
-                path = rules.pathfind(game, start, target, avoid=obstacles, side=view["side"])
+                path = rules.pathfind(game, start, target, avoid=obstacles, unit=unit)
             except rules.RuleError:
                 continue
             if len(path) > 2:

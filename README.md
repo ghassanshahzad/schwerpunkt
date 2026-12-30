@@ -41,6 +41,16 @@ historical sources, design estimates and a first plan for either army.
   all four towns is worth 32 VP. The two armies split another 100 VP
   based on Austrian strength saved. Preservation is worth up to 30 each.
 
+### Mounted movement
+
+In Ulm, cavalry needs one daylight hour per road hex and infantry needs
+ninety minutes. At night both times double. Entering a river crossing,
+travelling off road, bridge work and supply tracing keep their normal
+times. A single diagonal marks cavalry and a cross marks infantry.
+Select a formation for its movement details. At full-map zoom, exits
+and objectives have priority over small place names. Hover a hex for
+its name or zoom in for counter identifiers.
+
 ### Danube bridges
 
 Check **Bridges** in Objectives for the last report on each span. Select
@@ -462,6 +472,23 @@ for the 16 doctrine pairings and 12 fixed Austrian openings. **West** and
 and four west. All three use aggressive stance and leave the initial
 orders alone even after a setback. The JSON records how many formations
 got through and how much of the breakout pool Austria earned.
+
+Adding `--seeds 2` covers seeds 1805 and 1806. With mounted movement and
+bridge work enabled, the 56-game sample gave these results.
+
+| Austrian opening | French wins | Austrian wins | Mean French margin | Mean Austrian strength saved |
+| --- | ---: | ---: | ---: | ---: |
+| Both opponents choose their orders | 20 | 12 | +1.7 VP | 65.5% |
+| All west | 2 | 6 | −14.9 VP | 73.3% |
+| All east | 5 | 3 | +44.8 VP | 42.0% |
+| Split | 7 | 1 | +1.3 VP | 65.4% |
+
+The western road remains the strongest scripted approach. In a human
+test, compare a direct pursuit with sending a column ahead to interrupt
+the Geislingen road. Record when the first interception occurred, how
+many divisions were already through, and who held Ulm. Keep the seed
+and doctrine fixed for the comparison. These two seeds are a regression
+sample and give limited evidence about balance against a human.
 
 Run `python3 -m tests.operational_trials --scenario veyr --openings --seeds 2`
 to compare a centre push with and without a sally. Four mobile formations

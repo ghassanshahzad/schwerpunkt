@@ -79,3 +79,10 @@ estimated links. Unknown sites have no `remaining` value. Zero means
 reported open. The transient supply cache includes blocked crossings in
 its key. Only movement, retreat, reinforcement entry and delivery consult
 the private `bridge_damage` record. Unmarked fords are unchanged.
+
+A scenario can opt into faster mounted road movement with
+`cavalry_road_ticks: 2`. The default is 3. Unit-aware A* uses the same
+lower bound and step cost as march resolution, order timing, route previews
+and pursuit planning. Supply uses the standard cost. The browser can
+restore a save made before the mounted setting was introduced. Existing
+counter locations in that save take precedence over a new deployment.

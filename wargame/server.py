@@ -83,6 +83,8 @@ class Session:
                 g["scenario"]["supply"] = copy.deepcopy(old["scenario"]["supply"])
                 if g["scenario"] == old["scenario"]:
                     supply.Network(g).deliver(g, initial=True)
+            if "cavalry_road_ticks" in old["scenario"]:
+                g["scenario"].setdefault("cavalry_road_ticks", old["scenario"]["cavalry_road_ticks"])
             if ("bridges" in old["scenario"] and "bridges" not in g["scenario"]
                     and {**g["scenario"], "bridges": old["scenario"]["bridges"]} == old["scenario"]):
                 # First-edition operations only modelled intact crossings.

@@ -32,6 +32,13 @@ fall back on support. Look at the distance from the southern columns to
 the exits before ordering everyone against Ulm. Diverting troops north
 through Günzburg may cost less time than fighting over Elchingen.
 
+Klein starts two hexes south of the Ulm crossing at 7,12. His dragoons
+cover six road hexes in the time it takes infantry to cover four.
+A pursuit straight up the road can put them behind the column. Try
+cutting across to a junction while Dupont screens the other exit.
+Supplies move at their usual pace, and the mounted bonus disappears
+when entering a bridge hex.
+
 Watch **Reinforcements** for the foot dragoons, reserve cavalry and elements
 of II Corps. If an entry is blocked, the column must wait until another
 planning interval. Keep an eye on the eastern roads and use **Supply** to

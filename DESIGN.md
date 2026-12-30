@@ -353,3 +353,11 @@ A commander sees the last condition observed. Automatic routes and
 attack timing use that report, even when out of date. Actual progress
 and stock deliveries use the real condition. An unexpected resupply can
 therefore be a clue to events across the river.
+
+## Mounted columns
+
+Ulm gives cavalry an advantage on roads. At four kilometres per hex the
+prototype averages 4 km/h by day for horse and about 2.7 for foot. Entering
+a crossing costs the same for both. Horse can race for a junction but still
+has to scout an approach, wait for bridge work and maintain its supply
+connection. The three fictional maps retain their existing rates.

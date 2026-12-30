@@ -225,6 +225,7 @@ function renderDetail(){
   if(!u){panel.append(node("p","Select a counter or formation.","muted"));return}
   if (group.size > 1) panel.append(node("strong", group.size + " selected · " + formations().map(v=>v.name).join(", ")));
   panel.append(node("h3",u.name),node("div",`${title(u.kind)} · Hex ${u.q},${u.r}${u.engaged?" · IN CONTACT":""}`,"sub"));
+  bridgeActions(panel, u);
   const names = new Map(state.units.map(unit => [unit.id, unit.name]));
   for (const link of u.command_links || []) {
     const label = link.to ? names.get(link.to) + " · " + link.distance + "/" + link.range + " hexes" : "HQ unavailable";
@@ -234,6 +235,10 @@ function renderDetail(){
   if (subordinates.length) {
     const linked = subordinates.filter(unit => unit.command_links?.[0]?.connected).length;
     panel.append(node("div", linked + "/" + subordinates.length + " direct subordinates linked"));
+  }
+  if (u.kind === "cavalry" && state.scenario.cavalry_road_ticks) {
+    const minutes = state.scenario.cavalry_road_ticks * state.scenario.tick_minutes;
+    panel.append(node("div", "Mounted · " + minutes + " min per road hex by day. Normal crossing times.", "muted"));
   }
   if (u.command_delay) panel.append(node("div", "New movement orders +" + u.command_delay * state.scenario.tick_minutes + " min", "delay"));
   if (u.order.command_wait) panel.append(node("div", "Awaiting orders · " + u.order.command_wait * state.scenario.tick_minutes + " min"));
@@ -266,7 +271,6 @@ function renderDetail(){
     panel.append(node("div", status + " · " + (o.passage || 0) * hours + "/" + state.scenario.breakout.passage_ticks * hours + " h"));
   }
   if (o.attack_tick) panel.append(node("div", "Attack at " + turnTime(o.attack_tick)));
-  bridgeActions(panel, u);
   const includesHQ = formations().some(v => v.kind === "army" || v.kind === "corps");
   for(const el of $("order-type").options)el.disabled=includesHQ&&(el.value==="attack"||el.value==="probe"||el.value==="defend");
   if($("order-type").selectedOptions[0]?.disabled)$("order-type").value="march";
@@ -294,7 +298,10 @@ function renderOperations(){
   $("commit").disabled=busy||state.phase!=="planning";
   $("commit").textContent=state.committed[state.side]?"Revise orders":"Commit orders";
   $("auto").disabled=busy||state.phase!=="planning";
-  const obj=$("objectives-list");obj.replaceChildren();
+  const obj=$("objectives-list");
+  const logOpen = obj.querySelector(".breakout details")?.open && obj.dataset.side === state.side;
+  obj.dataset.side = state.side;
+  obj.replaceChildren();
   for(const o of state.objectives){
     const row=node("button",undefined,"objective-row unit-row");
     const owner = o.observed_owner;
@@ -328,13 +335,14 @@ function renderOperations(){
     if (state.evacuation) {
       const {saved, maximum, points, departures} = state.evacuation;
       const log = node("details");
+      log.open = !!logOpen;
       log.append(node("summary", "Saved " + saved + "/" + maximum + " · " + points + " VP"));
       for (const u of departures) {
         log.append(node("p", "T" + u.exit_turn + " " + turnTime(u.exit_tick) + " · " + u.name + " · " + u.strength));
       }
       panel.append(log);
     }
-    obj.append(panel);
+    obj.prepend(panel);
   }
   if (state.crossings?.length) {
     const table = node("section", undefined, "delivery crossings");
@@ -498,6 +506,84 @@ function drawSupply() {
   }
   ctx.restore();
 }
+// At theatre scale keep names in screen pixels and reserve space for
+// counters. Label the exits and objectives before secondary towns.
+function theatreLabels() {
+  const z = camera.z;
+  const places = new Map();
+  const taken = [];
+  const screen = tile => {
+    const p = locate(tile.q,tile.r);
+    return [p.x*z, p.y*z];
+  };
+  for (const unit of [...state.units.filter(u=>u.strength>0), ...state.contacts.filter(plottedContact)]) {
+    const [x,y] = screen(unit);
+    taken.push([x-20*z,y-13*z,x+27*z,y+17*z]);
+  }
+  for (const site of state.crossings || []) {
+    const [x,y] = screen(site);
+    taken.push([x-9*z,y-12*z,x+9*z,y+12*z]);
+  }
+  for (const road of state.scenario.breakout?.exits || []) {
+    places.set(key(road.q,road.r), {...road, exit:true});
+  }
+  for (const goal of state.objectives) {
+    const id = key(goal.q,goal.r);
+    if (!places.has(id)) places.set(id, goal);
+  }
+  for (const tile of state.scenario.tiles) {
+    const id = key(tile.q,tile.r);
+    if (tile.name && !places.has(id)) places.set(id,tile);
+  }
+  ctx.save();
+  ctx.scale(1/z,1/z);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (const place of places.values()) {
+    const [x,y] = screen(place);
+    const primary = place.exit || place.points != null;
+    if (!primary && (z < .45 || coords)) continue;
+    const name = place.exit ? "EXIT · " + place.name : place.name;
+    ctx.font = primary ? "bold 11px system-ui" : "10px system-ui";
+    const half = Math.ceil(ctx.measureText(name).width/2)+3;
+    const offset = Math.max(16, z*21);
+    const positions = place.exit ? [[0,-offset-5]] :
+      [[0,offset], [0,-offset], [half+22*z,0], [-half-22*z,0]];
+    if (primary && !place.exit) {
+      for (const distance of [44,65,86,107,128]) {
+        for (const dy of [17,-17,0]) {
+          positions.push([half+distance,dy],[-half-distance,dy]);
+        }
+      }
+    }
+    if (!primary) positions.length = 1;
+    for (const [dx,dy] of positions) {
+      const cx=x+dx, cy=y+dy;
+      if (!place.exit && taken.some(([l,t,r,b])=>cx+half>l && cx-half<r && cy+7>t && cy-7<b)) continue;
+      taken.push([cx-half-1,cy-7,cx+half+1,cy+7]);
+      if (Math.abs(dx) >= half + 44) {
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = "#2e3440";
+        ctx.beginPath();
+        ctx.moveTo(x,y);
+        ctx.lineTo(cx-Math.sign(dx)*half,cy);
+        ctx.stroke();
+      }
+      if (primary) {
+        ctx.fillStyle = place.exit ? "#2e3440" : "#eee5cd";
+        ctx.fillRect(cx-half,cy-7,half*2,14);
+      } else {
+        ctx.strokeStyle = "#ded8c0"; ctx.lineWidth = 2.5;
+        ctx.strokeText(name,cx,cy);
+      }
+      ctx.fillStyle = place.exit ? "#eceff4" : "#292e32";
+      ctx.fillText(name,cx,cy);
+      break;
+    }
+  }
+  ctx.restore();
+}
+
 function draw(){
   const w=canvas.clientWidth,h=canvas.clientHeight,ratio=window.devicePixelRatio||1;
   if(!w||!h)return;
@@ -527,10 +613,11 @@ function draw(){
   for(const t of state.scenario.tiles){
     const p=locate(t.q,t.r);
     if(coords){ctx.font="9px monospace";ctx.fillStyle="#4c554c";ctx.textAlign="center";ctx.fillText(key(t.q,t.r),p.x,p.y-15)}
-    if(t.name){ctx.font="bold 10px system-ui";ctx.textAlign="center";ctx.strokeStyle="#ded8c0";ctx.lineWidth=2.4;ctx.strokeText(t.name,p.x,p.y+20);ctx.fillStyle="#41453a";ctx.fillText(t.name,p.x,p.y+20)}
+    if(t.name && camera.z >= 1){ctx.font="bold 10px system-ui";ctx.textAlign="center";ctx.strokeStyle="#ded8c0";ctx.lineWidth=2.4;ctx.strokeText(t.name,p.x,p.y+20);ctx.fillStyle="#41453a";ctx.fillText(t.name,p.x,p.y+20)}
   }
   for(const o of state.objectives){
     const p=locate(o.q,o.r);ctx.beginPath();ctx.arc(p.x,p.y,19,0,2*Math.PI);ctx.lineWidth=2;ctx.strokeStyle=o.observed_owner in SIDE_COL?SIDE_COL[o.observed_owner]:"#735b35";ctx.setLineDash([4,3]);ctx.stroke();ctx.setLineDash([]);
+    if (camera.z < 1) continue;
     ctx.font="bold 10px system-ui";ctx.textAlign="center";ctx.fillStyle="#4f421e";ctx.fillText(o.points+" VP",p.x,p.y-20);
   }
   for (const site of state.crossings || []) {
@@ -551,7 +638,8 @@ function draw(){
     }
     ctx.restore();
   }
-  for (const road of state.scenario.breakout?.exits || []) {
+  if (camera.z < 1) theatreLabels();
+  else for (const road of state.scenario.breakout?.exits || []) {
     const p = locate(road.q,road.r);
     ctx.save();
     ctx.fillStyle = "#2e3440";
@@ -670,7 +758,17 @@ function draw(){
     ctx.strokeStyle="#e8eee4";ctx.lineWidth=1.3;
     if(top.opponent){ctx.fillStyle="#f3e5d4";ctx.font="bold 14px system-ui";ctx.textAlign="center";ctx.fillText("?",x+19,y+17)}
     else if(top.kind==="army"||top.kind==="corps"){ctx.fillStyle="#f1f0e4";ctx.font="bold 10px system-ui";ctx.textAlign="center";ctx.fillText(top.kind==="army"?"ARMY":"HQ",x+19,y+15)}
-    else{ctx.beginPath();ctx.moveTo(x+4,y+4);ctx.lineTo(x+34,y+19);ctx.moveTo(x+34,y+4);ctx.lineTo(x+4,y+19);ctx.stroke();ctx.fillStyle="#e9eee6";ctx.font="bold 9px monospace";ctx.textAlign="center";ctx.fillText(top.id.split("-").at(-1),x+19,y-3)}
+    else {
+      ctx.beginPath();
+      ctx.moveTo(x+34,y+4);ctx.lineTo(x+4,y+19);
+      if (top.kind!=="cavalry") {ctx.moveTo(x+4,y+4);ctx.lineTo(x+34,y+19)}
+      ctx.stroke();
+      if (camera.z >= .85) {
+        ctx.fillStyle="#2e3440";ctx.font="bold 10px monospace";ctx.textAlign="center";
+        const label = top.id.split("-").at(-1);
+        ctx.strokeStyle="#e5dfce";ctx.lineWidth=2;ctx.strokeText(label,x+19,y-4);ctx.fillText(label,x+19,y-4);
+      }
+    }
     if(n>1){ctx.fillStyle="#263a3d";ctx.fillRect(x+29,y+13,13,12);ctx.fillStyle="#fff";ctx.font="bold 9px system-ui";ctx.textAlign="center";ctx.fillText(n,x+35,y+22)}
     if(top.engaged){ctx.fillStyle="#e9a77b";ctx.beginPath();ctx.arc(x+1,y+1,4,0,2*Math.PI);ctx.fill()}
     ctx.restore();
@@ -729,7 +827,7 @@ function showHover(t){
   hover=t;const tip=$("hex-tip");if(!t){tip.style.display="none";draw();return}
   const own=state.units.filter(u=>u.q===t.q&&u.r===t.r&&u.strength>0),cs=state.contacts.filter(c=>plottedContact(c)&&c.q===t.q&&c.r===t.r);
   const bridge = state.crossings?.find(site => site.q === t.q && site.r === t.r);
-  const terrain = bridge ? bridge.name + " bridge · " + bridgeStatus(bridge) : title(t.terrain);
+  const terrain = bridge ? bridge.name + " bridge · " + bridgeStatus(bridge) : (t.name ? t.name + " · " : "") + title(t.terrain);
   const text=[`Hex ${t.q},${t.r} · ${terrain}`,...own.map(u=>u.name),...cs.map(c=>`${c.kind} · ${contactStrength(c)} · ${contactStatus(c)}`)];
   const count = own.filter(u => !["army","corps"].includes(u.kind)).length;
   if (own.length) text.splice(1, 0, "Stack " + count + "/" + state.rules.stack_limit_divisions + (count >= state.rules.stack_limit_divisions ? " · full" : ""));

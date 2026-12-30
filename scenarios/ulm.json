@@ -14,6 +14,7 @@
   "corps_range": 4,
   "command_delay_ticks": 1,
   "control_delay_ticks": 2,
+  "cavalry_road_ticks": 2,
   "sides": {
     "blue": {
       "name": "Grande Armée",
@@ -546,7 +547,7 @@
     {"id": "F-Oud", "name": "Oudinot", "q": 10, "r": 12, "side": "blue", "parent": "F-V", "kind": "infantry", "strength": 98, "max_strength": 98, "experience": 75, "cohesion": 100, "morale": 90, "fatigue": 8},
     {"id": "F-Gaz", "name": "Gazan", "q": 12, "r": 11, "side": "blue", "parent": "F-V", "kind": "infantry", "strength": 96, "max_strength": 96, "experience": 64, "cohesion": 100, "morale": 90, "fatigue": 8},
     {"id": "F-Suc", "name": "Suchet", "q": 13, "r": 12, "side": "blue", "parent": "F-V", "kind": "infantry", "strength": 115, "max_strength": 115, "experience": 66, "cohesion": 100, "morale": 90, "fatigue": 8},
-    {"id": "F-Kle", "name": "Klein · dragoons", "q": 9, "r": 12, "side": "blue", "parent": "F-A", "kind": "cavalry", "strength": 65, "max_strength": 65, "experience": 68, "cohesion": 100, "morale": 90, "fatigue": 8},
+    {"id": "F-Kle", "name": "Klein · dragoons", "q": 7, "r": 12, "side": "blue", "parent": "F-A", "kind": "cavalry", "strength": 65, "max_strength": 65, "experience": 68, "cohesion": 100, "morale": 90, "fatigue": 8},
     {"id": "F-Bar", "name": "Foot dragoons", "q": 18, "r": 7, "side": "blue", "parent": "F-VI", "kind": "infantry", "strength": 59, "max_strength": 59, "experience": 56, "cohesion": 100, "morale": 90, "fatigue": 8, "arrival_turn": 2},
     {"id": "F-Bou", "name": "Bourcier · dragoons", "q": 18, "r": 7, "side": "blue", "parent": "F-A", "kind": "cavalry", "strength": 60, "max_strength": 60, "experience": 66, "cohesion": 100, "morale": 90, "fatigue": 8, "arrival_turn": 4},
     {"id": "F-II", "name": "Marmont · II", "q": 12, "r": 16, "side": "blue", "parent": "F-A", "kind": "corps", "strength": 20, "max_strength": 20, "experience": 60, "cohesion": 100, "morale": 90, "fatigue": 8, "arrival_turn": 5},

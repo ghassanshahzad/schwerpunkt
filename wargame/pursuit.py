@@ -17,17 +17,21 @@ def assignments(game, view, plan):
     tiles, roads = rules.maps(game)
     repairs = rules.bridges.repairs(game, view["side"])
 
-    def route(unit, target):
+    def route(unit, target, bypass=()):
         origin = rules.pos(unit)
         if origin == target:
             return 0, []
-        for avoid in (contacts | full, contacts, set()):
+        options = [contacts | full, contacts, set()]
+        if bypass:
+            options.insert(0, contacts | full | bypass)
+        for avoid in options:
             try:
-                path = rules.pathfind(game, origin, target, avoid=avoid, side=view["side"])
+                path = rules.pathfind(game, origin, target, avoid=avoid, unit=unit)
             except rules.RuleError:
                 continue
             steps = [origin, *map(tuple, path)]
-            cost = sum(rules.edge_cost(tiles, roads, a, b) for a, b in zip(steps, steps[1:]))
+            road = rules.road_ticks(game, unit)
+            cost = sum(rules.edge_cost(tiles, roads, a, b, road) for a, b in zip(steps, steps[1:]))
             return cost + unit["command_delay"] + sum(repairs.get(p, 0) for p in steps[1:]), path
         return None
 
@@ -113,6 +117,16 @@ def assignments(game, view, plan):
         return min((rules.distance(p, c) for c in contacts), default=0)
     front = sorted(targets, key=priority)
     for dest in front:
+        # A screen approaching up the likely escape route can get trapped
+        # behind the column. Join the road midway from a flank.
+        bypass = set()
+        if style == "interior" and view["objectives"]:
+            source = max(view["objectives"], key=lambda o: o["points"])
+            try:
+                corridor = rules.pathfind(game, rules.pos(source), dest, side=view["side"])
+                bypass = {rules.pos(source), *map(tuple, corridor[:len(corridor)//2])}
+            except rules.RuleError:
+                pass
         danger = any(rules.distance(dest, p) <= 3 for p in contacts)
         guard = [u for u in troops if rules.pos(u) == dest]
         reinforce = danger or style in ("depth", "offensive")
@@ -126,7 +140,7 @@ def assignments(game, view, plan):
                 uid, order = u["id"], u["order"]
                 if uid in assigned or rules.pos(u) in targets or u["cohesion"] < 40:
                     continue
-                result = route(u, dest)
+                result = route(u, dest, bypass)
                 if not result:
                     continue
                 cost, path = result

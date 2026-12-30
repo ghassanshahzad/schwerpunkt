@@ -133,8 +133,10 @@
       await mutate("/api/commit",{});
       assert(replay?.auto && state.evacuation.saved===0, "exit leaked into past");
       if (turn===2) {
-        pauseReplay(); showFrame(24);
-        assert(state.evacuation.departures.length===1, "one column through");
+        pauseReplay(); showFrame(7);
+        assert(state.evacuation.departures.length===0, "horse still on road");
+        showFrame(8);
+        assert(state.evacuation.departures.length===1 && state.evacuation.departures[0].id==="A-Fer", "horse through first");
       }
       exitReplay();
       if (turn===1) assert(state.clock.night && $("turn-label").classList.contains("night"), "Ulm night");
