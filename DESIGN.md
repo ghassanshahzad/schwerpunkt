@@ -324,3 +324,14 @@ Only the receiving commander sees the schedule and notices. Entering
 formations receive fresh orders normally. Waiting units have no influence
 on control, visibility, supply or combat. Undated scenarios retain the
 existing movement and sight rules.
+
+## Escape and containment
+
+Optional exit roads turn survival into an operational choice. A formation
+can stay to guard a route or give up its future contribution permanently
+to save its remaining strength. A regular march to the edge never removes
+a counter. A side must explicitly order an exit. Interception on the same
+interval takes priority. Exits use regular movement and stacking. Troops
+already on the road need one free interval after transmission. Only
+friendly departures are reported. The points pool is a prototype measure
+of how much of the original combat strength could escape.

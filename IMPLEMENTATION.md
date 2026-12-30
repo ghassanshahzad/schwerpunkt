@@ -49,3 +49,12 @@ and preserves the engine/UI separation.
 - Game resolution is seeded and reproducible given the same state and orders.
 - Save files are full private state; do not give them to an opposing LLM.
 - Rules and scenario data are separate. Keep features small, tested, and reversible.
+
+The optional `breakout` object names a `side`, positive integer `points`
+and distinct passable map-edge `exits` with `q`, `r` and `name`. An
+`exit` order uses the march packet and targets one of these roads.
+After tick-start interception and physical control changes, move arrivals
+to the private `escaped` roster. The public setup names both roads and
+stakes. Only the owning side sees `evacuation` and its log. The fraction
+saved uses all assigned regular maximum strength, including pending and
+lost units. Round to tenths and give the remainder to containment.

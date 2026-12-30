@@ -36,6 +36,20 @@ select an entry road. Troops arrive ready for orders at the beginning of
 their scheduled turn. A full, enemy-held or contested entry can delay
 them until the next turn. The three undated maps keep their original rules.
 
+## Leaving the map
+
+On a breakout map, select one or more combat formations out of contact.
+Use **Plot exit** under Objectives or right-click an **EXIT** road and
+choose **Exit map**, then choose a stance. This order is permanent once
+the formation gets through. Use **March** to keep troops on the road.
+**Withdraw** remains a way to break contact on the map.
+
+Only the surviving strength that escapes counts towards the breakout
+pool. The containing army scores the remainder. Expand **Saved** for
+your departures. The opposing player sees their share at the final score.
+A departing formation retains its preservation value and leaves any
+captured flag in place, but provides no sight or supply screen.
+
 ## The Relief of Veyr
 
 `python3 run.py --scenario scenarios/veyr.json` starts a six-turn relief

@@ -9,7 +9,7 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import campaign, operations, planning, supply
+from . import breakout, campaign, operations, planning, supply
 
 SIDES = ("blue", "red")
 KINDS = {"infantry", "cavalry", "army", "corps"}
@@ -198,7 +198,7 @@ def validate_order(g,side,data):
         raise RuleError(f"Unavailable friendly unit: {uid!r}")
     typ=data.get("type")
     stance=data.get("stance","balanced")
-    if not isinstance(typ,str) or typ not in DO:
+    if not isinstance(typ,str) or typ not in DO | {"exit"}:
         raise RuleError("Unknown order type.")
     if not isinstance(stance,str) or stance not in STANCES:
         raise RuleError("Unknown stance.")
@@ -212,7 +212,11 @@ def validate_order(g,side,data):
             order["prepared_minutes"] = u["order"].get("prepared_minutes", 0)
         return uid, order
     dest=point(data.get("target"))
-    if dest==pos(u):
+    if typ == "exit":
+        breakout.check(g, u, dest)
+        if engagement_of(g, uid):
+            raise RuleError("Disengage before ordering a breakout.")
+    if dest==pos(u) and typ != "exit":
         raise RuleError("Choose a different destination or Hold.")
     path=data.get("path")
     if path is None:
@@ -223,7 +227,7 @@ def validate_order(g,side,data):
             raise RuleError("Invalid explicit path.")
         path=[point(p) for p in path]
         if path and path[0]==pos(u):path=path[1:]
-        if not path or path[-1]!=dest:
+        if (path[-1] if path else pos(u)) != dest:
             raise RuleError("Explicit route must end at the target.")
         prev=pos(u);tiles,roads=maps(g)
         for nxt in path:
@@ -256,7 +260,7 @@ def preview_route(g, side, data):
     tiles, roads = maps(g)
     minutes = g["scenario"]["tick_minutes"]
     wait = max(0, unit["cooldown"] - 1) + order.get("command_wait", 0)
-    elapsed = wait * minutes
+    elapsed = (wait + int(order["type"] == "exit" and not order["path"])) * minutes
     work = 0
     previous = end = pos(unit)
     for step in order["path"]:
@@ -453,15 +457,20 @@ def resolve_movement(g):
     tiles,roads=maps(g)
     occ=occupancy(g)
     arrivals=defaultdict(list)
+    leaving = []
     pace = .5 if campaign.night(g) else 1
     for uid in sorted(g["units"]):
         u=g["units"][uid];o=u["order"]
-        if not alive(u) or engagement_of(g,uid) or u["cooldown"] or not o["path"]:continue
+        if not alive(u) or engagement_of(g,uid) or u["cooldown"]:continue
         if o.get("command_wait"):
             o["command_wait"] -= 1
             if not o["command_wait"]:
                 del o["command_wait"]
                 event(g, [u["side"]], f'{u["name"]} received movement orders.', "orders", pos(u))
+            continue
+        if not o["path"]:
+            if o["type"] == "exit":
+                leaving.append(u)
             continue
         t=tuple(o["path"][0]);step=edge_cost(tiles,roads,pos(u),t)
         if step is None:
@@ -514,11 +523,17 @@ def resolve_movement(g):
             o.pop("control_wait", None)
             u["cohesion"]=max(0,round(u["cohesion"]-.6,2))
             event(g,[u["side"]],f'{u["name"]} moved to {t[0]},{t[1]}.',"movement",t)
-            if not o["path"]:
+            if not o["path"] and o["type"] == "exit":
+                leaving.append(u)
+            elif not o["path"]:
                 u["order"]=hold()
                 event(g,[u["side"]],f'{u["name"]} reached its destination.',"orders",t)
 
+    # Check for interception on the same tick, including units already on a gate.
     update_control(g)
+    for unit in leaving:
+        if not engagement_of(g, unit["id"]):
+            breakout.depart(g, unit)
 
 
 def change_fatigue(g, unit, amount):
@@ -815,8 +830,12 @@ def scores(g):
     for s in SIDES:
         held=[o for o in g["scenario"]["objectives"] if owner(g, o, occ) == s]
         units=[u for u in g["units"].values() if u["side"]==s and regular(u)]
+        units.extend(u for u in g.get("escaped", {}).values() if u["side"] == s)
         preserve=round(30*sum(u["strength"] for u in units)/max(1,sum(u["max_strength"] for u in units)),1)
         result[s]={"objectives":sum(o["points"] for o in held),"preservation":preserve,"total":round(sum(o["points"] for o in held)+preserve,1)}
+        if "breakout" in g["scenario"]:
+            result[s]["breakout"] = breakout.points(g, s)
+            result[s]["total"] = round(result[s]["total"] + result[s]["breakout"], 1)
         if "relief" in g["scenario"]:
             result[s]["relief"] = supply.relief_points(g, s)
             result[s]["total"] = round(result[s]["total"] + result[s]["relief"], 1)
@@ -908,7 +927,7 @@ def battlefield(g,side,network=None):
     receipts = {}
     if mission and (mission["side"] == side or g["phase"] == "ended"):
         receipts["deliveries"] = list(g["deliveries"])
-    return {**campaign.report(g, side), **receipts, "turn":g["turn"], "tick":g["tick"], "objectives":objectives, "units":own,
+    return {**campaign.report(g, side), **breakout.report(g, side), **receipts, "turn":g["turn"], "tick":g["tick"], "objectives":objectives, "units":own,
             "contacts":contact_reports(g, side),
             "visible_hexes":[list(p) for p in sorted(vis)]}
 
@@ -931,7 +950,7 @@ def observation(g,side):
     return {**battlefield(g,side), "version":VERSION, "side":side,
             "replay_turn":g["replay"][side][0]["turn"] if g.get("replay", {}).get(side) else None,
             "phase":g["phase"],"committed":dict(g["committed"]),
-            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start") if k in sc},
+            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout") if k in sc},
             "battles":[{k:copy.deepcopy(v) for k,v in entry.items() if k!="sides"}
                        for entry in g["events"] if side in entry["sides"] and entry["kind"] in ("combat", "battle")][-300:],
             "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],
@@ -942,7 +961,7 @@ def observation(g,side):
                      "supply":"When enabled, supply_route is estimated from sightings. Stocks change by +8/h linked or -4/h cut. At zero, power is 65% and recovery 25%.",
                      "control_delay_ticks":sc.get("control_delay_ticks", 1),
                      "attack_tick":"Optional attack arrival tick this turn, starting at 1. Use the same tick and target to coordinate.",
-                     "order_types":sorted(DO),"stances":sorted(STANCES),"terrain_travel_ticks":COST,"stack_limit_divisions":STACK_LIMIT,
+                     "order_types":sorted(DO | ({"exit"} if breakout.available(sc, side) else set())),"stances":sorted(STANCES),"terrain_travel_ticks":COST,"stack_limit_divisions":STACK_LIMIT,
                      "path":"Optional adjacent hex list ending at target; omitted = pathfinding. Hold and Defend have no target. Defend builds up to +20% over four hours. Hold recovers fatigue faster. Omitted units retain their existing orders."}}
 
 def corps_plan(g, side, hq_id, destination, mission):
@@ -1308,15 +1327,16 @@ def validate_state(g):
         if type(delay) is not int or delay < 0:
             raise RuleError("Control delay must be a nonnegative tick count.")
         campaign.validate(g)
+        breakout.validate(g, tiles)
         seen=set()
-        for uid,u in {**g["units"], **g.get("reinforcements", {})}.items():
+        for uid,u in {**g["units"], **g.get("reinforcements", {}), **g.get("escaped", {})}.items():
             if uid!=u["id"] or u["side"] not in SIDES or u["kind"] not in KINDS:raise RuleError("Invalid unit identity.")
             if pos(u) not in tiles or tiles[pos(u)]["terrain"] not in COST:raise RuleError("Unit is off map or impassable terrain.")
             for field in ("strength","cohesion","morale","experience","max_strength"):
                 if not isinstance(u[field],(int,float)) or not 0<=u[field]<=10000:raise RuleError("Invalid unit metric.")
             if u["strength"]>u["max_strength"] or any(u[k]>100 for k in ("cohesion","morale","experience")):raise RuleError("Invalid unit bounds.")
             o=u["order"]
-            if o["type"] not in DO or o["stance"] not in STANCES or not isinstance(o["path"],list):raise RuleError("Invalid saved order.")
+            if o["type"] not in DO | {"exit"} or o["stance"] not in STANCES or not isinstance(o["path"],list):raise RuleError("Invalid saved order.")
             saved = u.get("saved_preparation", 0)
             if type(saved) not in (int, float) or not 0 <= saved <= 240:
                 raise RuleError("Invalid saved preparation.")
@@ -1334,7 +1354,7 @@ def validate_state(g):
             elif "prepared_minutes" in o:
                 raise RuleError("Preparation requires Defend.")
             pending = o.get("command_wait", 0)
-            if type(pending) is not int or pending < 0 or (pending and not o["path"]):
+            if type(pending) is not int or pending < 0 or (pending and not o["path"] and o["type"] != "exit"):
                 raise RuleError("Invalid transmission delay.")
             wait = o.get("control_wait", 0)
             if type(wait) is not int or not 0 <= wait <= delay:
@@ -1345,6 +1365,10 @@ def validate_state(g):
                 p=point(step)
                 if p not in tiles or tiles[p]["terrain"] not in COST or distance(prev,p)!=1:raise RuleError("Invalid saved route.")
                 prev=p
+            if o["type"] == "exit":
+                breakout.check(g, u, point(o["target"]))
+                if prev != point(o["target"]):
+                    raise RuleError("Exit route must reach the designated road.")
         for e in g["engagements"].values():
             if "probe_ticks" not in e:
                 e["probe_ticks"] = {uid: e["ticks"] for ids in e["members"].values()

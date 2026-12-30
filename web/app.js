@@ -73,6 +73,7 @@ function issueGroup(orders) {
   mutate("/api/import", {packet}, "Orders issued to " + orders.length + " formation(s).");
 }
 const meanings = {
+  exit: "Leave the map permanently on arrival. Only surviving strength scores. Choose March to stay on the road.",
   march: "Follow the route. Fight if intercepted.",
   attack: "Gain 12% combat power. Choose a shared arrival time or attack as soon as ready.",
   probe: "Refine adjacent enemy estimates. Fight at 80% power and try to leave after two combat intervals.",
@@ -160,7 +161,7 @@ function selectUnit(id,center=false,extend=false){
   else group.add(id);
   selected = [...group].at(-1);plotting=false;const u=selectedUnit();
   if(u){
-    $("order-type").value=u.order.type==="hold"?"march":u.order.type;
+    $("order-type").value=["hold","exit"].includes(u.order.type)?"march":u.order.type;
     if (group.size > 1) $("order-type").value = "attack";
     $("stance").value=u.order.stance;
     if(center){
@@ -260,6 +261,35 @@ function renderOperations(){
     const name=node("span",undefined,"name");name.append(node("span",o.name),node("div",own,"owner"));row.append(node("i",undefined,"dot "+(owner==="blue"||owner==="red"?owner:"")),name,node("span",o.points+" VP","pts"));
     row.addEventListener("click",()=>{const p=locate(o.q,o.r);camera.x=canvas.clientWidth/2-p.x*camera.z;camera.y=canvas.clientHeight/2-p.y*camera.z;draw()});obj.append(row);
   }
+  const mission = state.scenario.breakout;
+  if (mission) {
+    const panel = node("section", undefined, "delivery breakout");
+    const own = mission.side === state.side;
+    panel.append(node("strong", (own ? "Breakout" : "Containment") + " · " + mission.points + " VP"),
+      node("p", own ? "Select combat troops, then choose a road to plot an exit. March keeps them on the map."
+                     : "Block these roads. Every share of enemy strength that fails to escape scores for you."));
+    for (const road of mission.exits) {
+      const button = node("button", (own && canEdit() ? "Plot exit · " : "Locate · ") + road.name + " " + key(road.q,road.r));
+      button.onclick = () => {
+        const p = locate(road.q,road.r);
+        camera.x = canvas.clientWidth/2 - p.x*camera.z;
+        camera.y = canvas.clientHeight/2 - p.y*camera.z;
+        draw();
+        if (own && canEdit()) plan(road, true);
+      };
+      panel.append(button);
+    }
+    if (state.evacuation) {
+      const {saved, maximum, points, departures} = state.evacuation;
+      const log = node("details");
+      log.append(node("summary", "Saved " + saved + "/" + maximum + " · " + points + " VP"));
+      for (const u of departures) {
+        log.append(node("p", "T" + u.exit_turn + " " + turnTime(u.exit_tick) + " · " + u.name + " · " + u.strength));
+      }
+      panel.append(log);
+    }
+    obj.append(panel);
+  }
   const relief = state.scenario.relief;
   if (relief) {
     const town = state.objectives.find(o => key(o.q,o.r) === relief.target.join(","));
@@ -279,7 +309,7 @@ function renderOperations(){
     obj.append(panel);
   }
   const res=$("results");res.replaceChildren();
-  if(state.result){res.append(node("h3","Final score"));for(const [s,v] of Object.entries(state.result)){const row=node("div",undefined,"score");row.append(node("span",state.scenario.sides[s].name),node("b",v.total.toFixed(1)));res.append(row,node("div",`Objectives ${v.objectives} · Preservation ${v.preservation}${v.relief != null ? " · Relief " + v.relief : ""}`,"muted"))}}
+  if(state.result){res.append(node("h3","Final score"));for(const [s,v] of Object.entries(state.result)){const row=node("div",undefined,"score");row.append(node("span",state.scenario.sides[s].name),node("b",v.total.toFixed(1)));res.append(row,node("div",`Objectives ${v.objectives} · Preservation ${v.preservation}${v.relief != null ? " · Relief " + v.relief : ""}${v.breakout != null ? (s === mission.side ? " · Breakout " : " · Containment ") + v.breakout : ""}`,"muted"))}}
   $("open-report").disabled = !state.battles.some(entry => entry.engagement);
   const battle = $("battle");
   const previous = replay ? "" : battle.value;
@@ -439,6 +469,17 @@ function draw(){
   for(const o of state.objectives){
     const p=locate(o.q,o.r);ctx.beginPath();ctx.arc(p.x,p.y,19,0,2*Math.PI);ctx.lineWidth=2;ctx.strokeStyle=o.observed_owner in SIDE_COL?SIDE_COL[o.observed_owner]:"#735b35";ctx.setLineDash([4,3]);ctx.stroke();ctx.setLineDash([]);
     ctx.font="bold 10px system-ui";ctx.textAlign="center";ctx.fillStyle="#4f421e";ctx.fillText(o.points+" VP",p.x,p.y-20);
+  }
+  for (const road of state.scenario.breakout?.exits || []) {
+    const p = locate(road.q,road.r);
+    ctx.save();
+    ctx.fillStyle = "#2e3440";
+    ctx.fillRect(p.x-18,p.y-26,36,13);
+    ctx.fillStyle = "#eceff4";
+    ctx.font = "bold 11px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("EXIT",p.x,p.y-16);
+    ctx.restore();
   }
   if (replay) {
     const previous = replay.frames[state.tick - 1];
@@ -674,7 +715,7 @@ $("intent").onchange = () => {
   $("timing").hidden = $("intent").value !== "attack";
   $("meaning").textContent = meanings[$("intent").value];
 };
-async function plan(tile) {
+async function plan(tile, plotExit = false) {
   const unit = selectedUnit();
   if (!canEdit() || !unit || !tile || menu.open) return;
   const target = [tile.q, tile.r];
@@ -683,15 +724,19 @@ async function plan(tile) {
   const selection = [...group].join();
   try {
     const alreadyThere = units.filter(u => u.q === tile.q && u.r === tile.r);
-    if (alreadyThere.length) {
+    const mission = state.scenario.breakout;
+    const exitRoad = mission?.side === state.side && mission.exits.find(r => r.q === tile.q && r.r === tile.r);
+    const canExit = exitRoad && units.every(u => !u.engaged && !["army","corps"].includes(u.kind));
+    if (plotExit && !canExit) throw Error("Select combat formations out of contact to plot an exit.");
+    if (alreadyThere.length && !canExit) {
       throw Error(alreadyThere.map(u => u.name).join(", ") + " already at destination. Remove from group or choose another hex.");
     }
     const routes = await Promise.all(units.map(u => json("/api/preview", {
-      side: state.side, order: {unit_id: u.id, type: "march", target, via: via || undefined}
+      side: state.side, order: {unit_id: u.id, type: alreadyThere.includes(u) ? "exit" : "march", target, via: alreadyThere.includes(u) ? undefined : via || undefined}
     })));
     if (state !== current || waypoint !== via || !canEdit() || selection !== [...group].join() || menu.open) return;
     preview = new Map(units.map((u, i) => [u.id, routes[i]]));
-    $("destination").textContent = units.length + " formation(s) → " + target.join(",");
+    $("destination").textContent = units.length + " formation(s) → " + (exitRoad ? exitRoad.name + " " : "") + target.join(",");
     $("estimate").replaceChildren(node("div", "Earliest arrival · clear passage"));
     if (state.clock?.night) $("estimate").append(node("p","Night · Half pace, shorter sight, normal fatigue per hour. Estimate includes dawn.", "delay"));
     if (state.rules.control_delay_ticks) {
@@ -732,9 +777,10 @@ async function plan(tile) {
     const intent = $("intent");
     intent.replaceChildren();
     for (const option of $("order-type").options) {
-      if (!option.disabled && !["hold","defend"].includes(option.value)) intent.add(new Option(option.text, option.value));
+      if (!alreadyThere.length && !option.disabled && !["hold","defend"].includes(option.value)) intent.add(new Option(option.text, option.value));
     }
-    intent.value = stationary() ? "march" : $("order-type").value;
+    if (canExit) intent.add(new Option("Exit map", "exit"));
+    intent.value = plotExit || alreadyThere.length ? "exit" : stationary() ? "march" : $("order-type").value;
     intent.onchange();
     $("stances").replaceChildren();
     for (const stance of state.rules.stances) {
@@ -750,7 +796,7 @@ async function plan(tile) {
       };
       $("stances").append(button);
     }
-    $("approaches").hidden = units.length !== 2 || units.some(u => !regular(u) || u.engaged);
+    $("approaches").hidden = !!alreadyThere.length || units.length !== 2 || units.some(u => !regular(u) || u.engaged);
     $("approaches").onclick = () => {
       menu.close();
       openDraft({target, units:units.map(u => u.id)});
@@ -943,7 +989,7 @@ function pauseReplay() {
 }
 function showFrame(index) {
   const frame = replay.frames[index];
-  state = {...replay.live, deliveries:undefined, ...frame, phase:"replay", battles:[], result:null};
+  state = {...replay.live, deliveries:undefined, evacuation:undefined, ...frame, phase:"replay", battles:[], result:null};
   $("timeline").value = index;
   $("clock").textContent = turnTime(index);
   $("back").disabled = index === 0;
