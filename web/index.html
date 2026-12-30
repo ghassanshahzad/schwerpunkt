@@ -67,9 +67,10 @@
         <div id="commit-status"></div>
         <button id="commit" class="primary wide">Commit orders</button>
         <button id="auto" class="wide">Resolve with local opponent</button>
-        <p class="hint">For an LLM opponent, import its order file from its viewpoint, then commit both sides.</p>
+        <button id="concede" class="subtle wide">Concede…</button>
+        <div id="results"></div>
       </section>
-      <section class="objectives"><div class="section-head">OBJECTIVES</div><div id="objectives-list"></div><div id="results"></div></section>
+      <section class="objectives"><div class="section-head">OBJECTIVES</div><div id="objectives-list"></div></section>
       <section class="report"><div class="section-head">BATTLE RECORD</div>
         <div class="report-actions"><button id="intel">Enemy contacts</button>
           <button id="journal" disabled title="Browse reports from the latest resolved turn and jump to an interval">Journal</button></div>
@@ -77,6 +78,14 @@
         <select id="battle" aria-label="Battle record"><option>All reports</option></select><div class="section-head">REPORTS <span id="report-count"></span></div><div id="events"></div></section>
     </aside>
   </main>
+  <dialog id="concession" aria-labelledby="concession-title">
+    <form method="dialog">
+      <h2 id="concession-title">Concede the operation?</h2>
+      <p id="concession-summary"></p>
+      <button value="cancel" autofocus>Keep playing</button>
+      <button value="concede" id="confirm-concede">Concede defeat</button>
+    </form>
+  </dialog>
   <dialog id="new-game" aria-labelledby="game-heading">
     <h2 id="game-heading">New game</h2>
     <label>Scenario <select id="game-map"></select></label>

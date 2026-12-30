@@ -102,7 +102,8 @@ def validate_relief(game):
             or turns != sorted(set(turns))):
         raise rules.RuleError("Invalid relief schedule.")
     history = game.setdefault("deliveries", [])
-    through = game["turn"] if game["phase"] == "ended" else game["turn"] - 1
+    resolved = game["phase"] == "ended" and game.get("outcome", {}).get("reason") != "concession"
+    through = game["turn"] if resolved else game["turn"] - 1
     if (not isinstance(history, list) or any(type(status) is not bool for status in history)
             or len(history) != sum(t <= through for t in turns)):
         raise rules.RuleError("Invalid relief history.")

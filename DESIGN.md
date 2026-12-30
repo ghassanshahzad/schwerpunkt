@@ -361,3 +361,14 @@ prototype averages 4 km/h by day for horse and about 2.7 for foot. Entering
 a crossing costs the same for both. Horse can race for a junction but still
 has to scout an approach, wait for bridge work and maintain its supply
 connection. The three fictional maps retain their existing rates.
+
+## Operation endings
+
+At a turn boundary in an early-ending scenario, an army without living
+combat troops on the map or in the arrival queue can no longer contest
+the operation. Award points on the position as it stands. Never transfer
+a flag because an army leaves the map. In a breakout with no other
+scheduled awards, compare secured points against the opposing ceiling.
+Count all flags as swingable. Protect only preservation already off map.
+Assume all other surviving or expected strength could escape. Stop only
+for a strict lead over that ceiling. Concession explicitly overrides VP.

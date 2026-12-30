@@ -59,6 +59,10 @@ class Session:
             engine.submit_orders(g,side,[payload.get("order")],turn=payload.get("turn"))
         elif path=="/api/import":
             engine.import_orders(g,side,payload.get("packet"))
+        elif path=="/api/concede":
+            if payload.get("turn") != g["turn"] or "side" not in payload:
+                raise engine.RuleError("Confirm the current turn and army before conceding.")
+            engine.endings.concede(g,side)
         elif path=="/api/commit":
             engine.commit(g,side)
         elif path=="/api/uncommit":
@@ -83,8 +87,9 @@ class Session:
                 g["scenario"]["supply"] = copy.deepcopy(old["scenario"]["supply"])
                 if g["scenario"] == old["scenario"]:
                     supply.Network(g).deliver(g, initial=True)
-            if "cavalry_road_ticks" in old["scenario"]:
-                g["scenario"].setdefault("cavalry_road_ticks", old["scenario"]["cavalry_road_ticks"])
+            for option in ("cavalry_road_ticks", "early_end"):
+                if option in old["scenario"]:
+                    g["scenario"].setdefault(option, old["scenario"][option])
             if ("bridges" in old["scenario"] and "bridges" not in g["scenario"]
                     and {**g["scenario"], "bridges": old["scenario"]["bridges"]} == old["scenario"]):
                 # First-edition operations only modelled intact crossings.

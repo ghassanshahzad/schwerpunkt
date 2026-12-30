@@ -9,7 +9,7 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import breakout, bridges, campaign, operations, planning, pursuit, supply
+from . import breakout, bridges, campaign, endings, operations, planning, pursuit, supply
 
 SIDES = ("blue", "red")
 KINDS = {"infantry", "cavalry", "army", "corps"}
@@ -920,8 +920,9 @@ def resolve_turn(g):
         record_frame(g, network)
     for s in SIDES:
         event(g,[s],f'Turn {g["turn"]} resolved.',"turn")
-    if g["turn"]>=g["scenario"]["max_turns"] or breakout.decided(g):
-        g["phase"]="ended";g["result"]=scores(g)
+    reason = endings.reason(g)
+    if reason:
+        endings.finish(g, reason)
     else:
         g["turn"]+=1;g["tick"]=0;g["phase"]="planning"
         g["committed"]={s:False for s in SIDES}
@@ -992,11 +993,11 @@ def observation(g,side):
     return {**battlefield(g,side), "version":VERSION, "side":side,
             "replay_turn":g["replay"][side][0]["turn"] if g.get("replay", {}).get(side) else None,
             "phase":g["phase"],"committed":dict(g["committed"]),
-            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks") if k in sc},
+            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end") if k in sc},
             "battles":[{k:copy.deepcopy(v) for k,v in entry.items() if k!="sides"}
                        for entry in g["events"] if side in entry["sides"] and entry["kind"] in ("combat", "battle")][-300:],
             "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],
-            "result":copy.deepcopy(g["result"]),
+            "result":copy.deepcopy(g["result"]), "outcome":copy.deepcopy(g.get("outcome")),
             "order_schema":{"version":VERSION,"side":side,"turn":g["turn"],"orders":[{"unit_id":"<friendly unit id>","type":"march","target":[0,0],"stance":"balanced"}]},
             "rules":{"objectives":"Combat formations capture on entry. Control persists until enemy recapture. Unknown means outside sight.",
                      "command":"New movement orders add the friendly unit command_delay in ticks. Hold, Defend and breaking contact are immediate.",
@@ -1376,6 +1377,7 @@ def validate_state(g):
         speed = g["scenario"].get("cavalry_road_ticks", 3)
         if type(speed) is not int or speed not in (2, 3):
             raise RuleError("Cavalry road time must be 2 or 3 ticks.")
+        endings.validate(g)
         campaign.validate(g)
         breakout.validate(g, tiles)
         bridges.validate(g, tiles)

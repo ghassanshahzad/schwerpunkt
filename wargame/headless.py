@@ -21,6 +21,7 @@ def main():
     a=commands.add_parser("submit");a.add_argument("save");a.add_argument("side",choices=e.SIDES);a.add_argument("orders")
     c=commands.add_parser("commit");c.add_argument("save");c.add_argument("side",choices=e.SIDES)
     b=commands.add_parser("baseline");b.add_argument("save");b.add_argument("side",choices=e.SIDES)
+    end=commands.add_parser("concede");end.add_argument("save");end.add_argument("side",choices=e.SIDES)
     sim=commands.add_parser("simulate");sim.add_argument("save");sim.add_argument("--turns",type=int,default=1)
     args=p.parse_args()
     try:
@@ -36,6 +37,7 @@ def main():
                 if Path(args.output).resolve()==Path(args.save).resolve():raise e.RuleError("Observation cannot overwrite the private save.")
                 write(args.output,e.observation(g,args.side));print(f"Exported {args.side} turn {g['turn']} intelligence to {args.output}");return
             if args.cmd=="submit":e.import_orders(g,args.side,read(args.orders))
+            elif args.cmd=="concede":e.endings.concede(g,args.side)
             elif args.cmd=="commit":
                 e.commit(g,args.side)
                 if all(g["committed"].values()):e.resolve_turn(g)
@@ -50,7 +52,9 @@ def main():
                     e.resolve_turn(g)
             write(args.save,g)
         print(f"{args.save}: turn {g['turn']}, phase {g['phase']}")
-        if g["result"]:print(json.dumps(g["result"],indent=2))
+        if g["result"]:
+            print(json.dumps(g.get("outcome",{})))
+            print(json.dumps(g["result"],indent=2))
     except (e.RuleError,OSError,ValueError,KeyError) as exc:p.exit(1,f"Error: {exc}\n")
 
 if __name__=="__main__":main()

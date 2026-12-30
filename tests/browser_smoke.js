@@ -162,6 +162,14 @@
     showFrame(10);
     assert(state.crossings[1].remaining===0, "reopened crossing");
     exitReplay();
+    $("concede").click();
+    $("concession").close("cancel");
+    await new Promise(r=>setTimeout(r,40));
+    assert(state.phase==="planning","cancel concession");
+    $("concede").click();
+    $("confirm-concede").click();
+    for(let i=0;i<100 && state.phase!=="ended";i++) await new Promise(r=>setTimeout(r,25));
+    assert(state.outcome?.winner==="red" && $("auto").hidden && $("results").innerText.includes("wins"),"concession outcome");
     await fetch("/check/"+encodeURIComponent("PASS "+JSON.stringify(stats)));
   }catch(e){await fetch("/check/"+encodeURIComponent("FAIL "+e.message+" "+e.stack))}
 })();

@@ -77,8 +77,10 @@ and departing formations still contribute to preservation. Both sides
 can keep captured objectives without a garrison. If France holds all four
 and preservation is equal, Austria needs **more than 66%** through to win.
 With Ulm alone still Austrian, that threshold falls to **more than 48%**.
-The game can finish at a turn boundary once all Austrian combat formations
-are gone and France has taken every objective.
+At each turn boundary play ends if either army has no combat troops left
+or due to arrive, or if even a complete reversal of the remaining stakes
+cannot change the winner. The score records actual control at that point.
+Use **Concede…** in planning to accept defeat earlier.
 
 ## Historical basis and limits
 

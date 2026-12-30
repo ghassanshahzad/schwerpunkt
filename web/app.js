@@ -291,6 +291,8 @@ function renderOperations(){
   $("open-report").hidden = !!replay;
   $("phase-label").closest("section").hidden = !!replay;
   $("phase-label").textContent=state.phase==="ended"?"SCENARIO COMPLETE":"PLANNING PHASE";
+  $("concede").disabled = !canEdit();
+  for (const id of ["commit-status","commit","auto","concede"]) $(id).hidden = !!state.result;
   const cs=$("commit-status");cs.replaceChildren();
   for(const side of ["blue","red"]){
     const r=node("div",undefined,"commit-status-row"),name=node("span");name.append(node("i",undefined,"dot "+side),document.createTextNode(state.scenario.sides[side].name));r.append(name,node("b",state.committed[side]?"Committed":"Planning"));cs.append(r);
@@ -369,18 +371,38 @@ function renderOperations(){
     panel.append(node("strong", town.name + " · " + relief.points + " VP per delivery"),
       node("p", name + " needs a supplied formation here at each deadline. The other army scores for a failed delivery."));
     const schedule = node("div");
-    const completed = replay ? state.tick * state.scenario.tick_minutes >= state.scenario.turn_hours * 60 : state.phase === "ended";
+    const completed = replay ? state.tick * state.scenario.tick_minutes >= state.scenario.turn_hours * 60 : state.phase === "ended" && state.outcome?.reason !== "concession";
     for (const [i, turn] of relief.turns.entries()) {
       const status = state.deliveries?.[i];
       const past = turn < state.turn || (turn === state.turn && completed);
-      const label = status === true ? "Delivered" : status === false ? "Missed" : past ? "Unknown" : turn === state.turn ? "Due" : "Pending";
+      const label = status === true ? "Delivered" : status === false ? "Missed" : state.result ? "Unplayed" : past ? "Unknown" : turn === state.turn ? "Due" : "Pending";
       schedule.append(node("span", "T" + turn + " " + label, label === "Due" ? "delay" : ""));
     }
     panel.append(schedule);
     obj.append(panel);
   }
   const res=$("results");res.replaceChildren();
-  if(state.result){res.append(node("h3","Final score"));for(const [s,v] of Object.entries(state.result)){const row=node("div",undefined,"score");row.append(node("span",state.scenario.sides[s].name),node("b",v.total.toFixed(1)));res.append(row,node("div",`Objectives ${v.objectives} · Preservation ${v.preservation}${v.relief != null ? " · Relief " + v.relief : ""}${v.breakout != null ? (s === mission.side ? " · Breakout " : " · Containment ") + v.breakout : ""}`,"muted"))}}
+  if (state.result) {
+    const outcome = state.outcome;
+    const reasons = {
+      concession:"The opposing army accepted the concession. Scores show points at the time.",
+      field_clear:"One army has no combat formations left on the map or due to arrive.",
+      secured:"The last column is gone and all objectives are secured.",
+      decisive:"Even the best remaining score for the trailing army cannot change the winner.",
+      deadline:"The operation has reached its deadline."
+    };
+    const heading = !outcome ? "Final score" : outcome.winner ? state.scenario.sides[outcome.winner].name + " wins" : "Draw";
+    res.append(node("h3",heading));
+    if (outcome) res.append(node("p", reasons[outcome.reason], "muted"));
+    for (const [s,v] of Object.entries(state.result)) {
+      const row=node("div",undefined,"score");
+      row.append(node("span",state.scenario.sides[s].name),node("b",v.total.toFixed(1)));
+      const parts = ["Objectives " + v.objectives, "Preservation " + v.preservation];
+      if (v.relief != null) parts.push("Relief " + v.relief);
+      if (v.breakout != null) parts.push((s === mission.side ? "Breakout " : "Containment ") + v.breakout);
+      res.append(row,node("div",parts.join(" · "),"muted"));
+    }
+  }
   $("open-report").disabled = !state.battles.some(entry => entry.engagement);
   const battle = $("battle");
   const previous = replay ? "" : battle.value;
@@ -1038,6 +1060,17 @@ $("plot").onclick = () => {
 $("defend").onclick = () => issuePosition("defend");
 $("defend").title = meanings.defend;
 $("hold").onclick = () => issuePosition("hold");
+$("concede").onclick = () => {
+  if (!canEdit()) return;
+  const current = state;
+  const dialog = $("concession");
+  dialog.returnValue = "";
+  $("concession-summary").textContent = state.scenario.sides[state.side].name + " will lose immediately, regardless of points. This ends the game for both sides.";
+  dialog.onclose = () => {
+    if (dialog.returnValue === "concede" && state === current) mutate("/api/concede", {turn:state.turn}, "Operation conceded.");
+  };
+  dialog.showModal();
+};
 $("commit").onclick=()=>mutate(state.committed[state.side]?"/api/uncommit":"/api/commit",{},state.committed[state.side]?"Orders open for revision.":"Orders committed.");
 $("auto").onclick=()=>mutate("/api/local-opponent",{},"Resolved with the local rules opponent.");
 $("reset").onclick = async () => {
@@ -1175,7 +1208,7 @@ function pauseReplay() {
 }
 function showFrame(index) {
   const frame = replay.frames[index];
-  state = {...replay.live, deliveries:undefined, evacuation:undefined, crossings:undefined, ...frame, phase:"replay", battles:[], result:null};
+  state = {...replay.live, deliveries:undefined, evacuation:undefined, crossings:undefined, ...frame, phase:"replay", battles:[], result:null, outcome:null};
   $("timeline").value = index;
   $("clock").textContent = turnTime(index);
   $("back").disabled = index === 0;

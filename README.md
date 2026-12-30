@@ -29,7 +29,7 @@ Command-line seed and doctrine settings carry over when switching maps.
 
 Select **New game → Ulm · October 1805** or run
 `python3 run.py --scenario scenarios/ulm.json`. Play 11–16 October in
-eleven turns, ending at dusk. See [the operation guide](ULM.md) for the
+up to eleven turns, ending by dusk. See [the operation guide](ULM.md) for the
 historical sources, design estimates and a first plan for either army.
 
 - **Army of Germany** — Get the army out via Geislingen and Heidenheim.
@@ -40,6 +40,21 @@ historical sources, design estimates and a first plan for either army.
   support across the Danube before the escape columns get clear. Holding
   all four towns is worth 32 VP. The two armies split another 100 VP
   based on Austrian strength saved. Preservation is worth up to 30 each.
+
+### Ending the operation
+
+Ulm checks for an early result at each turn boundary. It stops when one
+army has no combat troops left or expected, or when even the best remaining
+result for the trailing side cannot change the winner. The check gives the
+trailing army every flag and the benefit of all possible escapes or blocks.
+A possible draw keeps play open. Actual scores use the flags captured and
+troops saved when play stops. The last replay stays available.
+
+In any scenario choose **Concede…** during planning to give the other army
+the win immediately. Confirm the army in the dialog. Reopen committed orders
+first. No further combat or supply checks take place. The score is a record
+of the position when conceded. In the file workflow the equivalent command
+is `python3 -m wargame.headless concede private-save.json red`.
 
 ### Mounted movement
 

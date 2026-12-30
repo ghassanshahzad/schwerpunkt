@@ -86,3 +86,10 @@ lower bound and step cost as march resolution, order timing, route previews
 and pursuit planning. Supply uses the standard cost. The browser can
 restore a save made before the mounted setting was introduced. Existing
 counter locations in that save take precedence over a new deployment.
+
+The optional boolean `early_end` enables `wargame/endings.py` at turn
+boundaries. The public `outcome` holds the reason and winning side, with
+null for a draw. Older ended saves can have only `result`. Concession is
+a planning action requiring the side and current turn in the browser API.
+No resolution or new replay occurs. Validate deliveries only through the
+last completed turn when restoring a conceded operation.
