@@ -1,8 +1,9 @@
 # Schwerpunkt
 
-An original operational hex-and-counter wargame. Three fictional scenarios
-explore simultaneous orders, river crossings, command delays and relief
-operations. The Napoleonic-era rules and balance are experimental.
+An original operational hex-and-counter wargame with a historical Ulm
+prototype and three fictional scenarios. Both sides plan in secret, then
+watch twelve hours of movement and combat unfold. The Napoleonic-era
+rules and balance are experimental.
 
 ## Run locally
 
@@ -23,6 +24,22 @@ Click **New game** to browse scenarios, read either army's briefing and
 choose a command. **Start game** replaces the current game. Save first.
 To restore a save from another map, start that scenario and use **Load**.
 Command-line seed and doctrine settings carry over when switching maps.
+
+## Ulm · October 1805
+
+Select **New game → Ulm · October 1805** or run
+`python3 run.py --scenario scenarios/ulm.json`. Play 11–16 October in
+eleven turns, ending at dusk. See [the operation guide](ULM.md) for the
+historical sources, design estimates and a first plan for either army.
+
+- **Army of Germany** — Get the army out via Geislingen and Heidenheim.
+  Use **Plot exit** under Objectives. Each road passes one division at a
+  time, taking eight hours after arrival. Sending a rear guard to hold
+  Ulm can buy time and lower the strength needed for victory.
+- **Grande Armée** — Decide which road Dupont can cover alone. Bring
+  support across the Danube before the escape columns get clear. Holding
+  all four towns is worth 32 VP. The two armies split another 100 VP
+  based on Austrian strength saved. Preservation is worth up to 30 each.
 
 ## Dated operations
 
@@ -190,11 +207,12 @@ Trace through passable hexes, using roads to extend reach. Enemy infantry
 and cavalry block their own hex and all six neighbours. A friendly
 formation can keep its own hex open. Staff counters have no such effect.
 
-| Scenario | Western depot | Eastern depot | Maximum one-way travel |
+| Scenario | Blue depots | Red depots | Maximum one-way travel |
 | --- | --- | --- | --- |
 | Crossroads | 1,7 | 16,7 | 24 hours |
 | The Long Hook | 0,7 | 17,7 | 26 hours |
 | The Relief of Veyr | 0,6 | 15,3 | 31 hours |
+| Ulm | 18,7 and 12,16 | 8,0 and 17,0 | 23 hours |
 
 Stocks start at 100. An isolated formation loses 4 per hour and regains
 8 per hour once linked. One 12-hour turn cut off leaves 52 supply,
@@ -390,27 +408,54 @@ observe/submit/commit both sides instead. To run a quick baseline-vs-baseline
 test: `python3 -m wargame.headless simulate private-save.json --turns 10`.
 Use a separate save for browser and file-only sessions.
 
+For Ulm, initialise the file with
+`python3 -m wargame.headless new private-save.json --scenario scenarios/ulm.json --seed 1805`.
+A valid Austrian order is
+`{"unit_id":"A-Ker","type":"exit","target":[17,0],"stance":"balanced"}`.
+Leave it out of subsequent packets to keep passage progress. The receiving
+commander's observation includes `evacuation` and `arrivals` when applicable.
+
 ## Implementation notes
 
-- Scenario: `scenarios/crossroads.json` (original fictional map and forces)
+- [Scenario data](scenarios) include the original Crossroads map and [Ulm](scenarios/ulm.json).
 - Design: `DESIGN.md`; implementation plan: `IMPLEMENTATION.md`
 - Engine: `wargame/engine.py`; localhost adapter: `wargame/server.py`
 - Interface: `web/`; tests: `tests/`
 - Run tests: `python3 -m unittest discover -s tests -v`
 
 Command ranges, reconnaissance, supply and combat modifiers are playtest values.
-Convoy movement, historical orders of battle, a map editor and campaigns
-remain future work.
+Convoy movement, detailed historical calibration, a map editor and linked
+campaigns remain future work.
 
 For a browser smoke test, install Firefox if needed and run
 `python3 -m tests.browser_smoke`. It starts a temporary localhost game and
 an isolated headless profile. It checks supply, group orders, contact
-confidence, replay, journal navigation, map restoration and save/reload.
+confidence, replay, journal navigation, map restoration, scenario selection,
+Ulm exits, night turns, reinforcement privacy and save/reload.
 Use `--width 1280 --height 800` to check a smaller desktop window.
 
 ## Operational trials
 
-Run `python3 -m tests.operational_trials --seeds 2` for 112 games.
+Run `python3 -m tests.operational_trials --scenario ulm --openings --first-seed 1805`
+for the 16 doctrine pairings and 12 fixed Austrian openings. **West** and
+**east** send every division to the same exit. **Split** sends three east
+and four west. All three use aggressive stance and leave the initial
+orders alone even after a setback. The JSON records how many formations
+got through and how much of the breakout pool Austria earned.
+
+Run `python3 -m tests.operational_trials --scenario veyr --openings --seeds 2`
+to compare a centre push with and without a sally. Four mobile formations
+attack through Old Causeway, one stays back. The fortress reserve either
+defends or attacks towards 8,6. Both openings keep those orders through
+turn two. A third opening sends the Army of the Lakes' flank guards to
+the causeway while its siege divisions attack Veyr.
+
+With seeds 1 and 2 across the four opposing doctrines, the first supply
+delivery arrived in 4 of 8 centre pushes and 6 of 8 with the sally. These
+are small matched trials. The second delivery succeeded in just 1 and 4
+respectively, so an early opening can be temporary.
+
+Run `python3 -m tests.operational_trials --seeds 2` for the original 112 games.
 Use `--first-seed 3` to check a fresh block of seeds.
 Add `--scenario long-hook` to narrow the trial, or `--json /tmp/trials.json`
 to write per-game records to a new file. Each seed plays all 16 doctrine

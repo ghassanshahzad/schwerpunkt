@@ -28,6 +28,9 @@ def validate(game, tiles):
     if (mission["side"] not in rules.SIDES or type(mission["points"]) is not int
             or mission["points"] <= 0 or not isinstance(exits, list) or not exits):
         raise rules.RuleError("Invalid breakout mission.")
+    length = mission.get("passage_ticks", 0)
+    if type(length) is not int or length < 0:
+        raise rules.RuleError("Invalid exit passage time.")
     seen = set()
     for road in exits:
         p = rules.point(rules.pos(road))
@@ -46,6 +49,28 @@ def validate(game, tiles):
                 or type(unit["exit_tick"]) is not int
                 or not 1 <= unit["exit_tick"] <= sc["turn_hours"] * 60 // sc["tick_minutes"]):
             raise rules.RuleError("Invalid exit record.")
+
+
+def dispatch(game, ready):
+    """One column at a time per road. Combat interrupts work on the road."""
+    if not ready:
+        return
+    length = game["scenario"]["breakout"].get("passage_ticks", 0)
+    used = set()
+    # Keep the current column at the head of the queue. Ties use movement order.
+    for unit in sorted(ready, key=lambda u: (-u["order"].get("passage", 0), u["id"])):
+        if rules.engagement_of(game, unit["id"]):
+            continue
+        position = rules.pos(unit)
+        if length:
+            if position in used:
+                continue
+            used.add(position)
+            order = unit["order"]
+            order["passage"] = order.get("passage", 0) + 1
+            if order["passage"] < length:
+                continue
+        depart(game, unit)
 
 
 def depart(game, unit):
@@ -75,6 +100,20 @@ def points(game, side):
     pool = game["scenario"]["breakout"]["points"]
     value = round(pool * saved / max(1, maximum), 1)
     return value if available(game["scenario"], side) else round(pool - value, 1)
+
+
+def decided(game):
+    """Stop only if the containing force has secured every remaining point."""
+    mission = game["scenario"].get("breakout")
+    if not mission:
+        return False
+    side = mission["side"]
+    if any(rules.regular(u) and rules.alive(u) and u["side"] == side
+           for roster in ("units", "reinforcements") for u in game.get(roster, {}).values()):
+        return False
+    return ("relief" not in game["scenario"] and all(
+        game["control"].get(rules.objective_key(o)) == rules.enemy(side)
+        for o in game["scenario"]["objectives"]))
 
 
 def report(game, side):

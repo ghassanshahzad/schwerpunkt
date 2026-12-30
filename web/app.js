@@ -73,7 +73,7 @@ function issueGroup(orders) {
   mutate("/api/import", {packet}, "Orders issued to " + orders.length + " formation(s).");
 }
 const meanings = {
-  exit: "Leave the map permanently on arrival. Only surviving strength scores. Choose March to stay on the road.",
+  exit: "Leave the map permanently after clearing the exit road. Only surviving strength scores. Choose March to stay on the road.",
   march: "Follow the route. Fight if intercepted.",
   attack: "Gain 12% combat power. Choose a shared arrival time or attack as soon as ready.",
   probe: "Refine adjacent enemy estimates. Fight at 80% power and try to leave after two combat intervals.",
@@ -224,6 +224,11 @@ function renderDetail(){
     const status = state.clock ? Math.floor(progress * 100 / total) + "% of step" : progress + "/" + total + " min";
     panel.append(node("div", waiting ? "Waiting for attack time" : "To " + step + " · " + status));
   }
+  if (o.type === "exit" && !o.path.length && state.scenario.breakout?.passage_ticks) {
+    const hours = state.scenario.tick_minutes / 60;
+    const status = u.engaged ? "Exit interrupted" : o.passage ? "Passing exit" : "Awaiting passage";
+    panel.append(node("div", status + " · " + (o.passage || 0) * hours + "/" + state.scenario.breakout.passage_ticks * hours + " h"));
+  }
   if (o.attack_tick) panel.append(node("div", "Attack at " + turnTime(o.attack_tick)));
   const includesHQ = formations().some(v => v.kind === "army" || v.kind === "corps");
   for(const el of $("order-type").options)el.disabled=includesHQ&&(el.value==="attack"||el.value==="probe"||el.value==="defend");
@@ -268,6 +273,10 @@ function renderOperations(){
     panel.append(node("strong", (own ? "Breakout" : "Containment") + " · " + mission.points + " VP"),
       node("p", own ? "Select combat troops, then choose a road to plot an exit. March keeps them on the map."
                      : "Block these roads. Every share of enemy strength that fails to escape scores for you."));
+    if (mission.passage_ticks) {
+      const hours = mission.passage_ticks * state.scenario.tick_minutes / 60;
+      panel.append(node("p", "Each road passes one division at a time. Allow " + hours + " h per division after arrival. Contact pauses passage."));
+    }
     for (const road of mission.exits) {
       const button = node("button", (own && canEdit() ? "Plot exit · " : "Locate · ") + road.name + " " + key(road.q,road.r));
       button.onclick = () => {
@@ -758,6 +767,7 @@ async function plan(tile, plotExit = false) {
     }
     if (units.length > 1 && timing.options.length > 1) timing.selectedIndex = 1;
     const reasons = [];
+    if (canExit && mission.passage_ticks) reasons.push("Exit requires another " + mission.passage_ticks * tick / 60 + " h on the road per formation, one at a time. Replacing an order resets passage.");
     if (via) reasons.push("Via " + via.join(",") + ".");
     const slots = state.rules.stack_limit_divisions;
     const regular = u => !["army","corps"].includes(u.kind) && u.strength > 0;

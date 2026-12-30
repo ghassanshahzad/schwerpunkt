@@ -1,0 +1,118 @@
+"""Detach columns for a breakout or interception from a commander's reports."""
+from collections import Counter
+
+from . import engine as rules
+
+
+def assignments(game, view, plan):
+    """Reserve these units before assigning territorial orders. None continues a march."""
+    mission = view["scenario"].get("breakout")
+    if not mission:
+        return {}
+    troops = [u for u in view["units"] if rules.regular(u) and rules.alive(u)]
+    active = [u for u in troops if not u["engaged"]]
+    targets = [rules.pos(road) for road in mission["exits"]]
+    contacts = {rules.pos(c) for c in view["contacts"] if c["current"] and rules.regular(c)}
+    full = {p for p, n in Counter(map(rules.pos, troops)).items() if n >= rules.STACK_LIMIT}
+    tiles, roads = rules.maps(game)
+
+    def route(unit, target):
+        origin = rules.pos(unit)
+        if origin == target:
+            return 0, []
+        for avoid in (contacts | full, contacts, set()):
+            try:
+                path = rules.pathfind(game, origin, target, avoid=avoid)
+            except rules.RuleError:
+                continue
+            steps = [origin, *map(tuple, path)]
+            cost = sum(rules.edge_cost(tiles, roads, a, b) for a, b in zip(steps, steps[1:]))
+            return cost + unit["command_delay"], path
+        return None
+
+    assigned = {}
+    style = plan["doctrine"]
+    if mission["side"] == view["side"]:
+        # Keep a rear guard in the main position while the columns form.
+        main = max(view["objectives"], key=lambda o: o["points"], default=None)
+        guard_turns = {"forward": 0, "interior": 1, "depth": 3, "offensive": 0}
+        if main and view["turn"] <= guard_turns[style] and len(troops) > 2:
+            garrison = [u for u in active if rules.pos(u) == rules.pos(main)]
+            if garrison:
+                guard = min(garrison, key=lambda u: u["strength"])
+                assigned[guard["id"]] = dict(unit_id=guard["id"], type="defend")
+        # A concentrated push can overwhelm a roadblock but costs time in the
+        # queue. Columns in depth split earlier to get both exits working.
+        congestion = {"forward": .15, "interior": .45, "depth": 1, "offensive": .05}[style]
+        traffic = Counter()
+        for u in sorted(active, key=lambda u: (u["order"]["type"] != "exit", -u["strength"], u["id"])):
+            uid, order = u["id"], u["order"]
+            if uid in assigned:
+                continue
+            if order["type"] == "exit" and (not order["path"] or
+                    not any(tuple(step) in contacts for step in order["path"])):
+                assigned[uid] = None
+                traffic[tuple(order["target"])] += 1
+                continue
+            options = []
+            for dest in targets:
+                result = route(u, dest)
+                if result:
+                    cost, path = result
+                    risk = 22 * sum(tuple(step) in contacts for step in path)
+                    if style != "offensive":
+                        risk += 4 * sum(any(rules.distance(tuple(step), p) <= 1 for p in contacts)
+                                        for step in path)
+                    queue = mission.get("passage_ticks", 0) * traffic[dest] * congestion
+                    if not path:
+                        queue = 0
+                    options.append((cost + queue + risk, dest, path))
+            if options:
+                _, dest, path = min(options)
+                traffic[dest] += 1
+                if path and u["cohesion"] < 40 and view["turn"] < view["scenario"]["max_turns"] - 1:
+                    assigned[uid] = dict(unit_id=uid, type="hold")
+                elif order["type"] == "exit" and order["path"] == path:
+                    assigned[uid] = None
+                else:
+                    assigned[uid] = dict(unit_id=uid, type="exit", target=list(dest), path=path,
+                                         stance="aggressive" if dest in contacts or style == "offensive" else "balanced")
+        return assigned
+
+    # Put a screen across each road. Support it when there is evidence of a
+    # column nearby. The enemy's actual destination and exit log are private.
+    remaining = view["scenario"]["max_turns"] - view["turn"] + 1
+    def priority(p):
+        if style in ("depth", "interior"):
+            # Close the road furthest from friendly support first.
+            return -min((rules.distance(p, rules.pos(u)) for u in troops), default=0)
+        return min((rules.distance(p, c) for c in contacts), default=0)
+    front = sorted(targets, key=priority)
+    for dest in front:
+        danger = any(rules.distance(dest, p) <= 3 for p in contacts)
+        guard = [u for u in troops if rules.pos(u) == dest]
+        reinforce = danger or style in ("depth", "offensive")
+        need = min(2 if reinforce else 1, len(troops) // len(targets))
+        for u in guard:
+            if not u["engaged"]:
+                assigned[u["id"]] = dict(unit_id=u["id"], type="defend" if danger else "hold")
+        for _ in range(need - len(guard)):
+            choices = []
+            for u in active:
+                uid, order = u["id"], u["order"]
+                if uid in assigned or rules.pos(u) in targets or u["cohesion"] < 40:
+                    continue
+                result = route(u, dest)
+                if not result:
+                    continue
+                cost, path = result
+                if cost > remaining * view["scenario"]["turn_hours"] * 60 // view["scenario"]["tick_minutes"]:
+                    continue
+                continuing = order["target"] == list(dest) and order["path"] == path
+                rank = cost - 8 * continuing - 3 * (u["kind"] == "cavalry") - u["strength"] / 40
+                choices.append((rank, uid, path, continuing))
+            if choices:
+                _, uid, path, continuing = min(choices)
+                kind = "attack" if dest in contacts else "march"
+                assigned[uid] = None if continuing else dict(unit_id=uid, type=kind, target=list(dest), path=path)
+    return assigned

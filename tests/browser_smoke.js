@@ -108,6 +108,37 @@
     }
     $("side").value="red";await switchSide();
     assert(!state.deliveries && document.querySelector(".delivery").innerText.includes("T2 Unknown"), "private relief");
+    await $("reset").onclick();
+    $("game-map").value = "ulm";
+    $("game-map").onchange();
+    $("game-side").value = "red";
+    await $("game-start").onclick();
+    assert(state.scenario.id === "ulm" && state.side === "red", "Ulm selection");
+    assert($("turn-label").textContent.includes("11 Oct 06:00") && $("arrivals").hidden, "Ulm morning");
+    selectUnit("A-Fer");
+    selectUnit("A-Hoh", false, true);
+    document.querySelector(".breakout button").click();
+    for (let i=0;i<100 && !menu.open;i++) await new Promise(r=>setTimeout(r,25));
+    assert(menu.open && $("intent").value === "exit" && preview.size === 2, "group exit");
+    $("stances").querySelector("button").click();
+    for(let i=0;i<100 && busy;i++) await new Promise(r=>setTimeout(r,25));
+    assert(formations().every(u=>u.order.type==="exit"), "exit order");
+    for (let turn=1;turn<=2;turn++) {
+      await json("/api/commit",{side:"blue"});
+      await mutate("/api/commit",{});
+      assert(replay?.auto && state.evacuation.saved===0, "exit leaked into past");
+      if (turn===2) {
+        pauseReplay(); showFrame(24);
+        assert(state.evacuation.departures.length===1, "one column through");
+      }
+      exitReplay();
+      if (turn===1) assert(state.clock.night && $("turn-label").classList.contains("night"), "Ulm night");
+    }
+    stats.escaped = state.evacuation.saved;
+    assert(document.querySelector(".breakout summary").textContent.includes(String(stats.escaped)), "escape summary");
+    $("side").value="blue"; await switchSide();
+    assert(!state.evacuation && !$("arrivals").hidden && state.units.some(u=>u.id==="F-Bar"), "arrival and exit privacy");
+    assert(document.body.scrollHeight<=innerHeight && document.body.scrollWidth<=innerWidth, "Ulm page overflow");
     await fetch("/check/"+encodeURIComponent("PASS "+JSON.stringify(stats)));
   }catch(e){await fetch("/check/"+encodeURIComponent("FAIL "+e.message+" "+e.stack))}
 })();

@@ -13,6 +13,8 @@ and preserves the engine/UI separation.
   seeded WEGO ticks, contact/engagements, fog of war, scoring and local opponent.
 - `wargame/campaign.py` handles the optional calendar, day and night travel,
   scheduled reinforcements and side-specific arrival notices.
+- `wargame/breakout.py` handles exit orders, passage queues and points.
+  `wargame/pursuit.py` assigns columns and road guards from friendly reports.
 - `wargame/planning.py` drafts separated routes for selected pairs or corps.
   Every proposed route passes ordinary order preview and validation.
 - `wargame/operations.py` keeps doctrine and objectives in the private save.
@@ -53,8 +55,11 @@ and preserves the engine/UI separation.
 The optional `breakout` object names a `side`, positive integer `points`
 and distinct passable map-edge `exits` with `q`, `r` and `name`. An
 `exit` order uses the march packet and targets one of these roads.
-After tick-start interception and physical control changes, move arrivals
-to the private `escaped` roster. The public setup names both roads and
+After tick-start interception and control changes, instant exits enter
+the private `escaped` roster. If `passage_ticks` is positive, one formation
+per exit works from the interval after arrival. Prioritise the most work
+already done, breaking ties by ID. The counter stays on the board until
+the last interval. No replanning is necessary between turns. The public setup names both roads and
 stakes. Only the owning side sees `evacuation` and its log. The fraction
 saved uses all assigned regular maximum strength, including pending and
 lost units. Round to tenths and give the remainder to containment.

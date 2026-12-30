@@ -9,7 +9,7 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import breakout, campaign, operations, planning, supply
+from . import breakout, campaign, operations, planning, pursuit, supply
 
 SIDES = ("blue", "red")
 KINDS = {"infantry", "cavalry", "army", "corps"}
@@ -524,16 +524,17 @@ def resolve_movement(g):
             u["cohesion"]=max(0,round(u["cohesion"]-.6,2))
             event(g,[u["side"]],f'{u["name"]} moved to {t[0]},{t[1]}.',"movement",t)
             if not o["path"] and o["type"] == "exit":
-                leaving.append(u)
+                if not g["scenario"]["breakout"].get("passage_ticks"):
+                    leaving.append(u)
+                else:
+                    event(g, [u["side"]], f'{u["name"]} reached the exit road.', "orders", t)
             elif not o["path"]:
                 u["order"]=hold()
                 event(g,[u["side"]],f'{u["name"]} reached its destination.',"orders",t)
 
     # Check for interception on the same tick, including units already on a gate.
     update_control(g)
-    for unit in leaving:
-        if not engagement_of(g, unit["id"]):
-            breakout.depart(g, unit)
+    breakout.dispatch(g, leaving)
 
 
 def change_fatigue(g, unit, amount):
@@ -878,7 +879,7 @@ def resolve_turn(g):
         record_frame(g, network)
     for s in SIDES:
         event(g,[s],f'Turn {g["turn"]} resolved.',"turn")
-    if g["turn"]>=g["scenario"]["max_turns"]:
+    if g["turn"]>=g["scenario"]["max_turns"] or breakout.decided(g):
         g["phase"]="ended";g["result"]=scores(g)
     else:
         g["turn"]+=1;g["tick"]=0;g["phase"]="planning"
@@ -1081,6 +1082,8 @@ def local_orders(g,side):
     if not plan:
         plan = operations.advance_plan(obs, {}, operations.doctrine(g["seed"], side))
     result = list(staff_moves(g, obs))
+    assigned = pursuit.assignments(g, obs, plan)
+    result.extend(order for order in assigned.values() if order)
     objectives = obs["objectives"]
     if not objectives:
         return result
@@ -1090,6 +1093,7 @@ def local_orders(g,side):
              and c["confidence"] != "archived"}
     tiles, roads = maps(g)
     units = [u for u in obs["units"] if alive(u) and regular(u)]
+    units = [u for u in units if u["id"] not in assigned]
     held = {pos(o) for o in objectives if operations.believed_owner(o) == side}
     open_goals = [o for o in objectives if pos(o) not in held]
     focus = tuple(plan["focus"] or ())
@@ -1365,6 +1369,10 @@ def validate_state(g):
                 p=point(step)
                 if p not in tiles or tiles[p]["terrain"] not in COST or distance(prev,p)!=1:raise RuleError("Invalid saved route.")
                 prev=p
+            if "passage" in o and (o["type"] != "exit" or o["path"]
+                    or type(o["passage"]) is not int
+                    or not 0 < o["passage"] < g["scenario"]["breakout"].get("passage_ticks", 0)):
+                raise RuleError("Invalid exit progress.")
             if o["type"] == "exit":
                 breakout.check(g, u, point(o["target"]))
                 if prev != point(o["target"]):

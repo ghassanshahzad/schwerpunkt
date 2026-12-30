@@ -1,0 +1,92 @@
+# Ulm · October 1805
+
+**06:00 on 11 October to 18:00 on 16 October**  
+Eleven alternating day and night turns. One hex represents roughly 4 km.
+Choose **New game → Ulm · October 1805** or start a fixed game with
+
+```sh
+python3 run.py --scenario scenarios/ulm.json --seed 1805
+```
+
+## Army of Germany
+
+Your goal is to save the field army. Select combat divisions, then choose
+**Plot exit** for **Geislingen** (8,0) or **Heidenheim** (17,0). The plot
+shows travel to the road. Once there, one formation per road can pass at a time.
+Allow eight hours per formation. Watch the order detail for progress, and expand **Saved**
+in Objectives to check who got through. A battle pauses passage. Replacing
+the order discards the work. Use March to post a guard on an exit.
+
+The shortest route west runs through Dornstadt. The eastern road passes
+Albeck and Langenau. One column can occupy a pursuer while a second takes
+a different road. You can shift-click a waypoint to avoid a jam or a known
+roadblock. Keeping a rear guard at Ulm costs strength that might otherwise
+get away. Its job is to buy time and keep the Danube between the French
+and the retreating army.
+
+## Grande Armée
+
+Dupont begins at Albeck, on the north bank and beyond easy reach of Ney.
+Choose whether to bar a road, seek contact with the Austrian advance or
+fall back on support. Look at the distance from the southern columns to
+the exits before ordering everyone against Ulm. Diverting troops north
+through Günzburg may cost less time than fighting over Elchingen.
+
+Watch **Reinforcements** for the foot dragoons, reserve cavalry and elements
+of II Corps. If an entry is blocked, the column must wait until another
+planning interval. Keep an eye on the eastern roads and use **Supply** to
+check how far your own pursuit can go.
+
+## What counts
+
+| Stake | Points |
+| --- | ---: |
+| Ulm | 18 |
+| Elchingen | 6 |
+| Albeck | 4 |
+| Günzburg | 4 |
+| Austrian breakout and French containment, shared | 100 |
+| Preservation, each army separately | Up to 30 |
+
+Every 10% of original Austrian combat strength that escapes gives Austria
+10 of the 100 points. France takes the balance. Losses on the way count,
+and departing formations still contribute to preservation. Both sides
+can keep captured objectives without a garrison. If France holds all four
+and preservation is equal, Austria needs **more than 66%** through to win.
+With Ulm alone still Austrian, that threshold falls to **more than 48%**.
+The game can finish at a turn boundary once all Austrian combat formations
+are gone and France has taken every objective.
+
+## Historical basis and limits
+
+The operation opens on the day of Haslach–Jungingen. The French had
+shifted much of their strength south of the Danube. Dupont's exposed
+division faced an Austrian opportunity to escape north. The disagreement
+over Ney's dispositions is central to the opening. See
+[Wayne Hanley, *The Ulm Campaign of 1805 · Ney v. Murat*, pp. 6–8](https://www.researchgate.net/publication/373092927_The_Ulm_Campaign_of_1805_Ney_v_Murat)
+and the [campaign account of Haslach and Ulm](https://www.napoleon-empire.org/en/battles/ulm.php).
+
+On 14 October Ney's men had to restore the damaged crossing at Elchingen
+under opposition. Werneck's move towards Heidenheim and the later pursuit
+also extended beyond the area shown here. See the
+[account of Elchingen](https://www.napoleon-empire.org/en/battles/elchingen.php)
+and the [Australian Army Journal campaign study](https://researchcentre.army.gov.au/sites/default/files/aaj_039_aug_1952_0_0.pdf#page=39).
+The game stops before the historical capitulation on 20 October. No
+engagement, decision to retire or surrender is scripted.
+
+Names and relative formation sizes draw on the
+[Planète Napoléon order of battle, pp. 1–3](https://www.planete-napoleon.com/docs/1805.OBD.ULM.pdf).
+The counters cover selected forces. Austrian wings use the corps command
+rules, Mack directs the army, Ferdinand represents a composite mounted
+column, and Murat stands in for overall French direction. The arrival of a
+counter represents its availability to this operation. Exact locations,
+entry times, preparedness, combat strengths and staff ranges are design
+estimates. Strength points are abstract.
+
+The original map compresses the river, road junctions and surrounding
+heights. The Geislingen alternative is a player option. Reaching either
+edge represents an escape from the immediate cordon. The game does not
+resolve pursuit beyond it. Supply endpoints, passage rates, the night
+penalty and victory weights are prototype choices. The operation leaves
+out peripheral forces, detailed fortress works, the wider campaign and
+negotiations.

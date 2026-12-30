@@ -10,8 +10,8 @@ create interesting commander decisions, not unnecessary clerical work.
 ## Agreed direction
 
 - First ruleset: Napoleonic-era operations. Later candidates include the Seven
-  Years' War and American Civil War. An eventual Ulm scenario is a goal, not a
-  claim about the fictional prototype.
+  Years' War and American Civil War. The first historical prototype covers the
+  closing stage of Ulm. [Its guide](ULM.md) separates evidence and estimates.
 - Division is the smallest regular counter. Corps and army headquarters have
   independent counters; divisional HQs are organic. Independent formations are
   permitted. Preserve manual control; optional formation-level delegation may
@@ -31,7 +31,7 @@ create interesting commander decisions, not unnecessary clerical work.
 
 ## Prototype rules (subject to playtesting)
 
-This is an original abstract sandbox, not a calibrated reconstruction of Ulm.
+The scenarios use an original ruleset with experimental calibration.
 The fictional *Crossroads* scenario is designed to expose simultaneous movement,
 contact, terrain, uncertainty and objective trade-offs without a large OOB.
 
@@ -331,7 +331,10 @@ Optional exit roads turn survival into an operational choice. A formation
 can stay to guard a route or give up its future contribution permanently
 to save its remaining strength. A regular march to the edge never removes
 a counter. A side must explicitly order an exit. Interception on the same
-interval takes priority. Exits use regular movement and stacking. Troops
-already on the road need one free interval after transmission. Only
+interval takes priority. Exits use regular movement and stacking. A
+scenario may specify a passage time. One column per road works through
+this time after arrival. An engaged unit pauses passage and changing
+orders cancels work. Instant exits also take one free interval after
+transmission if the unit started on the gate. Only
 friendly departures are reported. The points pool is a prototype measure
 of how much of the original combat strength could escape.
