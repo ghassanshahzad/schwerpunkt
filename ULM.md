@@ -1,6 +1,7 @@
 # Ulm · October 1805
 
-**06:00 on 11 October to 18:00 on 16 October**  
+**06:00 on 11 October to 18:00 on 16 October**
+
 Eleven alternating day and night turns. One hex represents roughly 4 km.
 Choose **New game → Ulm · October 1805** or start a fixed game with
 
