@@ -76,6 +76,11 @@ def dispatch(game, ready):
 def depart(game, unit):
     uid = unit["id"]
     road = gate(game["scenario"], rules.pos(unit))
+    if unit.get("straggling"):
+        missing = round(unit["strength"] * unit.pop("straggling") / 100, 2)
+        unit["strength"] = round(unit["strength"] - missing, 2)
+        rules.event(game, [unit["side"]], f'{unit["name"]} left {missing:g} strength behind on the road.',
+                    "orders", rules.pos(unit))
     unit.update(order=rules.hold(), exit_turn=game["turn"], exit_tick=game["tick"])
     game.setdefault("escaped", {})[uid] = game["units"].pop(uid)
     plan = game.get("plans", {}).get(unit["side"], {})

@@ -216,6 +216,7 @@ def validate_order(g,side,data):
         raise RuleError("HQs cannot attack, probe or prepare defences.")
     check_attack_time(g, data)
     rally.check_order(g,u,typ)
+    march.check_pace(g, u, typ, data.get("forced", False))
     if typ in ("hold", "defend", "pursue"):
         order = hold()
         order.update(type=typ, stance=stance)
@@ -254,6 +255,8 @@ def validate_order(g,side,data):
             prev=nxt
         path=[list(p) for p in path]
     order = {"type":typ,"stance":stance,"target":list(dest),"path":path,"progress":0}
+    if data.get("forced"):
+        order["forced"] = True
     delay = transmission_ticks(g, command_links(g, u))
     if delay:
         order["command_wait"] = delay
@@ -262,13 +265,8 @@ def validate_order(g,side,data):
             raise RuleError("A formation in contact cannot schedule an attack.")
         tiles, roads = maps(g)
         wait = max(0, u["cooldown"] - 1) + delay
-        work = 0
-        previous = pos(u)
-        repairs = bridges.repairs(g, side)
-        for step in path:
-            work += edge_cost(tiles, roads, previous, tuple(step), road_ticks(g, u)) + repairs.pop(tuple(step), 0)
-            previous = tuple(step)
-        if campaign.elapsed(g, work, wait) > data["attack_tick"]:
+        elapsed, *_ = march.estimate(g, u, order, tiles, roads, wait)
+        if elapsed > data["attack_tick"]:
             raise RuleError(f'{u["name"]} cannot reach the target by that time.')
         order["attack_tick"] = data["attack_tick"]
     return uid, order
@@ -279,27 +277,19 @@ def preview_route(g, side, data):
     tiles, roads = maps(g)
     minutes = g["scenario"]["tick_minutes"]
     wait = max(0, unit["cooldown"] - 1) + order.get("command_wait", 0)
-    elapsed = (wait + int(order["type"] == "exit" and not order["path"])) * minutes
-    work = 0
-    previous = end = pos(unit)
+    ticks, end, delays, forecast = march.estimate(g, unit, order, tiles, roads, wait)
+    elapsed = ticks * minutes
     repairs = bridges.repairs(g, side)
-    delays = []
     if order["type"] in bridges.ORDERS:
         effort = (repairs[tuple(order["target"])] if order["type"] == "repair"
                   else g["scenario"]["bridges"]["cut_ticks"])
         elapsed = campaign.elapsed(g, effort, wait) * minutes
-    for step in order["path"]:
-        dest = tuple(step)
-        if dest in repairs:
-            work += repairs.pop(dest)
-            delays.append(list(dest))
-        work += edge_cost(tiles, roads, previous, dest, road_ticks(g, unit))
-        elapsed = campaign.elapsed(g, work, wait) * minutes
-        if elapsed <= g["scenario"]["turn_hours"] * 60:
-            end = dest
-        previous = dest
+    if forecast and data.get("compare_pace") and not order.get("forced"):
+        faster = dict(order, forced=True)
+        time, destination, _, effects = march.estimate(g, unit, faster, tiles, roads, wait)
+        forecast["forced_estimate"] = dict(minutes=time * minutes, end=destination, **effects)
     full = full_stacks(g, unit)
-    return {"path": order["path"], "minutes": elapsed, "end": list(end),
+    return {"path": order["path"], "minutes": elapsed, "end": end, **forecast,
             **({"repairs": delays} if delays else {}),
             "blocked": [step for step in order["path"] if tuple(step) in full]}
 
@@ -359,6 +349,8 @@ def recalc_order(g,u):
     if pos(u)==tuple(o["target"]):
         u["order"]=hold();return
     o.pop("control_wait", None)
+    o.pop("step_work", None)
+    o.pop("column_wait", None)
     try:o["path"]=automatic_path(g,u,tuple(o["target"]));o["progress"]=0
     except RuleError:u["order"]=hold()
 
@@ -518,8 +510,15 @@ def resolve_movement(g):
         if t in damaged:
             bridge_jobs.append((t, u))
             continue
+        managed = g["scenario"].get("endurance") and regular(u)
+        forced = o.get("forced", False)
+        if managed:
+            step = o.setdefault("step_work", march.work(step, u["fatigue"], forced, tiles[t]["terrain"] == "ford"))
         if o["progress"] < step:
-            change_fatigue(g, u, 1)
+            if managed:
+                march.exert(u, forced, 1)
+            else:
+                change_fatigue(g, u, 1)
             o["progress"] = min(step, o["progress"] + pace)
         if o["progress"] < step:
             continue
@@ -567,6 +566,7 @@ def resolve_movement(g):
             u["q"],u["r"]=t
             o=u["order"];o["path"].pop(0);o["progress"]=0
             o.pop("control_wait", None)
+            o.pop("step_work", None)
             u["cohesion"]=max(0,round(u["cohesion"]-.6,2))
             event(g,[u["side"]],f'{u["name"]} moved to {t[0]},{t[1]}.',"movement",t)
             if not o["path"] and o["type"] == "exit":
@@ -594,6 +594,7 @@ def rest_or_prepare(g, unit):
     recovery = .25 + .0075 * unit.get("supply", 100)
     if order["type"] == "hold":
         change_fatigue(g, unit, -2 * recovery)
+        march.recover(unit)
         unit["cohesion"] = min(100, round(unit["cohesion"] + .55 * recovery, 2))
         unit["morale"] = min(100, round(unit["morale"] + .12 * recovery, 2))
     elif order["type"] == "defend":
@@ -613,6 +614,8 @@ def combat_modifiers(u, terrain, defending):
         factors[order["type"]] = 1.12 if order["type"] == "attack" else .8
     if order["stance"] != "balanced":
         factors[order["stance"]] = 1.12 if order["stance"] == "aggressive" else .87
+    if u.get("straggling"):
+        factors["stragglers"] = 1 - u["straggling"] / 100
     if u.get("fatigue"):
         factors["fatigue"] = 1 - .003 * u["fatigue"]
     if u.get("supply", 100) < 100:
@@ -966,7 +969,12 @@ def battlefield(g,side,network=None):
         e=engagement_of(g,u["id"])
         detail["engaged"]=bool(e);detail["engagement_hex"]=e["hex"][:] if e else None
         if u["order"]["path"]:
-            detail["step_ticks"] = edge_cost(tiles, roads, pos(u), tuple(u["order"]["path"][0]), road_ticks(g, u))
+            order = u["order"]
+            target = tuple(order["path"][0])
+            cost = edge_cost(tiles, roads, pos(u), target, road_ticks(g, u))
+            if sc.get("endurance") and regular(u):
+                cost = order.get("step_work", march.work(cost, u["fatigue"], order.get("forced", False), tiles[target]["terrain"] == "ford"))
+            detail["step_ticks"] = cost
         own.append(detail)
     vis=visibility(g,side)
     objectives=[]
@@ -1008,7 +1016,7 @@ def observation(g,side):
     return {**battlefield(g,side), "version":VERSION, "side":side,
             "replay_turn":g["replay"][side][0]["turn"] if g.get("replay", {}).get(side) else None,
             "phase":g["phase"],"committed":dict(g["committed"]),
-            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end","rally","column_ticks") if k in sc},
+            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end","rally","column_ticks","endurance") if k in sc},
             "battles":[{k:copy.deepcopy(v) for k,v in entry.items() if k!="sides"}
                        for entry in g["events"] if side in entry["sides"] and entry["kind"] in ("combat", "battle")][-300:],
             "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],

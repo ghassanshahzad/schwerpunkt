@@ -130,6 +130,14 @@
     document.querySelector(".breakout button").click();
     for (let i=0;i<100 && !menu.open;i++) await new Promise(r=>setTimeout(r,25));
     assert(menu.open && $("intent").value === "exit" && preview.size === 2, "group exit");
+    assert(!$("pace-choice").hidden && $("constraints").innerText.includes("Shared road"), "column warning");
+    const ordinary = preview.get("A-Hoh").minutes;
+    $("march-pace").value = "forced";
+    $("march-pace").onchange();
+    assert(preview.get("A-Hoh").minutes < ordinary && preview.get("A-Hoh").straggling > 0, "forced pace");
+    $("march-pace").value = "ordinary";
+    $("march-pace").onchange();
+    assert($("intent").value === "exit" && preview.get("A-Hoh").minutes === ordinary, "restore pace");
     $("stances").querySelector("button").click();
     for(let i=0;i<100 && busy;i++) await new Promise(r=>setTimeout(r,25));
     assert(formations().every(u=>u.order.type==="exit"), "exit order");

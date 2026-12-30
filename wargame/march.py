@@ -1,9 +1,15 @@
 """Optional campaign march rules. Only friendly columns share a road queue."""
-from . import engine as rules
+from math import ceil
+
+from . import campaign, engine as rules
 
 
 def validate(game, roads):
-    gap = game["scenario"].get("column_ticks", 0)
+    sc = game["scenario"]
+    if (type(sc.get("endurance", False)) is not bool
+            or (sc.get("endurance") and sc["tick_minutes"] != 30)):
+        raise rules.RuleError("Endurance needs half-hour intervals.")
+    gap = sc.get("column_ticks", 0)
     if type(gap) is not int or gap < 0:
         raise rules.RuleError("Invalid column interval.")
     records = game.get("traffic", [])
@@ -20,7 +26,16 @@ def validate(game, roads):
             raise rules.RuleError("Invalid road interval.")
         seen.add((side, a, b))
     for unit in game["units"].values():
-        wait = unit["order"].get("column_wait", 0)
+        order = unit["order"]
+        check_pace(game, unit, order["type"], order.get("forced", False))
+        missing = unit.get("straggling", 0)
+        if (type(missing) not in (float,int) or not 0 <= missing <= 25
+                or (missing and (not sc.get("endurance") or not rules.regular(unit)))):
+            raise rules.RuleError("Invalid straggler count.")
+        if "step_work" in order and (not sc.get("endurance") or not order["path"]
+                or type(order["step_work"]) is not int or not 2 <= order["step_work"] <= 10):
+            raise rules.RuleError("Invalid march workload.")
+        wait = order.get("column_wait", 0)
         if type(wait) is not int or wait < 0 or (wait and not gap):
             raise rules.RuleError("Invalid column wait.")
 
@@ -69,3 +84,63 @@ def moved(game, unit, dest, roads):
     if key:
         game["traffic"].append([unit["side"], list(rules.pos(unit)), list(dest), gap - 1])
     unit["order"].pop("column_wait", None)
+
+def check_pace(game, unit, kind, forced):
+    if type(forced) is not bool or (forced and (
+            not game["scenario"].get("endurance") or not rules.regular(unit)
+            or kind not in ("march", "attack", "probe", "withdraw", "exit"))):
+        raise rules.RuleError("A forced march requires a combat formation and a movement order.")
+
+
+def work(base, fatigue, forced, crossing):
+    """Lock the workload on departure. River work cannot be hurried."""
+    penalty = int(fatigue >= 60) + int(fatigue >= 85)
+    return max(2, base + penalty - int(forced and not crossing))
+
+
+def exert(unit, forced, ticks):
+    # Percentage of surviving strength still on the road. Combat losses
+    # reduce both the present troops and this pool proportionally.
+    fatigue = unit["fatigue"]
+    spent = ticks if forced else max(0, ticks - max(0, ceil(60 - fatigue)))
+    if spent:
+        unit["straggling"] = min(25, unit.get("straggling", 0) + .5 * spent)
+    unit["fatigue"] = min(100, fatigue + ticks * (2 if forced else 1))
+
+
+def recover(unit):
+    if unit.get("straggling") and unit.get("in_supply", True):
+        unit["straggling"] = max(0, unit["straggling"] - 1)
+
+
+def estimate(game, unit, order, tiles, roads, wait):
+    """Unopposed timetable. Same costs, light changes and effort as resolution."""
+    previous = end = rules.pos(unit)
+    repairs = rules.bridges.repairs(game, unit["side"])
+    delays = []
+    elapsed = wait + int(order["type"] == "exit" and not order["path"])
+    managed = game["scenario"].get("endurance") and rules.regular(unit)
+    limit = game["scenario"]["turn_hours"] * 60 // game["scenario"]["tick_minutes"]
+    projected = unit.copy()
+    forced = order.get("forced", False)
+    for step in order["path"]:
+        dest = tuple(step)
+        if dest in repairs:
+            done = campaign.elapsed(game, repairs.pop(dest), elapsed)
+            projected["fatigue"] = min(100, projected["fatigue"] + done - elapsed)
+            elapsed = done
+            delays.append(list(dest))
+        effort = rules.edge_cost(tiles, roads, previous, dest, rules.road_ticks(game, unit))
+        if managed:
+            effort = work(effort, projected["fatigue"], forced, tiles[dest]["terrain"] == "ford")
+        done = campaign.elapsed(game, effort, elapsed)
+        if managed:
+            exert(projected, forced, done - elapsed)
+        elapsed = done
+        if elapsed <= limit:
+            end = dest
+        previous = dest
+    forecast = {}
+    if managed and order["path"]:
+        forecast.update(fatigue=projected["fatigue"], straggling=projected.get("straggling", 0))
+    return elapsed, list(end), delays, forecast

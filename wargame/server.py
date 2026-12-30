@@ -87,7 +87,7 @@ class Session:
                 g["scenario"]["supply"] = copy.deepcopy(old["scenario"]["supply"])
                 if g["scenario"] == old["scenario"]:
                     supply.Network(g).deliver(g, initial=True)
-            for option in ("cavalry_road_ticks", "early_end", "rally", "column_ticks"):
+            for option in ("cavalry_road_ticks", "early_end", "rally", "column_ticks", "endurance"):
                 if option in old["scenario"]:
                     g["scenario"].setdefault(option, old["scenario"][option])
             # A pre-train save cannot reconstruct past deliveries or move

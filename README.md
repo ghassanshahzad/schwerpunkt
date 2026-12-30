@@ -111,6 +111,24 @@ Select a formation for its movement details. At full-map zoom, exits
 and objectives have priority over small place names. Hover a hex for
 its name or zoom in for counter identifiers.
 
+### Spending strength on speed
+
+Choose **March pace** in the Ulm order dialog. Compare both timetables
+before picking a stance. A forced march saves one work interval per
+overland hex, down to a minimum of two. It cannot hasten a crossing,
+bridge work or exit passage. Riding along a good road already hits
+the minimum. Move at ordinary pace when forcing saves no time.
+
+- At 60 fatigue add one interval to the next step. At 85 add another.
+  Step costs are fixed on departure. At night each interval takes an hour.
+- Ordinary movement adds two fatigue per hour. From 60 fatigue, 1% of
+  surviving strength falls behind per hour of marching. Forcing costs
+  four fatigue and 1% straggling per hour from the start. The cap is 25%.
+- Stragglers reduce combat power. **Hold** with a live supply link
+  brings back two percentage points per hour. Anyone still behind at
+  exit is lost to the operation, reducing both breakout and preservation.
+  Queues, enemy control and fighting may change the forecast.
+
 ### Danube bridges
 
 Check **Bridges** in Objectives for the last report on each span. Select
@@ -546,6 +564,24 @@ Compare **guard** and **cut** against `--doctrine forward` and
 which bridge the first reinforcements use, whether the garrison still
 has supply at dusk, and how many divisions pass before interception.
 Try **stand** to isolate the cost of keeping the garrison another day.
+
+With endurance enabled, a separate check on seeds **2130–2132** gave
+the following mean French margins in VP. Positive numbers favour France.
+Each cell contains three games. Opponents used ordinary movement.
+
+| Austrian orders | Forward | Depth | Interior | Offensive |
+| --- | ---: | ---: | ---: | ---: |
+| West | +23.0 | +20.2 | −1.8 | −26.4 |
+| Guard | −1.2 | −41.1 | +15.2 | −6.4 |
+| Cut | +45.1 | −7.0 | −7.0 | −40.0 |
+| Stand | +50.4 | −29.4 | −1.6 | −40.0 |
+| Split-cut | +54.6 | +1.7 | +33.2 | −86.0 |
+
+Guard and cut changed rank against different opponents. The immediate
+east and split rushes still lost all 12 games each. France won 33 of
+48 unrestricted pairings. Of all 132 games, 67 ended before turn 11.
+A human can adjust orders or force a march. The small samples test
+specific decisions and leave overall balance open.
 
 Run `python3 -m tests.operational_trials --scenario veyr --openings --seeds 2`
 to compare a centre push with and without a sally. Four mobile formations

@@ -73,6 +73,14 @@ train. A flag or stored supplies alone do not qualify. `endings.bounds`
 credits settled points to their respective sides and gives each upper
 bound the benefit of all future trains.
 
+Scenarios with `endurance: true` use half-hour ticks. A regular movement
+packet can specify `forced: true`. Preview with `compare_pace: true`
+to receive an additional `forced_estimate`. The forecast uses friendly
+bridge knowledge and excludes traffic. Resolution stores `step_work`
+until the step finishes. `straggling` is a percentage of surviving
+strength, deducted permanently only at departure. It cannot increase
+the strength ceiling used in early endings.
+
 ## Bridges
 
 `wargame/bridges.py` handles a scenario's optional `bridges` object with

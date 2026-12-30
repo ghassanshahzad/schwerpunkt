@@ -260,6 +260,12 @@ function renderDetail(){
     panel.append(node("div", "Mounted · " + minutes + " min per road hex by day. Normal crossing times.", "muted"));
   }
   if (u.command_delay) panel.append(node("div", "New movement orders +" + u.command_delay * state.scenario.tick_minutes + " min", "delay"));
+  if (state.scenario.endurance && !["army","corps"].includes(u.kind)) {
+    const missing = u.straggling || 0;
+    panel.append(node("div", (u.order.forced ? "Forced march · " : "") + missing +
+      "% straggling" + (missing ? " · Hold with supply to regroup before combat or exit." :
+      u.fatigue >= 60 ? " · Fatigue slows the next step." : ""), missing || u.fatigue >= 60 ? "delay" : "muted"));
+  }
   if (u.order.command_wait) panel.append(node("div", "Awaiting orders · " + u.order.command_wait * state.scenario.tick_minutes + " min"));
   metric(panel,"Strength",u.strength,u.max_strength);metric(panel,"Cohesion",u.cohesion);metric(panel,"Morale",u.morale);
   metric(panel, "Fatigue", u.fatigue ?? 0);
@@ -992,107 +998,122 @@ async function plan(tile, plotExit = false) {
     if (alreadyThere.length && !canExit) {
       throw Error(alreadyThere.map(u => u.name).join(", ") + " already at destination. Remove from group or choose another hex.");
     }
-    const routes = await Promise.all(units.map(u => json("/api/preview", {
-      side: state.side, order: {unit_id: u.id, type: alreadyThere.includes(u) ? "exit" : u.condition ? "withdraw" : "march", target, via: alreadyThere.includes(u) ? undefined : via || undefined}
+    const normal = await Promise.all(units.map(u => json("/api/preview", {
+      side: state.side, order: {unit_id: u.id, compare_pace: true, type: alreadyThere.includes(u) ? "exit" : u.condition ? "withdraw" : "march", target, via: alreadyThere.includes(u) ? undefined : via || undefined}
     })));
     if (state !== current || waypoint !== via || !canEdit() || selection !== [...group].join() || menu.open) return;
-    preview = new Map(units.map((u, i) => [u.id, routes[i]]));
-    $("destination").textContent = units.length + " formation(s) → " + (exitRoad ? exitRoad.name + " " : "") + target.join(",");
-    $("estimate").replaceChildren(node("div", "Earliest arrival · clear passage"));
-    if (state.clock?.night) $("estimate").append(node("p","Night · Half pace, shorter sight, normal fatigue per hour. Estimate includes dawn.", "delay"));
-    if (state.rules.control_delay_ticks) {
-      const minutes = state.rules.control_delay_ticks * state.scenario.tick_minutes;
-      $("estimate").append(node("p", "Moving between two hexes controlled by the same enemy division adds " + minutes + " min. Withdraw is exempt.", "muted"));
-    }
-    for (const u of units) {
-      const route = preview.get(u.id);
-      const eta = u.engaged ? "in contact" : route.minutes / 60 + " h · turn end " + route.end.join(",");
-      $("estimate").append(node("div", u.name + " · " + eta));
-    }
-    const timing = $("attack-time");
-    timing.replaceChildren(new Option("As ready", ""));
-    const tick = state.scenario.tick_minutes;
-    const first = Math.max(...routes.map(route => route.minutes / tick));
-    const last = state.scenario.turn_hours * 60 / tick;
-    if (!units.some(u => u.engaged)) {
-      for (let i = first; i <= last; i++) timing.add(new Option(turnTime(i), i));
-    }
-    if (units.length > 1 && timing.options.length > 1) timing.selectedIndex = 1;
-    const reasons = [];
-    const traffic = columnWarning(preview);
-    if (traffic) reasons.push(traffic);
-    if (canExit && mission.passage_ticks) reasons.push("Exit requires another " + mission.passage_ticks * tick / 60 + " h on the road per formation, one at a time. Replacing an order resets passage.");
-    if (via) reasons.push("Via " + via.join(",") + ".");
-    const slots = state.rules.stack_limit_divisions;
-    const regular = u => !["army","corps"].includes(u.kind) && u.strength > 0;
-    const present = state.units.filter(u => regular(u) && u.q === tile.q && u.r === tile.r).length;
-    if (present + units.filter(regular).length > slots) reasons.push("Only " + slots + " formations can occupy the destination. Excess arrivals wait for space.");
-    for (const u of units) {
-      if (["army","corps"].includes(u.kind)) reasons.push(u.name + " is an HQ. Remove it to attack.");
-      else if (u.engaged) reasons.push(u.name + " must break contact before scheduling an attack.");
-      else if (preview.get(u.id).minutes > last * tick) reasons.push(u.name + " cannot arrive this turn. As ready continues next turn.");
-      for (const site of preview.get(u.id).repairs || []) {
-        const action = ["army","corps"].includes(u.kind) ? "HQ must wait for troops to repair" : "Estimate includes reported repairs at";
-        reasons.push(u.name + " · " + action + " " + site.join(",") + ".");
+    const pace = $("march-pace");
+    $("pace-choice").hidden = !normal.some(r => r.forced_estimate) || units.some(u => ["army","corps"].includes(u.kind));
+    pace.value = "ordinary";
+    function renderPlan(intentChoice) {
+      const forced = pace.value === "forced";
+      const routes = forced ? normal.map(r => ({...r, ...r.forced_estimate})) : normal;
+      preview = new Map(units.map((u, i) => [u.id, routes[i]]));
+      $("destination").textContent = units.length + " formation(s) → " + (exitRoad ? exitRoad.name + " " : "") + target.join(",");
+      $("estimate").replaceChildren(node("div", "Earliest arrival · clear passage"));
+      if (state.clock?.night) $("estimate").append(node("p","Night · Half pace and shorter sight. Estimate includes dawn.", "delay"));
+      if (!$("pace-choice").hidden) $("estimate").append(node("p", forced
+        ? "Faster overland. Double fatigue and 1% straggling per hour. Stragglers miss combat and stay behind on exit."
+        : "Pace slows at 60 and 85 fatigue. From 60, 1% straggle each hour. Hold in supply to regroup.", forced ? "delay" : "muted"));
+      if (state.rules.control_delay_ticks) {
+        const minutes = state.rules.control_delay_ticks * state.scenario.tick_minutes;
+        $("estimate").append(node("p", "Moving between two hexes controlled by the same enemy division adds " + minutes + " min. Withdraw is exempt.", "muted"));
       }
-      for (const step of preview.get(u.id).blocked || []) {
-        reasons.push(u.name + " · full stack at " + step.join(",") + ". Arrival assumes it clears. Shift-click a different waypoint to detour.");
+      for (const u of units) {
+        const route = preview.get(u.id);
+        const eta = u.engaged ? "in contact" : route.minutes / 60 + " h · turn end " + route.end.join(",");
+        const effort = route.fatigue == null || u.engaged ? "" : " · fatigue " + Math.round(route.fatigue) + " · " + route.straggling + "% behind";
+        $("estimate").append(node("div", u.name + " · " + eta + effort));
       }
-      if (u.command_delay) reasons.push(u.name + " · HQ delay " + u.command_delay * tick + " min included.");
-      if (u.cooldown > 1) reasons.push(u.name + " · recovery adds " + (u.cooldown - 1) * tick + " min.");
-    }
-    $("constraints").textContent = reasons.join(" ");
-    const intent = $("intent");
-    intent.replaceChildren();
-    for (const option of $("order-type").options) {
-      if (!alreadyThere.length && !option.disabled && !["hold","defend"].includes(option.value)) intent.add(new Option(option.text, option.value));
-    }
-    if (canExit) intent.add(new Option("Exit map", "exit"));
-    intent.value = plotExit || alreadyThere.length ? "exit" : units.some(u=>u.condition) ? "withdraw" : stationary() ? "march" : $("order-type").value;
-    intent.onchange();
-    $("stances").replaceChildren();
-    for (const stance of state.rules.stances) {
-      const button = node("button", title(stance));
-      button.title = help[stance];
-      button.onclick = () => {
+      const timing = $("attack-time");
+      timing.replaceChildren(new Option("As ready", ""));
+      const tick = state.scenario.tick_minutes;
+      const first = Math.max(...routes.map(route => route.minutes / tick));
+      const last = state.scenario.turn_hours * 60 / tick;
+      if (!units.some(u => u.engaged)) {
+        for (let i = first; i <= last; i++) timing.add(new Option(turnTime(i), i));
+      }
+      if (units.length > 1 && timing.options.length > 1) timing.selectedIndex = 1;
+      const reasons = [];
+      const traffic = columnWarning(preview);
+      if (traffic) reasons.push(traffic);
+      if (canExit && mission.passage_ticks) reasons.push("Exit requires another " + mission.passage_ticks * tick / 60 + " h on the road per formation, one at a time. Replacing an order resets passage.");
+      if (via) reasons.push("Via " + via.join(",") + ".");
+      const slots = state.rules.stack_limit_divisions;
+      const regular = u => !["army","corps"].includes(u.kind) && u.strength > 0;
+      const present = state.units.filter(u => regular(u) && u.q === tile.q && u.r === tile.r).length;
+      if (present + units.filter(regular).length > slots) reasons.push("Only " + slots + " formations can occupy the destination. Excess arrivals wait for space.");
+      for (const u of units) {
+        if (["army","corps"].includes(u.kind)) reasons.push(u.name + " is an HQ. Remove it to attack.");
+        else if (u.engaged) reasons.push(u.name + " must break contact before scheduling an attack.");
+        else if (preview.get(u.id).minutes > last * tick) reasons.push(u.name + " cannot arrive this turn. As ready continues next turn.");
+        for (const site of preview.get(u.id).repairs || []) {
+          const action = ["army","corps"].includes(u.kind) ? "HQ must wait for troops to repair" : "Estimate includes reported repairs at";
+          reasons.push(u.name + " · " + action + " " + site.join(",") + ".");
+        }
+        for (const step of preview.get(u.id).blocked || []) {
+          reasons.push(u.name + " · full stack at " + step.join(",") + ". Arrival assumes it clears. Shift-click a different waypoint to detour.");
+        }
+        if (u.command_delay) reasons.push(u.name + " · HQ delay " + u.command_delay * tick + " min included.");
+        if (u.cooldown > 1) reasons.push(u.name + " · recovery adds " + (u.cooldown - 1) * tick + " min.");
+      }
+      $("constraints").textContent = reasons.join(" ");
+      const intent = $("intent");
+      intent.replaceChildren();
+      for (const option of $("order-type").options) {
+        if (!alreadyThere.length && !option.disabled && !["hold","defend"].includes(option.value)) intent.add(new Option(option.text, option.value));
+      }
+      if (canExit) intent.add(new Option("Exit map", "exit"));
+      intent.value = plotExit || alreadyThere.length ? "exit" : units.some(u=>u.condition) ? "withdraw" : stationary() ? "march" : $("order-type").value;
+      if (intentChoice) intent.value = intentChoice;
+      intent.onchange();
+      $("stances").replaceChildren();
+      for (const stance of state.rules.stances) {
+        const button = node("button", title(stance));
+        button.title = help[stance];
+        button.onclick = () => {
+          menu.close();
+          issueGroup(units.map(u => {
+            const order = {unit_id: u.id, type: intent.value, target, stance, path: preview.get(u.id).path};
+            if (forced && order.path.length) order.forced = true;
+            if (intent.value === "attack" && timing.value) order.attack_tick = Number(timing.value);
+            return order;
+          }));
+        };
+        $("stances").append(button);
+      }
+      $("approaches").hidden = forced || !!alreadyThere.length || units.length !== 2 || units.some(u => !regular(u) || u.engaged || u.condition);
+      $("approaches").onclick = () => {
         menu.close();
-        issueGroup(units.map(u => {
-          const order = {unit_id: u.id, type: intent.value, target, stance, path: preview.get(u.id).path};
-          if (intent.value === "attack" && timing.value) order.attack_tick = Number(timing.value);
-          return order;
-        }));
+        openDraft({target, units:units.map(u => u.id)});
       };
-      $("stances").append(button);
-    }
-    $("approaches").hidden = !!alreadyThere.length || units.length !== 2 || units.some(u => !regular(u) || u.engaged || u.condition);
-    $("approaches").onclick = () => {
-      menu.close();
-      openDraft({target, units:units.map(u => u.id)});
-    };
-    const relief = $("relief");
-    relief.replaceChildren();
-    if (units.length === 1 && regular(unit) && !unit.engaged && !via &&
-        routes[0].path.length === 1 && present) {
-      const partners = state.units.filter(u => regular(u) && u.q === tile.q && u.r === tile.r &&
-        !u.engaged && ["hold","defend"].includes(u.order.type));
-      if (partners.length) {
-        relief.append(node("strong", "Rotate with a neighbour"),
-          node("p", "Issues two opposite marches. Both pay travel time and leave prepared defences. Contact can interrupt relief.", "muted"));
-        for (const partner of partners) {
-          const button = node("button", partner.name + " · cohesion " + Math.round(partner.cohesion) +
-            " · fatigue " + Math.round(partner.fatigue));
-          button.onclick = () => {
-            menu.close();
-            issueGroup([
-              {unit_id:unit.id, type:"march", target, path:[target]},
-              {unit_id:partner.id, type:"march", target:[unit.q,unit.r], path:[[unit.q,unit.r]]}
-            ]);
-          };
-          relief.append(button);
+      const relief = $("relief");
+      relief.replaceChildren();
+      if (!forced && units.length === 1 && regular(unit) && !unit.engaged && !via &&
+          routes[0].path.length === 1 && present) {
+        const partners = state.units.filter(u => regular(u) && u.q === tile.q && u.r === tile.r &&
+          !u.engaged && ["hold","defend"].includes(u.order.type));
+        if (partners.length) {
+          relief.append(node("strong", "Rotate with a neighbour"),
+            node("p", "Issues two opposite marches. Both pay travel time and leave prepared defences. Contact can interrupt relief.", "muted"));
+          for (const partner of partners) {
+            const button = node("button", partner.name + " · cohesion " + Math.round(partner.cohesion) +
+              " · fatigue " + Math.round(partner.fatigue));
+            button.onclick = () => {
+              menu.close();
+              issueGroup([
+                {unit_id:unit.id, type:"march", target, path:[target]},
+                {unit_id:partner.id, type:"march", target:[unit.q,unit.r], path:[[unit.q,unit.r]]}
+              ]);
+            };
+            relief.append(button);
+          }
         }
       }
+      draw();
     }
-    draw();
+    pace.onchange = () => renderPlan($("intent").value);
+    renderPlan();
     menu.showModal();
   } catch (error) {
     setStatus(error.message, true);

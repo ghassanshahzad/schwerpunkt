@@ -63,3 +63,60 @@ class ColumnTests(unittest.TestCase):
             g["traffic"] = [record]
             with self.assertRaises(e.RuleError):
                 e.validate_state(g)
+
+
+class EnduranceTests(unittest.TestCase):
+    def test_forced_night_and_elapsed_schedule(self):
+        g = column()
+        g["scenario"].update(endurance=True, start="1805-10-11T18:00", turn_hours=12)
+        u = g["units"]["B"]
+        u.update(fatigue=58)
+        data = dict(type="attack", unit_id="B", target=[3,2], compare_pace=True)
+        result = e.preview_route(g,"blue",data)
+        self.assertEqual(result["minutes"], (6 + 8) * 30)
+        plan = result["forced_estimate"]
+        self.assertEqual(plan["minutes"], (4 + 6) * 30)
+        with self.assertRaises(e.RuleError):
+            e.submit_orders(g, "blue", [dict(data, forced=True, attack_tick=9)])
+        e.submit_orders(g, "blue", [dict(data, forced=True, attack_tick=10)])
+        resolve(g)
+        frame = next(f for f in g["replay"]["blue"] if e.pos(f["units"][0]) == (3,2))
+        self.assertEqual(frame["tick"], 10)
+        for field in ("fatigue","straggling"):
+            self.assertEqual(frame["units"][0][field], plan[field])
+        self.assertEqual(u["straggling"], 0)
+
+    def test_forced_steps_persist_through_save_and_dawn(self):
+        g = column()
+        g["scenario"].update(endurance=True, turn_hours=1)
+        u = g["units"]["B"]
+        u.update(fatigue=59)
+        order(g,"blue","B",(2,2))
+        resolve(g)
+        self.assertEqual(u["order"]["step_work"],3)
+        g = json.loads(json.dumps(g))
+        e.validate_state(g)
+        resolve(g)
+        self.assertEqual(e.pos(g["replay"]["blue"][1]["units"][0]), (2,2))
+
+    def test_exit_only_counts_present_strength(self):
+        from tests.test_breakout import escape
+        g = escape()
+        g["scenario"]["endurance"] = True
+        u = g["units"]["R"]
+        u.update(straggling=10,in_supply=False)
+        e.rest_or_prepare(g,u)
+        self.assertEqual(u["straggling"],10)
+        self.assertEqual(e.combat_modifiers(u,"plain",False)["stragglers"], .9)
+        order(g,"red","R",(4,2),"exit")
+        resolve(g)
+        self.assertEqual(g["escaped"]["R"]["strength"],67.5)
+        self.assertEqual(e.scores(g)["red"]["breakout"],54)
+
+    def test_ordinary_maps_and_non_marches_reject_forcing(self):
+        g = column()
+        with self.assertRaises(e.RuleError):
+            e.submit_orders(g,"blue",[dict(unit_id="B",type="march",forced=True,target=[2,2])])
+        g["scenario"]["endurance"] = True
+        with self.assertRaises(e.RuleError):
+            e.submit_orders(g,"blue",[dict(unit_id="B",type="defend",forced=True)])

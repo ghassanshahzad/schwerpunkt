@@ -73,7 +73,7 @@ dialog label {display:flex;align-items:center;justify-content:space-between}
   .topbar,footer {flex:none}
   .map-toolbar,.legend {flex-wrap:wrap}
 }
-#timing[hidden] {display:none}
+#timing[hidden], #pace-choice[hidden] {display:none}
 #timing {margin-top:8px}
 #dispatch {width:min(760px,95vw);margin:auto;max-height:85dvh;overflow:auto}
 #dispatch form {float:right}

@@ -11,6 +11,7 @@
   "early_end": true,
   "rally": true,
   "column_ticks": 5,
+  "endurance": true,
   "relief": {
     "kind": "train",
     "side": "red",
