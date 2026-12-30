@@ -9,6 +9,7 @@ from wargame import engine as e, operations
 
 ROOT = Path(__file__).resolve().parents[1]
 STYLES = operations.DOCTRINES
+DANUBE_OPENINGS = ("garrison", "fall-back", "storm", "turn-east")
 ULM_OPENINGS = ("west", "east", "split", "guard", "cut", "split-cut", "stand")
 
 
@@ -33,6 +34,21 @@ def hook_orders(game):
 
 
 def opening_orders(game, side, opening):
+    if opening == "garrison" and side == "red":
+        return ([dict(type="defend",unit_id=u["id"]) for u in game["units"].values()
+                 if u["side"] == side and e.regular(u)] if game["turn"] == 1 else [])
+    if opening == "fall-back" and side == "red" and game["turn"] <= 2:
+        posts = {"A-Lou":[14,13], "A-Ker":[12,17], "A-Gyu":[14,10], "A-Got":[21,16],
+                 "A-Hoh":[2,17], "A-Kle":[21,16], "A-Fer":[17,6]}
+        return ([dict(type="march",unit_id=u,target=t) for u,t in posts.items()]
+                if game["turn"] == 1 else [])
+    if opening in ("storm", "turn-east") and side == "blue" and game["turn"] <= 2:
+        if game["turn"] == 2:
+            return []
+        western = [[3,9],[3,9],[8,10],[8,10],[17,6],[3,9],[3,9]]
+        eastern = [[3,9],[8,10],[8,10],[17,6],[14,13],[14,13],[21,16]]
+        return [dict(type="attack",unit_id="F-"+uid,target=t) for uid,t in zip(
+                ("Dup","Loi","Mal","Kle","Gaz","Oud","Suc"), western if opening == "storm" else eastern)]
     if opening in ("guard", "cut", "split-cut", "stand") and side == "red":
         # Hold Ulm for one or three deadlines. Cut the Elchingen bridge
         # with a second detachment, then send it west if still free.
@@ -132,9 +148,9 @@ def trial(scenario, seed, blue, red, opening="free"):
 def cases(name, opening, seed):
     scenario = e.load_scenario(ROOT / "scenarios" / (name + ".json"))
     for blue, red in product(STYLES, repeat=2):
-        if opening in ("dig", *ULM_OPENINGS, "siege") and red != "interior":
+        if opening in ("dig", *ULM_OPENINGS, "siege", "garrison", "fall-back") and red != "interior":
             continue
-        if opening in ("hook", "centre", "sally") and blue != "offensive":
+        if opening in ("hook", "centre", "sally", "storm", "turn-east") and blue != "offensive":
             continue
         yield trial(scenario, seed, blue, red, opening)
 
@@ -144,18 +160,20 @@ def main():
     parser.add_argument("--seeds", type=int, default=1, help="Number of consecutive seeds")
     parser.add_argument("--first-seed", type=int, default=1, help="First seed in the block")
     parser.add_argument("--json", type=Path, help="Write one record per game to a new JSON file")
-    parser.add_argument("--scenario", choices=("long-hook", "crossroads", "veyr", "ulm"))
-    parser.add_argument("--openings", action="store_true", help="Also test fixed Veyr or Ulm openings")
+    parser.add_argument("--scenario", choices=("long-hook", "crossroads", "veyr", "ulm", "danube"))
+    parser.add_argument("--openings", action="store_true", help="Also test fixed openings for Veyr and both Ulm maps")
     args = parser.parse_args()
     if args.seeds < 1:
         parser.error("Use a positive number of seeds.")
     results = []
     runs = [("long-hook", "dig"), ("long-hook", "hook"),
             ("long-hook", "free"), ("crossroads", "free"), ("veyr", "free")]
-    if args.scenario == "ulm":
-        runs.append(("ulm", "free"))
+    if args.scenario in ("ulm", "danube"):
+        runs.append((args.scenario, "free"))
     if args.openings:
         runs.extend(("veyr", opening) for opening in ("centre", "sally", "siege"))
+        if args.scenario == "danube":
+            runs.extend(("danube", opening) for opening in DANUBE_OPENINGS)
         if args.scenario == "ulm":
             runs.extend(("ulm", opening) for opening in ULM_OPENINGS)
     for name, opening in runs:

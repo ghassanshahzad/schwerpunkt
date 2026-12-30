@@ -105,6 +105,11 @@ def validate_relief(game):
             or any(type(t) is not int or not 1 <= t <= sc["max_turns"] for t in turns)
             or turns != sorted(set(turns))):
         raise rules.RuleError("Invalid relief schedule.")
+    if "posts" in mission:
+        posts = mission["posts"]
+        if (not isinstance(posts, list) or len(posts) != len(turns) or posts[0] != mission["target"]
+                or any(rules.point(p) not in {rules.pos(o) for o in sc["objectives"]} for p in posts)):
+            raise rules.RuleError("Each deadline needs an objective starting with the first target.")
     history = game.setdefault("deliveries", [])
     resolved = game["phase"] == "ended" and game.get("outcome", {}).get("reason") != "concession"
     through = game["turn"] if resolved else game["turn"] - 1
@@ -113,9 +118,16 @@ def validate_relief(game):
         raise rules.RuleError("Invalid relief history.")
 
 
+def next_mission(schedule, turn):
+    if not schedule or "posts" not in schedule:
+        return schedule
+    index = next((i for i, t in enumerate(schedule["turns"]) if t >= turn), -1)
+    return dict(schedule, target=schedule["posts"][index])
+
+
 def check_relief(game):
     """Called once at the final interval, after normal supply delivery."""
-    mission = game["scenario"].get("relief")
+    mission = next_mission(game["scenario"].get("relief"), game["turn"])
     if not mission or game["turn"] not in mission["turns"]:
         return
     target, side = tuple(mission["target"]), mission["side"]

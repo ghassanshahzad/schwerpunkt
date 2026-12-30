@@ -185,6 +185,31 @@
     $("confirm-concede").click();
     for(let i=0;i<100 && state.phase!=="ended";i++) await new Promise(r=>setTimeout(r,25));
     assert(state.outcome?.winner==="red" && $("auto").hidden && $("results").innerText.includes("wins"),"concession outcome");
+    await $("reset").onclick();
+    $("game-map").value = "danube";
+    $("game-map").onchange();
+    $("game-side").value = "red";
+    await $("game-start").onclick();
+    const ledger = () => document.querySelector(".delivery");
+    assert(state.scenario.id === "danube" && !state.evacuation, "wide map");
+    assert(ledger().querySelectorAll(".depot-line button").length === 3, "three depot deadlines");
+    ledger().querySelectorAll(".depot-line button")[2].click();
+    fitMap();
+    selectUnit("A-Hoh");
+    await plan(tiles.get("2,17"));
+    $("march-pace").value="forced";
+    $("march-pace").onchange();
+    $("stances").querySelector("button").click();
+    for(let i=0;i<100 && busy;i++) await new Promise(r=>setTimeout(r,25));
+    assert(selectedUnit().order.forced, "forced march submitted");
+    for (let t=1;t<=3;t++) {
+      await json("/api/commit",{side:"blue"});
+      await mutate("/api/commit",{});
+      exitReplay();
+    }
+    assert(ledger().innerText.includes("T3 Sent") && !ledger().innerText.includes("T7 Sent"),"moving checkpoint");
+    assert(document.body.scrollHeight<=innerHeight && document.body.scrollWidth<=innerWidth,"wide map page overflow");
+    stats.depots = state.deliveries;
     await fetch("/check/"+encodeURIComponent("PASS "+JSON.stringify(stats)));
   }catch(e){await fetch("/check/"+encodeURIComponent("FAIL "+e.message+" "+e.stack))}
 })();

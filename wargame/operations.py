@@ -292,3 +292,14 @@ def corridor_gap(game, view, mission):
     # No reported obstacle. Send a formation ahead along the route.
     visible = set(map(tuple, view["visible_hexes"]))
     return next((p for p in path if p not in visible), None)
+
+def weigh_depots(view):
+    """Value the imminent train and the next distinct station in the AI's private copy."""
+    mission = view["scenario"]["relief"]
+    if "posts" not in mission:
+        return
+    due = [tuple(p) for t, p in zip(mission["turns"], mission["posts"]) if t >= view["turn"]]
+    for place in view["objectives"]:
+        p = rules.pos(place)
+        if p in due:
+            place["points"] += mission["points"] * (3 if p == due[0] else 1)

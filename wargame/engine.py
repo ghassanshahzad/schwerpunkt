@@ -1141,7 +1141,8 @@ def refresh_plans(g, doctrines=None):
         if "supply" in g["scenario"]:
             view["scenario"]["supply"] = g["scenario"]["supply"]
         if "relief" in g["scenario"]:
-            view["scenario"]["relief"] = g["scenario"]["relief"]
+            view["scenario"]["relief"] = supply.next_mission(g["scenario"]["relief"], g["turn"])
+            operations.weigh_depots(view)
         plans[side] = operations.advance_plan(view, previous, style)
 
 
@@ -1151,6 +1152,9 @@ def local_orders(g,side):
     plan = g.get("plans", {}).get(side)
     if not plan:
         plan = operations.advance_plan(obs, {}, operations.doctrine(g["seed"], side))
+    if "relief" in obs["scenario"]:
+        obs["scenario"]["relief"] = supply.next_mission(obs["scenario"]["relief"], g["turn"])
+        operations.weigh_depots(obs)
     result = list(staff_moves(g, obs))
     recovering = {u["id"] for u in obs["units"] if u.get("condition")}
     obs["units"] = [u for u in obs["units"] if u["id"] not in recovering]

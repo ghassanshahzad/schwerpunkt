@@ -1,7 +1,7 @@
 # Schwerpunkt
 
-An original operational hex-and-counter wargame with a historical Ulm
-prototype and three fictional scenarios. Both sides plan in secret, then
+An original operational hex-and-counter wargame with two experimental Ulm
+operations and three fictional scenarios. Both sides plan in secret, then
 watch twelve hours of movement and combat unfold. The Napoleonic-era
 rules and balance are experimental.
 
@@ -24,6 +24,30 @@ Click **New game** to browse scenarios, read either army's briefing and
 choose a command. **Start game** replaces the current game. Save first.
 To restore a save from another map, start that scenario and use **Load**.
 Command-line seed and doctrine settings carry over when switching maps.
+
+## Ulm · The Turning Movement
+
+**5–11 October** · Open **New game → Ulm · The Turning Movement**, or run
+`python3 run.py --scenario scenarios/danube.json --seed 1805`.
+This independent 13-turn opening covers the approach to five Danube
+crossings. Both armies stay in play. The eastern part of the map lets the
+French pursue a withdrawal toward Augsburg and Munich. Select a depot
+in Objectives to locate it.
+
+| Austria needs a supplied combat formation at | Dusk checks | Turns |
+| --- | --- | --- |
+| Ulm (3,9) | 6 and 7 October | 3, 5 |
+| Augsburg (14,13) | 8 and 9 October | 7, 9 |
+| Munich (21,16) | 10 and 11 October | 11, 13 |
+
+Each check awards 10 VP to Austria for a train sent, or 10 to France
+if missed. The six flags are worth 46 VP at the end. Preservation
+is worth up to 30 per army. There are no off-map exits. Corps have
+a three-hex reach, armies five. Each broken HQ link costs 90 minutes
+on new movement orders. See [the opening guide](DANUBE.md) for a
+paired playtest, assumptions and sources. The French eastern opening
+won all eight scripted trials on seeds 1805–1806. Testing an Austrian
+defence of the eastern crossings is the priority for this prototype.
 
 ## Ulm · October 1805
 
@@ -153,7 +177,7 @@ before bridge work was added start with the crossings open.
 
 Check the turn header for local time. Day lasts from 06:00 to 18:00.
 At night, troops march at half pace and sight is one hex shorter (minimum
-one). An hour on the road still costs two fatigue. Order previews account
+one). An ordinary march still costs two fatigue per hour. Order previews account
 for dawn and dusk. Attack times remain relative to the start of the turn.
 
 Open **Reinforcements** above the roster to see friendly arrivals and
@@ -320,7 +344,8 @@ formation can keep its own hex open. Staff counters have no such effect.
 | Crossroads | 1,7 | 16,7 | 24 hours |
 | The Long Hook | 0,7 | 17,7 | 26 hours |
 | The Relief of Veyr | 0,6 | 15,3 | 31 hours |
-| Ulm | 18,7 and 12,16 | 8,0 and 17,0 | 23 hours |
+| Ulm · October 1805 | 18,7 and 12,16 | 8,0 and 17,0 | 23 hours |
+| The Turning Movement | 9,0 and 19,0 | 24,16 and 18,18 | 41 hours |
 
 Stocks start at 100. An isolated formation loses 4 per hour and regains
 8 per hour once linked. One 12-hour turn cut off leaves 52 supply,

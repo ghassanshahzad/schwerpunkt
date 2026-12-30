@@ -395,12 +395,14 @@ function renderOperations(){
   }
   const relief = state.scenario.relief;
   if (relief) {
-    const town = state.objectives.find(o => key(o.q,o.r) === relief.target.join(","));
+    const destination = i => state.objectives.find(o => key(o.q,o.r) ===
+      (relief.posts?.[i] || relief.target).join(","));
+    const town = destination(Math.max(0, relief.turns.findIndex(t => t >= state.turn)));
     const name = state.scenario.sides[relief.side].name;
     const panel = node("div", undefined, "delivery");
     const train = relief.kind === "train";
     panel.append(node("strong", town.name + " · " + relief.points + (train ? " VP per wagon train" : " VP per delivery")),
-      node("p", name + " needs a supplied combat formation here at each deadline. " + (train
+      node("p", name + " needs a supplied combat formation " + (relief.posts ? "at each listed depot when due. " : "here at each deadline. ") + (train
         ? "An empty town or a cut supply line gives the points to the enemy."
         : "The other army scores for a failed delivery.")));
     const schedule = node("div");
@@ -409,7 +411,24 @@ function renderOperations(){
       const status = state.deliveries?.[i];
       const past = turn < state.turn || (turn === state.turn && completed);
       const label = status === true ? (train ? "Sent" : "Delivered") : status === false ? "Missed" : state.result ? "Unplayed" : past ? "Unknown" : turn === state.turn ? "Due" : "Pending";
-      schedule.append(node("span", "T" + turn + " " + label, label === "Due" ? "delay" : ""));
+      if (relief.posts) {
+        const post = destination(i);
+        if (!i || post.name !== destination(i - 1).name) {
+          const line = node("div", undefined, "depot-line");
+          const locateDepot = node("button", post.name);
+          locateDepot.title = "Locate " + post.name + " · " + post.q + "," + post.r;
+          locateDepot.onclick = () => {
+            const p = locate(post.q,post.r);
+            camera.x = canvas.clientWidth / 2 - p.x * camera.z;
+            camera.y = canvas.clientHeight / 2 - p.y * camera.z;
+            draw();
+          };
+          line.append(locateDepot);
+          schedule.append(line);
+        }
+      }
+      const line = relief.posts ? schedule.lastChild : schedule;
+      line.append(node("span", "T" + turn + " " + label, label === "Due" ? "delay" : ""));
     }
     panel.append(schedule);
     if (train) obj.prepend(panel);
