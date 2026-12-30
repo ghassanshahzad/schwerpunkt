@@ -133,7 +133,7 @@ def rejoin_order(game, view, unit, obstacles):
     routes.update(tuple(p) for p in view["scenario"]["supply"][view["side"]])
     for dest in sorted(routes - obstacles - {start}, key=lambda p: (rules.distance(start, p), p)):
         try:
-            path = rules.pathfind(game, start, dest, avoid=obstacles)
+            path = rules.pathfind(game, start, dest, avoid=obstacles, side=view["side"])
         except rules.RuleError:
             continue
         return {"unit_id": unit["id"], "type": "march", "stance": "cautious",
@@ -173,7 +173,7 @@ def reserve_order(game, view, unit, plan):
                         return {"unit_id": unit["id"], "type": "hold"}
                     continue
                 try:
-                    path = rules.pathfind(game, start, dest, avoid=unsafe)
+                    path = rules.pathfind(game, start, dest, avoid=unsafe, side=view["side"])
                 except rules.RuleError:
                     continue
                 return {"unit_id": unit["id"], "type": "march", "target": list(dest), "path": path}
@@ -208,7 +208,7 @@ def flank_route(game, first, second, target, obstacles, routes, horizon):
             if approach in obstacles or rules.distance(approach, route_for(partner)["approach"]) != 2:
                 continue
             try:
-                path = rules.pathfind(game, rules.pos(mover), approach, avoid=obstacles | {target})
+                path = rules.pathfind(game, rules.pos(mover), approach, avoid=obstacles | {target}, side=mover["side"])
                 order = {"unit_id":mover["id"], "type":"attack", "path":path + [list(target)],
                          "target":list(target)}
                 alternative = rules.preview_route(game, mover["side"], order)
@@ -240,7 +240,7 @@ def unopposed_orders(game, view, units, goals, held, obstacles):
             if rules.distance(start, target) > 2 or unit["cooldown"]:
                 continue
             try:
-                path = rules.pathfind(game, start, target, avoid=obstacles)
+                path = rules.pathfind(game, start, target, avoid=obstacles, side=view["side"])
             except rules.RuleError:
                 continue
             if len(path) > 2:
@@ -271,7 +271,7 @@ def corridor_gap(game, view, mission):
     routes = []
     for source in config[side]:
         try:
-            path = [tuple(source), *map(tuple, rules.pathfind(game, tuple(source), target))]
+            path = [tuple(source), *map(tuple, rules.pathfind(game, tuple(source), target, side=side))]
         except rules.RuleError:
             continue
         cost = sum(rules.edge_cost(tiles, roads, a, b) for a, b in zip(path, path[1:]))

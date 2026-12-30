@@ -41,6 +41,26 @@ historical sources, design estimates and a first plan for either army.
   all four towns is worth 32 VP. The two armies split another 100 VP
   based on Austrian strength saved. Preservation is worth up to 30 each.
 
+### Danube bridges
+
+Check **Bridges** in Objectives for the last report on each span. Select
+a single infantry division on either bank for **Demolish** or **Repair**.
+Both orders leave it on its bank. Demolition takes two daylight hours and
+blocks supply. Troops occupying the bridge stop the demolition. Contact
+on the bank pauses the work.
+
+An infantry or cavalry column ordered across a damaged bridge will repair
+it before crossing. HQs need a combat formation to do this. Repairs need
+five daylight hours. Work runs at half pace at night. Several divisions
+cannot speed up a single repair. A black pair of lines marks a bridge, a
+red cross marks reported damage and dashed lines mean it is out of sight.
+Route estimates include **reported** damage, which can be out of date.
+
+In the order file, use `{"unit_id":"A-Gyu","type":"demolish","target":[10,10]}`
+to damage Elchingen from its north bank. Use `repair` to reopen it without
+advancing. The crossing reports are in `crossings`. Browser saves made
+before bridge work was added start with the crossings open.
+
 ## Dated operations
 
 Check the turn header for local time. Day lasts from 06:00 to 18:00.

@@ -63,3 +63,19 @@ the last interval. No replanning is necessary between turns. The public setup na
 stakes. Only the owning side sees `evacuation` and its log. The fraction
 saved uses all assigned regular maximum strength, including pending and
 lost units. Round to tenths and give the remainder to containment.
+
+## Bridges
+
+`wargame/bridges.py` handles a scenario's optional `bridges` object with
+`sites`, `cut_ticks` and `repair_ticks`. One interval of work consumes
+one normal tick or half a tick at night. Demolition progress belongs to
+the division. Restoration progress persists on the bridge. A `demolish`
+or `repair` order requires a target next to the infantry and no path.
+Resolve arrivals and contact before work. A newly reopened bridge can
+supply troops that interval and admit traffic from the next interval.
+
+Only `bridge_reports[side]` feeds crossing reports, planning times and
+estimated links. Unknown sites have no `remaining` value. Zero means
+reported open. The transient supply cache includes blocked crossings in
+its key. Only movement, retreat, reinforcement entry and delivery consult
+the private `bridge_damage` record. Unmarked fords are unchanged.

@@ -90,7 +90,7 @@ class UlmTests(unittest.TestCase):
             self.assertTrue(stops <= roads)
             if side == "red":
                 self.assertTrue(any(o["type"] == "exit" for o in orders))
-                self.assertTrue(any(o["type"] == "defend" for o in orders))
+                self.assertTrue(any(o["type"] in ("demolish", "defend") for o in orders))
             clone = copy.deepcopy(g)
             visible = e.visibility(g, side)
             unseen = [u for u in clone["units"].values() if u["side"] != side and e.pos(u) not in visible]

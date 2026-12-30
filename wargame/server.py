@@ -83,6 +83,12 @@ class Session:
                 g["scenario"]["supply"] = copy.deepcopy(old["scenario"]["supply"])
                 if g["scenario"] == old["scenario"]:
                     supply.Network(g).deliver(g, initial=True)
+            if ("bridges" in old["scenario"] and "bridges" not in g["scenario"]
+                    and {**g["scenario"], "bridges": old["scenario"]["bridges"]} == old["scenario"]):
+                # First-edition operations only modelled intact crossings.
+                g["scenario"]["bridges"] = copy.deepcopy(old["scenario"]["bridges"])
+                for army in engine.SIDES:
+                    engine.bridges.observe(g, army, engine.visibility(g, army), False)
             if g["scenario"]!=old["scenario"]:raise engine.RuleError("Save scenario does not match this server.")
         else:raise engine.RuleError("Unknown action.")
         if g["phase"]=="planning" and all(g["committed"].values()):

@@ -1,7 +1,7 @@
 """Trace supply from public depots. Only the receiving formation knows delivery status."""
 import heapq
 
-from . import engine as rules
+from . import bridges, engine as rules
 
 
 def validate(config, tiles):
@@ -27,9 +27,10 @@ class Network:
                       for p, tile in tiles.items() if tile["terrain"] in rules.COST}
         self.cache = {}
 
-    def trace(self, side, friendly, enemy):
+    def trace(self, side, friendly, enemy, closed=()):
         # Friendly formations screen their own hex from adjacent interdiction.
         blocked = enemy | ({p for q in enemy for p in rules.neighbors(q)} - friendly)
+        blocked.update(closed)
         key = side, frozenset(blocked)
         if key in self.cache:
             return self.cache[key]
@@ -50,11 +51,11 @@ class Network:
         self.cache[key] = previous
         return previous
 
-    def annotate(self, side, units, contacts):
+    def annotate(self, side, units, contacts, closed=()):
         """Never return the actual path. Reconstruct it using current sightings only."""
         own = [u for u in units if rules.regular(u) and rules.alive(u)]
         enemy = {rules.pos(c) for c in contacts if c["current"] and rules.regular(c)}
-        previous = self.trace(side, {rules.pos(u) for u in own}, enemy)
+        previous = self.trace(side, {rules.pos(u) for u in own}, enemy, closed)
         for unit in own:
             p = rules.pos(unit)
             if not unit.get("in_supply") or p not in previous:
@@ -70,7 +71,8 @@ class Network:
         formations = [u for u in game["units"].values() if rules.regular(u) and rules.alive(u)]
         for u in formations:
             positions[u["side"]].add(rules.pos(u))
-        links = {s: self.trace(s, positions[s], positions[rules.enemy(s)]) for s in rules.SIDES}
+        closed = bridges.repairs(game, None)
+        links = {s: self.trace(s, positions[s], positions[rules.enemy(s)], closed) for s in rules.SIDES}
         hours = game["scenario"]["tick_minutes"] / 60
         for u in formations:
             side, p = u["side"], rules.pos(u)

@@ -15,6 +15,7 @@ def assignments(game, view, plan):
     contacts = {rules.pos(c) for c in view["contacts"] if c["current"] and rules.regular(c)}
     full = {p for p, n in Counter(map(rules.pos, troops)).items() if n >= rules.STACK_LIMIT}
     tiles, roads = rules.maps(game)
+    repairs = rules.bridges.repairs(game, view["side"])
 
     def route(unit, target):
         origin = rules.pos(unit)
@@ -22,12 +23,12 @@ def assignments(game, view, plan):
             return 0, []
         for avoid in (contacts | full, contacts, set()):
             try:
-                path = rules.pathfind(game, origin, target, avoid=avoid)
+                path = rules.pathfind(game, origin, target, avoid=avoid, side=view["side"])
             except rules.RuleError:
                 continue
             steps = [origin, *map(tuple, path)]
             cost = sum(rules.edge_cost(tiles, roads, a, b) for a, b in zip(steps, steps[1:]))
-            return cost + unit["command_delay"], path
+            return cost + unit["command_delay"] + sum(repairs.get(p, 0) for p in steps[1:]), path
         return None
 
     assigned = {}
@@ -41,6 +42,29 @@ def assignments(game, view, plan):
             if garrison:
                 guard = min(garrison, key=lambda u: u["strength"])
                 assigned[guard["id"]] = dict(unit_id=guard["id"], type="defend")
+        # When an observed pursuer is on the far bank, let the rear guard
+        # delay the crossing, provided the escape columns do not need it.
+        if style == "depth" and view["turn"] <= guard_turns[style]:
+            for bridge in view.get("crossings", []):
+                p = rules.pos(bridge)
+                if not bridge["current"] or bridge["remaining"] or p in contacts:
+                    continue
+                if any(rules.pos(u) == p or list(p) in u["order"]["path"] for u in troops):
+                    continue
+                guards = [u for u in active if u["kind"] == "infantry"
+                          and rules.distance(rules.pos(u), p) == 1
+                          and not rules.bridges.site_at(game, rules.pos(u))
+                          and u["order"]["type"] in ("hold", "defend")
+                          and any(rules.distance(p, c) == 1 and rules.distance(rules.pos(u), c) == 2
+                                  for c in contacts)]
+                if not guards:
+                    continue
+                guard = min(guards, key=lambda u: u["strength"])
+                routes = [route(guard, dest) for dest in targets]
+                if not any(result and list(p) not in result[1] for result in routes):
+                    continue
+                assigned = {guard["id"]: dict(unit_id=guard["id"], type="demolish", target=list(p))}
+                break
         # A concentrated push can overwhelm a roadblock but costs time in the
         # queue. Columns in depth split earlier to get both exits working.
         congestion = {"forward": .15, "interior": .45, "depth": 1, "offensive": .05}[style]

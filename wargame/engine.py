@@ -9,7 +9,7 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import breakout, campaign, operations, planning, pursuit, supply
+from . import breakout, bridges, campaign, operations, planning, pursuit, supply
 
 SIDES = ("blue", "red")
 KINDS = {"infantry", "cavalry", "army", "corps"}
@@ -97,13 +97,14 @@ def edge_cost(tiles, roads, a,b):
         return 4 if terrain=="ford" else 3
     return COST[terrain]
 
-def pathfind(g,start,goal,*,avoid=()):
+def pathfind(g,start,goal,*,avoid=(),side=None):
     """Return steps excluding start; raises RuleError on disconnected targets."""
     tiles,roads=maps(g)
     if start not in tiles or goal not in tiles or tiles[goal]["terrain"] not in COST:
         raise RuleError("Destination is outside the map or impassable.")
     if start==goal:
         return []
+    repairs = bridges.repairs(g, side) if side else {}
     best={start:0}
     parent={}
     queue=[(distance(start,goal)*3,0,start)]
@@ -122,7 +123,7 @@ def pathfind(g,start,goal,*,avoid=()):
             step=edge_cost(tiles,roads,p,n)
             if step is None:
                 continue
-            nc=cost+step
+            nc=cost+step+repairs.get(n, 0)
             if nc<best.get(n,float("inf")):
                 best[n]=nc;parent[n]=p
                 heapq.heappush(queue,(nc+distance(n,goal)*3,nc,n))
@@ -180,10 +181,10 @@ def automatic_path(g, unit, dest, via=None):
     path = []
     for end in ([via, dest] if via is not None else [dest]):
         try:
-            steps = pathfind(g, start, end, avoid=blocked)
+            steps = pathfind(g, start, end, avoid=blocked, side=unit["side"])
         except RuleError:
             # A narrow corridor may clear before the column arrives.
-            steps = pathfind(g, start, end)
+            steps = pathfind(g, start, end, side=unit["side"])
         path.extend(steps)
         start = end
     return path
@@ -198,7 +199,7 @@ def validate_order(g,side,data):
         raise RuleError(f"Unavailable friendly unit: {uid!r}")
     typ=data.get("type")
     stance=data.get("stance","balanced")
-    if not isinstance(typ,str) or typ not in DO | {"exit"}:
+    if not isinstance(typ,str) or typ not in DO | {"exit"} | bridges.ORDERS:
         raise RuleError("Unknown order type.")
     if not isinstance(stance,str) or stance not in STANCES:
         raise RuleError("Unknown stance.")
@@ -212,6 +213,13 @@ def validate_order(g,side,data):
             order["prepared_minutes"] = u["order"].get("prepared_minutes", 0)
         return uid, order
     dest=point(data.get("target"))
+    if typ in bridges.ORDERS:
+        bridges.check(g, u, data)
+        order = dict(type=typ, stance=stance, target=list(dest), path=[], progress=0)
+        delay = transmission_ticks(g, command_links(g, u))
+        if delay:
+            order["command_wait"] = delay
+        return uid, order
     if typ == "exit":
         breakout.check(g, u, dest)
         if engagement_of(g, uid):
@@ -246,8 +254,9 @@ def validate_order(g,side,data):
         wait = max(0, u["cooldown"] - 1) + delay
         work = 0
         previous = pos(u)
+        repairs = bridges.repairs(g, side)
         for step in path:
-            work += edge_cost(tiles, roads, previous, tuple(step))
+            work += edge_cost(tiles, roads, previous, tuple(step)) + repairs.pop(tuple(step), 0)
             previous = tuple(step)
         if campaign.elapsed(g, work, wait) > data["attack_tick"]:
             raise RuleError(f'{u["name"]} cannot reach the target by that time.')
@@ -263,8 +272,17 @@ def preview_route(g, side, data):
     elapsed = (wait + int(order["type"] == "exit" and not order["path"])) * minutes
     work = 0
     previous = end = pos(unit)
+    repairs = bridges.repairs(g, side)
+    delays = []
+    if order["type"] in bridges.ORDERS:
+        effort = (repairs[tuple(order["target"])] if order["type"] == "repair"
+                  else g["scenario"]["bridges"]["cut_ticks"])
+        elapsed = campaign.elapsed(g, effort, wait) * minutes
     for step in order["path"]:
         dest = tuple(step)
+        if dest in repairs:
+            work += repairs.pop(dest)
+            delays.append(list(dest))
         work += edge_cost(tiles, roads, previous, dest)
         elapsed = campaign.elapsed(g, work, wait) * minutes
         if elapsed <= g["scenario"]["turn_hours"] * 60:
@@ -272,6 +290,7 @@ def preview_route(g, side, data):
         previous = dest
     full = full_stacks(g, unit)
     return {"path": order["path"], "minutes": elapsed, "end": list(end),
+            **({"repairs": delays} if delays else {}),
             "blocked": [step for step in order["path"] if tuple(step) in full]}
 
 
@@ -334,6 +353,8 @@ def recalc_order(g,u):
     except RuleError:u["order"]=hold()
 
 def can_enter(g,u,dest,occ=None):
+    if dest in bridges.repairs(g, None):
+        return False
     occ=occupancy(g) if occ is None else occ
     there=occ.get(dest,[])
     if any(x["side"]!=u["side"] for x in there):return False
@@ -458,6 +479,8 @@ def resolve_movement(g):
     occ=occupancy(g)
     arrivals=defaultdict(list)
     leaving = []
+    bridge_jobs = []
+    damaged = bridges.repairs(g, None)
     pace = .5 if campaign.night(g) else 1
     for uid in sorted(g["units"]):
         u=g["units"][uid];o=u["order"]
@@ -466,7 +489,11 @@ def resolve_movement(g):
             o["command_wait"] -= 1
             if not o["command_wait"]:
                 del o["command_wait"]
-                event(g, [u["side"]], f'{u["name"]} received movement orders.', "orders", pos(u))
+                kind = "bridge" if o["type"] in bridges.ORDERS else "movement"
+                event(g, [u["side"]], f'{u["name"]} received {kind} orders.', "orders", pos(u))
+            continue
+        if o["type"] in bridges.ORDERS:
+            bridge_jobs.append((tuple(o["target"]), u))
             continue
         if not o["path"]:
             if o["type"] == "exit":
@@ -475,6 +502,9 @@ def resolve_movement(g):
         t=tuple(o["path"][0]);step=edge_cost(tiles,roads,pos(u),t)
         if step is None:
             recalc_order(g,u);continue
+        if t in damaged:
+            bridge_jobs.append((t, u))
+            continue
         if o["progress"] < step:
             change_fatigue(g, u, 1)
             o["progress"] = min(step, o["progress"] + pace)
@@ -535,6 +565,7 @@ def resolve_movement(g):
     # Check for interception on the same tick, including units already on a gate.
     update_control(g)
     breakout.dispatch(g, leaving)
+    bridges.work(g, bridge_jobs, pace)
 
 
 def change_fatigue(g, unit, amount):
@@ -753,6 +784,7 @@ def visibility(g,side):
 def update_intelligence(g, report=True):
     for side in SIDES:
         visible=visibility(g,side);contacts=g["contacts"][side]
+        bridges.observe(g, side, visible, report)
         memory = g.setdefault("observed_control", {}).setdefault(side, {})
         for objective in g["scenario"]["objectives"]:
             if pos(objective) in visible:
@@ -923,12 +955,12 @@ def battlefield(g,side,network=None):
             item["last_owner"] = g.get("observed_control", {}).get(side, {}).get(objective_key(o))
         objectives.append(item)
     if "supply" in sc:
-        (network or supply.Network(g)).annotate(side, own, g["contacts"][side].values())
+        (network or supply.Network(g)).annotate(side, own, g["contacts"][side].values(), bridges.repairs(g, side))
     mission = sc.get("relief")
     receipts = {}
     if mission and (mission["side"] == side or g["phase"] == "ended"):
         receipts["deliveries"] = list(g["deliveries"])
-    return {**campaign.report(g, side), **breakout.report(g, side), **receipts, "turn":g["turn"], "tick":g["tick"], "objectives":objectives, "units":own,
+    return {**campaign.report(g, side), **bridges.reports(g, side, vis), **breakout.report(g, side), **receipts, "turn":g["turn"], "tick":g["tick"], "objectives":objectives, "units":own,
             "contacts":contact_reports(g, side),
             "visible_hexes":[list(p) for p in sorted(vis)]}
 
@@ -951,7 +983,7 @@ def observation(g,side):
     return {**battlefield(g,side), "version":VERSION, "side":side,
             "replay_turn":g["replay"][side][0]["turn"] if g.get("replay", {}).get(side) else None,
             "phase":g["phase"],"committed":dict(g["committed"]),
-            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout") if k in sc},
+            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges") if k in sc},
             "battles":[{k:copy.deepcopy(v) for k,v in entry.items() if k!="sides"}
                        for entry in g["events"] if side in entry["sides"] and entry["kind"] in ("combat", "battle")][-300:],
             "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],
@@ -962,7 +994,9 @@ def observation(g,side):
                      "supply":"When enabled, supply_route is estimated from sightings. Stocks change by +8/h linked or -4/h cut. At zero, power is 65% and recovery 25%.",
                      "control_delay_ticks":sc.get("control_delay_ticks", 1),
                      "attack_tick":"Optional attack arrival tick this turn, starting at 1. Use the same tick and target to coordinate.",
-                     "order_types":sorted(DO | ({"exit"} if breakout.available(sc, side) else set())),"stances":sorted(STANCES),"terrain_travel_ticks":COST,"stack_limit_divisions":STACK_LIMIT,
+                     **({"bridges":"Adjacent infantry may demolish or repair, targeting the bridge without moving. Marching combat formations repair on approach. Only reported damage enters estimates."} if "bridges" in sc else {}),
+                     **({"exit":"Target an exit with a combat formation out of contact. Replacing its order resets passage. Successful departure is permanent."} if breakout.available(sc, side) else {}),
+                     "order_types":sorted(DO | ({"exit"} if breakout.available(sc, side) else set()) | (bridges.ORDERS if "bridges" in sc else set())),"stances":sorted(STANCES),"terrain_travel_ticks":COST,"stack_limit_divisions":STACK_LIMIT,
                      "path":"Optional adjacent hex list ending at target; omitted = pathfinding. Hold and Defend have no target. Defend builds up to +20% over four hours. Hold recovers fatigue faster. Omitted units retain their existing orders."}}
 
 def corps_plan(g, side, hq_id, destination, mission):
@@ -1187,10 +1221,10 @@ def local_orders(g,side):
             if pos(unit) == target:
                 continue
             try:
-                path = pathfind(g, pos(unit), target, avoid=obstacles)
+                path = pathfind(g, pos(unit), target, avoid=obstacles, side=side)
             except RuleError:
                 try:
-                    path = pathfind(g, pos(unit), target)
+                    path = pathfind(g, pos(unit), target, side=side)
                 except RuleError:
                     continue
             route = preview_route(g, side, {"unit_id":unit["id"], "type":"march",
@@ -1332,6 +1366,7 @@ def validate_state(g):
             raise RuleError("Control delay must be a nonnegative tick count.")
         campaign.validate(g)
         breakout.validate(g, tiles)
+        bridges.validate(g, tiles)
         seen=set()
         for uid,u in {**g["units"], **g.get("reinforcements", {}), **g.get("escaped", {})}.items():
             if uid!=u["id"] or u["side"] not in SIDES or u["kind"] not in KINDS:raise RuleError("Invalid unit identity.")
@@ -1340,7 +1375,7 @@ def validate_state(g):
                 if not isinstance(u[field],(int,float)) or not 0<=u[field]<=10000:raise RuleError("Invalid unit metric.")
             if u["strength"]>u["max_strength"] or any(u[k]>100 for k in ("cohesion","morale","experience")):raise RuleError("Invalid unit bounds.")
             o=u["order"]
-            if o["type"] not in DO | {"exit"} or o["stance"] not in STANCES or not isinstance(o["path"],list):raise RuleError("Invalid saved order.")
+            if o["type"] not in DO | {"exit"} | bridges.ORDERS or o["stance"] not in STANCES or not isinstance(o["path"],list):raise RuleError("Invalid saved order.")
             saved = u.get("saved_preparation", 0)
             if type(saved) not in (int, float) or not 0 <= saved <= 240:
                 raise RuleError("Invalid saved preparation.")
@@ -1357,8 +1392,10 @@ def validate_state(g):
                     raise RuleError("Invalid defensive position.")
             elif "prepared_minutes" in o:
                 raise RuleError("Preparation requires Defend.")
+            if o["type"] in bridges.ORDERS:
+                bridges.check(g, u, o, saved=True)
             pending = o.get("command_wait", 0)
-            if type(pending) is not int or pending < 0 or (pending and not o["path"] and o["type"] != "exit"):
+            if type(pending) is not int or pending < 0 or (pending and not o["path"] and o["type"] not in {"exit"} | bridges.ORDERS):
                 raise RuleError("Invalid transmission delay.")
             wait = o.get("control_wait", 0)
             if type(wait) is not int or not 0 <= wait <= delay:

@@ -115,6 +115,11 @@
     await $("game-start").onclick();
     assert(state.scenario.id === "ulm" && state.side === "red", "Ulm selection");
     assert($("turn-label").textContent.includes("11 Oct 06:00") && $("arrivals").hidden, "Ulm morning");
+    selectUnit("A-Gyu");
+    assert(document.querySelector(".bridge-action").textContent.includes("Elchingen"), "bridge action");
+    document.querySelector(".bridge-action").click();
+    for(let i=0;i<100 && busy;i++) await new Promise(r=>setTimeout(r,25));
+    assert(selectedUnit().order.type==="demolish", "demolition order");
     selectUnit("A-Fer");
     selectUnit("A-Hoh", false, true);
     document.querySelector(".breakout button").click();
@@ -139,6 +144,22 @@
     $("side").value="blue"; await switchSide();
     assert(!state.evacuation && !$("arrivals").hidden && state.units.some(u=>u.id==="F-Bar"), "arrival and exit privacy");
     assert(document.body.scrollHeight<=innerHeight && document.body.scrollWidth<=innerWidth, "Ulm page overflow");
+    selectUnit("F-Loi");
+    assert(document.querySelector(".bridge-action").textContent.includes("Repair"), "bank repair");
+    assert(document.querySelector(".crossings").textContent.includes("Damaged"), "bridge report");
+    await plan(tiles.get("10,10"));
+    assert(preview.get("F-Loi").minutes===480 && $("constraints").textContent.includes("repairs"), "repair ETA");
+    menu.close();
+    document.querySelector(".bridge-action").click();
+    for(let i=0;i<100 && busy;i++) await new Promise(r=>setTimeout(r,25));
+    assert(selectedUnit().order.type==="repair", "repair order");
+    await json("/api/commit",{side:"red"});
+    await mutate("/api/commit",{});
+    pauseReplay(); showFrame(9);
+    assert(state.crossings[1].remaining===1, "repairs in progress");
+    showFrame(10);
+    assert(state.crossings[1].remaining===0, "reopened crossing");
+    exitReplay();
     await fetch("/check/"+encodeURIComponent("PASS "+JSON.stringify(stats)));
   }catch(e){await fetch("/check/"+encodeURIComponent("FAIL "+e.message+" "+e.stack))}
 })();

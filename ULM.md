@@ -37,6 +37,21 @@ of II Corps. If an entry is blocked, the column must wait until another
 planning interval. Keep an eye on the eastern roads and use **Supply** to
 check how far your own pursuit can go.
 
+## A first experiment at Elchingen
+
+Start as Austria. Select **Gyulay** at 10,9 and order **Demolish** at the
+bridge (10,10). Resolve with the local opponent. Watch the crossing in
+replay. Did a column get onto the span before the work finished? If it
+closed, did the French come through later or take a different route?
+Compare with sending Gyulay out immediately. The delay costs a division's
+time. Even an open bridge does little for the French if the far bank is
+still held in strength.
+
+As France, **Loison** can march across a damaged bridge to carry out the
+repair and continue. **Repair** alone keeps him south of the river.
+Damaged spans interrupt supply. The bridge report shows the last observed
+state and the daylight hours of work outstanding.
+
 ## What counts
 
 | Stake | Points |
@@ -84,7 +99,9 @@ entry times, preparedness, combat strengths and staff ranges are design
 estimates. Strength points are abstract.
 
 The original map compresses the river, road junctions and surrounding
-heights. The Geislingen alternative is a player option. Reaching either
+heights. Each of three crossings is represented by one bridge hex. All
+start intact. Damage is a choice during play, with two hours for demolition
+and five for repair by day. The Geislingen alternative is a player option. Reaching either
 edge represents an escape from the immediate cordon. The game does not
 resolve pursuit beyond it. Supply endpoints, passage rates, the night
 penalty and victory weights are prototype choices. The operation leaves

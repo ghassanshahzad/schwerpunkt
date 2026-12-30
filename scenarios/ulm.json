@@ -47,6 +47,15 @@
     ],
     "range_ticks": 46
   },
+  "bridges": {
+    "cut_ticks": 4,
+    "repair_ticks": 10,
+    "sites": [
+      {"q": 7, "r": 10, "name": "Ulm"},
+      {"q": 10, "r": 10, "name": "Elchingen"},
+      {"q": 14, "r": 10, "name": "Günzburg"}
+    ]
+  },
   "breakout": {
     "side": "red",
     "points": 100,

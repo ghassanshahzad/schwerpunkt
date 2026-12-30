@@ -161,7 +161,7 @@ function selectUnit(id,center=false,extend=false){
   else group.add(id);
   selected = [...group].at(-1);plotting=false;const u=selectedUnit();
   if(u){
-    $("order-type").value=["hold","exit"].includes(u.order.type)?"march":u.order.type;
+    $("order-type").value=["hold","exit","demolish","repair"].includes(u.order.type)?"march":u.order.type;
     if (group.size > 1) $("order-type").value = "attack";
     $("stance").value=u.order.stance;
     if(center){
@@ -182,6 +182,42 @@ function metric(parent,name,amount,max=100){
   const track=node("div",undefined,"track"),bar=node("span");bar.style.width=Math.max(0,Math.min(100,amount/max*100))+"%";if(name === "Fatigue" ? amount >= 60 : amount/max < .4)bar.className="warn";
   track.append(bar);wrap.append(lab,track);parent.append(wrap);
 }
+function bridgeStatus(site) {
+  if (site.remaining == null) return "Unobserved";
+  const report = site.current ? "" : "Last T" + site.turn + " " + turnTime(site.tick) + " · ";
+  if (!site.remaining) return report + "Open";
+  return report + "Damaged · " + site.remaining * state.scenario.tick_minutes / 60 + " h work";
+}
+
+function bridgeActions(panel, unit) {
+  const config = state.scenario.bridges;
+  if (!config || !state.crossings) return;
+  const order = unit.order;
+  const task = ["demolish", "repair"].includes(order.type);
+  const next = task ? order.target : order.path[0];
+  const site = next && state.crossings.find(b => key(b.q,b.r) === next.join(","));
+  if (site && (site.remaining || task)) {
+    let status = bridgeStatus(site);
+    if (order.type === "demolish") status = "Demolition " + Math.floor(100 * order.progress / config.cut_ticks) + "%";
+    else if (["army","corps"].includes(unit.kind)) status = "HQ waits for a combat formation to repair";
+    else if (!task) status = "Repair before crossing · " + status;
+    panel.append(node("div", site.name + " · " + status, "delay"));
+  }
+  if (unit.kind !== "infantry" || group.size !== 1 || replay) return;
+  for (const b of state.crossings) {
+    const dq = unit.q - b.q, dr = unit.r - b.r;
+    if (Math.max(Math.abs(dq), Math.abs(dr), Math.abs(dq+dr)) !== 1 || !b.current) continue;
+    const type = b.remaining ? "repair" : "demolish";
+    const hours = (b.remaining || config.cut_ticks) * state.scenario.tick_minutes / 60;
+    const button = node("button", title(type) + " · " + b.name + " bridge", "bridge-action");
+    button.disabled = !canEdit() || unit.engaged || (task && order.type === type && site === b);
+    button.onclick = () => issueGroup([{unit_id:unit.id, type, target:[b.q,b.r]}]);
+    const effect = b.remaining ? "Repair from this bank and stay here. A march across also repairs." :
+      "Cut traffic and supply. An occupied span cancels demolition.";
+    panel.append(button, node("div", hours + " h work · Half pace at night. " + effect, "muted"));
+  }
+}
+
 function renderDetail(){
   const panel=$("unit-detail"),u=selectedUnit();panel.replaceChildren();
   $("guidance").textContent = guidance();
@@ -230,6 +266,7 @@ function renderDetail(){
     panel.append(node("div", status + " · " + (o.passage || 0) * hours + "/" + state.scenario.breakout.passage_ticks * hours + " h"));
   }
   if (o.attack_tick) panel.append(node("div", "Attack at " + turnTime(o.attack_tick)));
+  bridgeActions(panel, u);
   const includesHQ = formations().some(v => v.kind === "army" || v.kind === "corps");
   for(const el of $("order-type").options)el.disabled=includesHQ&&(el.value==="attack"||el.value==="probe"||el.value==="defend");
   if($("order-type").selectedOptions[0]?.disabled)$("order-type").value="march";
@@ -298,6 +335,23 @@ function renderOperations(){
       panel.append(log);
     }
     obj.append(panel);
+  }
+  if (state.crossings?.length) {
+    const table = node("section", undefined, "delivery crossings");
+    table.append(node("strong", "Bridges"),
+      node("p", "Select infantry on a bank for bridge work. Damaged spans block supply. Marching troops repair before crossing."));
+    for (const site of state.crossings) {
+      const row = node("button", undefined, "unit-row");
+      row.append(node("b", site.name), node("span", bridgeStatus(site), site.remaining ? "delay" : "muted"));
+      row.onclick = () => {
+        const p = locate(site.q,site.r);
+        camera.x = canvas.clientWidth/2 - p.x*camera.z;
+        camera.y = canvas.clientHeight/2 - p.y*camera.z;
+        draw();
+      };
+      table.append(row);
+    }
+    obj.append(table);
   }
   const relief = state.scenario.relief;
   if (relief) {
@@ -479,6 +533,24 @@ function draw(){
     const p=locate(o.q,o.r);ctx.beginPath();ctx.arc(p.x,p.y,19,0,2*Math.PI);ctx.lineWidth=2;ctx.strokeStyle=o.observed_owner in SIDE_COL?SIDE_COL[o.observed_owner]:"#735b35";ctx.setLineDash([4,3]);ctx.stroke();ctx.setLineDash([]);
     ctx.font="bold 10px system-ui";ctx.textAlign="center";ctx.fillStyle="#4f421e";ctx.fillText(o.points+" VP",p.x,p.y-20);
   }
+  for (const site of state.crossings || []) {
+    const p = locate(site.q,site.r);
+    ctx.save();
+    ctx.translate(p.x,p.y);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = site.remaining ? "#802f37" : "#2e3440";
+    if (!site.current) ctx.setLineDash([3,3]);
+    ctx.beginPath();
+    for (const x of [-6,6]) { ctx.moveTo(x,-14); ctx.lineTo(x,14); }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (site.remaining) {
+      ctx.beginPath();
+      ctx.moveTo(-11,-8);ctx.lineTo(11,8);ctx.moveTo(-11,8);ctx.lineTo(11,-8);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   for (const road of state.scenario.breakout?.exits || []) {
     const p = locate(road.q,road.r);
     ctx.save();
@@ -656,7 +728,9 @@ $("intel").onclick = () => showContacts(null);
 function showHover(t){
   hover=t;const tip=$("hex-tip");if(!t){tip.style.display="none";draw();return}
   const own=state.units.filter(u=>u.q===t.q&&u.r===t.r&&u.strength>0),cs=state.contacts.filter(c=>plottedContact(c)&&c.q===t.q&&c.r===t.r);
-  const text=[`Hex ${t.q},${t.r} · ${title(t.terrain)}`,...own.map(u=>u.name),...cs.map(c=>`${c.kind} · ${contactStrength(c)} · ${contactStatus(c)}`)];
+  const bridge = state.crossings?.find(site => site.q === t.q && site.r === t.r);
+  const terrain = bridge ? bridge.name + " bridge · " + bridgeStatus(bridge) : title(t.terrain);
+  const text=[`Hex ${t.q},${t.r} · ${terrain}`,...own.map(u=>u.name),...cs.map(c=>`${c.kind} · ${contactStrength(c)} · ${contactStatus(c)}`)];
   const count = own.filter(u => !["army","corps"].includes(u.kind)).length;
   if (own.length) text.splice(1, 0, "Stack " + count + "/" + state.rules.stack_limit_divisions + (count >= state.rules.stack_limit_divisions ? " · full" : ""));
   tip.textContent=text.join(" | ");tip.style.display="block";draw();
@@ -777,6 +851,10 @@ async function plan(tile, plotExit = false) {
       if (["army","corps"].includes(u.kind)) reasons.push(u.name + " is an HQ. Remove it to attack.");
       else if (u.engaged) reasons.push(u.name + " must break contact before scheduling an attack.");
       else if (preview.get(u.id).minutes > last * tick) reasons.push(u.name + " cannot arrive this turn. As ready continues next turn.");
+      for (const site of preview.get(u.id).repairs || []) {
+        const action = ["army","corps"].includes(u.kind) ? "HQ must wait for troops to repair" : "Estimate includes reported repairs at";
+        reasons.push(u.name + " · " + action + " " + site.join(",") + ".");
+      }
       for (const step of preview.get(u.id).blocked || []) {
         reasons.push(u.name + " · full stack at " + step.join(",") + ". Arrival assumes it clears. Shift-click a different waypoint to detour.");
       }
@@ -999,7 +1077,7 @@ function pauseReplay() {
 }
 function showFrame(index) {
   const frame = replay.frames[index];
-  state = {...replay.live, deliveries:undefined, evacuation:undefined, ...frame, phase:"replay", battles:[], result:null};
+  state = {...replay.live, deliveries:undefined, evacuation:undefined, crossings:undefined, ...frame, phase:"replay", battles:[], result:null};
   $("timeline").value = index;
   $("clock").textContent = turnTime(index);
   $("back").disabled = index === 0;

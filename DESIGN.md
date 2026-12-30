@@ -338,3 +338,18 @@ orders cancels work. Instant exits also take one free interval after
 transmission if the unit started on the gate. Only
 friendly departures are reported. The points pool is a prototype measure
 of how much of the original combat strength could escape.
+
+## Work at river crossings
+
+Scenarios can designate specific ford hexes as bridges. An unengaged
+infantry division next to the span can damage it or restore it from its
+bank. Demolition only succeeds with the span clear. Combat on the bank
+interrupts work. A damaged bridge blocks movement and supply. Infantry and
+cavalry ordered across will repair it automatically. A staff alone must
+wait. One party works per interval. Work takes normal movement fatigue
+and slows at night. The time costs in Ulm are estimates.
+
+A commander sees the last condition observed. Automatic routes and
+attack timing use that report, even when out of date. Actual progress
+and stock deliveries use the real condition. An unexpected resupply can
+therefore be a clue to events across the river.
