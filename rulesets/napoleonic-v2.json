@@ -1,0 +1,19 @@
+{
+  "extends": "napoleonic-v1",
+  "travel": {
+    "minutes_per_km": {
+      "road": 22.5,
+      "mounted": 15,
+      "crossing": 30,
+      "plain": 37.5,
+      "forest": 52.5,
+      "hill": 60,
+      "town": 37.5,
+      "ford": 45
+    },
+    "forced_minutes_per_km": 7.5,
+    "fatigue_minutes_per_km": 7.5,
+    "minimum_minutes_per_km": 15,
+    "cohesion_per_km": 0.15
+  }
+}

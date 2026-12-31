@@ -129,10 +129,23 @@ The final step of Attack and Probe represents troops deploying together.
 It is exempt, as are HQs, opposite traffic and cross-country movement.
 The spacing is a prototype assumption.
 
-In Ulm, cavalry needs one daylight hour per road hex and infantry needs
-ninety minutes. At night both times double. Entering a river crossing,
-travelling off road, bridge work and supply tracing keep their normal
-times. A single diagonal marks cavalry and a cross marks infantry.
+In the two Ulm operations, compare the **distance** of a march. Fresh
+foot troops need 22½ minutes per road kilometre by day and mounted troops
+need 15. At night both times double. The table shows ordinary daylight
+travel before fatigue, repair, traffic and enemy delays.
+
+| Map | Hex | Road infantry | Road cavalry | Road crossing |
+| --- | ---: | ---: | ---: | ---: |
+| Ulm | 4 km | 90 min | 60 min | 120 min |
+| Turning Movement | 6 km | 135 min | 90 min | 180 min |
+
+Arrival is reported at the next half-hour. Time left over carries along
+the plotted route, so 12 km on the road takes infantry 4½ hours on either
+map. Scale also affects off-road movement and cohesion lost per step.
+These rates are experimental. The earlier trial tables used fixed hex
+times and remain as historical comparison data.
+
+A single diagonal marks cavalry and a cross marks infantry.
 Select a formation for its movement details. At full-map zoom, exits
 and objectives have priority over small place names. Hover a hex for
 its name or zoom in for counter identifiers.
@@ -140,13 +153,13 @@ its name or zoom in for counter identifiers.
 ### Spending strength on speed
 
 Choose **March pace** in the Ulm order dialog. Compare both timetables
-before picking a stance. A forced march saves one work interval per
-overland hex, down to a minimum of two. It cannot hasten a crossing,
+before picking a stance. A forced march saves 7½ minutes per
+overland kilometre by day, down to a minimum of 15 minutes. It cannot hasten a crossing,
 bridge work or exit passage. Riding along a good road already hits
 the minimum. Move at ordinary pace when forcing saves no time.
 
-- At 60 fatigue add one interval to the next step. At 85 add another.
-  Step costs are fixed on departure. At night each interval takes an hour.
+- At 60 fatigue add 7½ daylight minutes per km to the next step. At 85 add another.
+  Step costs are fixed on departure. At night that penalty doubles.
 - Ordinary movement adds two fatigue per hour. From 60 fatigue, 1% of
   surviving strength falls behind per hour of marching. Forcing costs
   four fatigue and 1% straggling per hour from the start. The cap is 25%.
@@ -347,7 +360,7 @@ formation can keep its own hex open. Staff counters have no such effect.
 | The Long Hook | 0,7 | 17,7 | 26 hours |
 | The Relief of Veyr | 0,6 | 15,3 | 31 hours |
 | Ulm · October 1805 | 18,7 and 12,16 | 8,0 and 17,0 | 23 hours |
-| The Turning Movement | 9,0 and 19,0 | 24,16 and 18,18 | 41 hours |
+| The Turning Movement | 9,0 and 19,0 | 24,16 and 18,18 | 61½ hours |
 
 Stocks start at 100. An isolated formation loses 4 per hour and regains
 8 per hour once linked. One 12-hour turn cut off leaves 52 supply,
@@ -706,7 +719,7 @@ resume movement, compared with three after an orderly or forced retreat.
 
 ## Rulesets
 
-Both Ulm scenarios share [Napoleonic defaults](rulesets/napoleonic-v1.json).
+Both Ulm scenarios share [Napoleonic defaults](rulesets/napoleonic-v2.json).
 They cover turn length, endurance, rally, column spacing, cavalry road travel,
 command and control. The Turning Movement overrides HQ reach and command delay.
 The three fictional operations keep their original parameters as controls.
@@ -715,3 +728,7 @@ To build an operation, select a profile with the scenario's `ruleset` field.
 Explicit scenario values take precedence. A new period can add a JSON profile
 under `rulesets/` and reuse the same order, replay and save formats.
 Maps, armies, mission schedules and historical exceptions belong in scenarios.
+
+[Paired playtests](DANUBE-TRIALS.md) preserve the original player plans.
+Use `python3 -m tests.danube_strategies /tmp/scaled.jsonl --ruleset napoleonic-v2`
+for the scale-only comparison. Use a fresh output path on each run.

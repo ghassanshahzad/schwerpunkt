@@ -16,10 +16,16 @@ def validate(config, tiles):
                 raise rules.RuleError("Supply source must be on passable ground.")
 
 
+def range_limit(game):
+    # Legacy range units represent the cost of one third of a road hex.
+    return game["scenario"]["supply"]["range_ticks"] * rules.road_ticks(game, None) / 3
+
+
 class Network:
     """Per-resolution cache. The true and observed traces use the same routing rule."""
 
     def __init__(self, game):
+        self.limit = range_limit(game)
         self.config = game["scenario"]["supply"]
         tiles, roads = rules.maps(game)
         self.edges = {p: [(q, cost) for q in rules.neighbors(p)
@@ -44,7 +50,7 @@ class Network:
                 continue
             for q, cost in self.edges[p]:
                 total = distance + cost
-                if q in blocked or total > self.config["range_ticks"] or total >= costs.get(q, float("inf")):
+                if q in blocked or total > self.limit or total >= costs.get(q, float("inf")):
                     continue
                 costs[q], previous[q] = total, p
                 heapq.heappush(queue, (total, q))

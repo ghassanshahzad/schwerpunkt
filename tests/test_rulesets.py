@@ -23,6 +23,7 @@ class ProfileTests(unittest.TestCase):
         session = Session(scenario=ROOT/"scenarios/ulm.json")
         save = json.loads(json.dumps(session.game))
         save["scenario"].pop("ruleset")
+        save["scenario"].pop("travel")
         session.action("/api/load",dict(save=save,side="red"))
         self.assertNotIn("ruleset",session.game["scenario"])
         self.assertNotIn("ruleset", e.load_scenario(ROOT/"scenarios/veyr.json"))

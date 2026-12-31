@@ -275,7 +275,7 @@ def corridor_gap(game, view, mission):
         except rules.RuleError:
             continue
         cost = sum(rules.edge_cost(tiles, roads, a, b) for a, b in zip(path, path[1:]))
-        if cost <= config["range_ticks"]:
+        if cost <= rules.supply.range_limit(game):
             routes.append((cost, path))
     if not routes:
         return None

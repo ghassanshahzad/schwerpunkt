@@ -132,3 +132,13 @@ separates rule defaults from historical content. Resolution occurs at scenario
 load and new-game creation. Save validation uses the expanded state so an
 existing game can run without re-reading profile files. Preserve existing
 profiles when changing behaviour and give new editions a distinct identifier.
+
+Profile v2 adds physical travel. Profiles can extend an installed parent.
+Inheritance replaces entire top-level options, including nested tables.
+The travel table supplies daylight minutes per kilometre. A* and resolution
+use the same edge costs. Fatigue and forcing change step work at departure.
+The preview and resolver carry unused work to the following step and
+apply light changes on the actual interval. Half-hour intervals limit
+resolution to one hex per tick. `range_ticks` on older maps represents
+a third of a standard road hex per point. The scaled network retains the
+original reach by multiplying that range by the current foot road cost / 3.

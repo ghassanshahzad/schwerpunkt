@@ -400,3 +400,11 @@ Organised friends or HQs within one hex increase recovery. Shattered
 troops require this support. Repeated defeat while continuously cut off,
 or pressure on isolated shattered troops, can force surrender. The
 previous cut-off defeat ceases to count on resupply.
+
+## Movement scale trial
+
+The two Ulm operations use one speed table. At 4 km the baseline reproduces
+the original terrain costs. At 6 km the same physical route takes the same
+time within the resolution interval. Crossing, fatigue, forced speed and
+cohesion costs scale with distance. Queuing and bridge construction remain
+elapsed work. Command radii, visibility and stacking still use map units.

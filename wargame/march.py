@@ -1,7 +1,7 @@
 """Optional campaign march rules. Only friendly columns share a road queue."""
 from math import ceil
 
-from . import campaign, engine as rules
+from . import campaign, travel, engine as rules
 
 
 def validate(game, roads):
@@ -25,15 +25,20 @@ def validate(game, roads):
                 or (side, a, b) in seen or type(ticks) is not int or not 0 < ticks < gap):
             raise rules.RuleError("Invalid road interval.")
         seen.add((side, a, b))
+    maximum = max(travel.costs(sc).values()) + 2 * (sc["travel"]["fatigue_minutes_per_km"] *
+              sc["hex_km"] / sc["tick_minutes"] if "travel" in sc else 1)
     for unit in game["units"].values():
         order = unit["order"]
+        credit = order.get("credit", 0)
+        if type(credit) not in (float,int) or not 0 <= credit < 1 or (credit and "travel" not in sc):
+            raise rules.RuleError("Invalid march credit.")
         check_pace(game, unit, order["type"], order.get("forced", False))
         missing = unit.get("straggling", 0)
         if (type(missing) not in (float,int) or not 0 <= missing <= 25
                 or (missing and (not sc.get("endurance") or not rules.regular(unit)))):
             raise rules.RuleError("Invalid straggler count.")
         if "step_work" in order and (not sc.get("endurance") or not order["path"]
-                or type(order["step_work"]) is not int or not 2 <= order["step_work"] <= 10):
+                or type(order["step_work"]) not in (int,float) or not 1 <= order["step_work"] <= maximum + 1e-7):
             raise rules.RuleError("Invalid march workload.")
         wait = order.get("column_wait", 0)
         if type(wait) is not int or wait < 0 or (wait and not gap):
@@ -92,9 +97,16 @@ def check_pace(game, unit, kind, forced):
         raise rules.RuleError("A forced march requires a combat formation and a movement order.")
 
 
-def work(base, fatigue, forced, crossing):
+def work(sc, base, fatigue, forced, crossing):
     """Lock the workload on departure. River work cannot be hurried."""
     penalty = int(fatigue >= 60) + int(fatigue >= 85)
+    if "travel" in sc:
+        model = sc["travel"]
+        scale = sc["hex_km"] / sc["tick_minutes"]
+        change = penalty * model["fatigue_minutes_per_km"]
+        if forced and not crossing:
+            change -= model["forced_minutes_per_km"]
+        return round(max(scale * model["minimum_minutes_per_km"], base + change * scale),8)
     return max(2, base + penalty - int(forced and not crossing))
 
 
@@ -123,6 +135,7 @@ def estimate(game, unit, order, tiles, roads, wait):
     limit = game["scenario"]["turn_hours"] * 60 // game["scenario"]["tick_minutes"]
     projected = unit.copy()
     forced = order.get("forced", False)
+    credit = 0
     for step in order["path"]:
         dest = tuple(step)
         if dest in repairs:
@@ -132,8 +145,11 @@ def estimate(game, unit, order, tiles, roads, wait):
             delays.append(list(dest))
         effort = rules.edge_cost(tiles, roads, previous, dest, rules.road_ticks(game, unit))
         if managed:
-            effort = work(effort, projected["fatigue"], forced, tiles[dest]["terrain"] == "ford")
-        done = campaign.elapsed(game, effort, elapsed)
+            effort = work(game["scenario"], effort, projected["fatigue"], forced, tiles[dest]["terrain"] == "ford")
+        if "travel" in game["scenario"]:
+            done, credit = travel.timetable(game, effort, elapsed, credit)
+        else:
+            done = campaign.elapsed(game, effort, elapsed)
         if managed:
             exert(projected, forced, done - elapsed)
         elapsed = done

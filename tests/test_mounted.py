@@ -35,7 +35,7 @@ class MountedTests(unittest.TestCase):
         crossing = dict(unit_id="A-Fer",type="march",target=[10,10])
         road = dict(crossing,target=[9,9])
         plain = copy.deepcopy(g)
-        plain["scenario"].pop("cavalry_road_ticks")
+        plain["scenario"]["travel"]["minutes_per_km"]["mounted"] = 22.5
         self.assertEqual(e.preview_route(g,"red",crossing)["minutes"],240)
         self.assertEqual(e.preview_route(g,"red",road)["minutes"],120)
         self.assertEqual(e.preview_route(plain,"red",road)["minutes"],180)

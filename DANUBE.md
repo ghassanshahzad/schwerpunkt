@@ -68,8 +68,8 @@ describe the formation names and the later fighting.
 
 This map compresses the region into 25 by 19 hexes of roughly 6 km.
 Roads, bridge sites, starting positions and the selection of formations
-are schematic. The scenario carries over the shorter operation's movement
-times, so sustained marches can cover considerable distances. The wagon
+are schematic. Both operations now use the same rates per kilometre. The opening
+trials below preceded the movement change. The wagon
 schedule is a design device for testing when to yield ground. It does
 not reproduce a historical timetable. No capitulation, forced withdrawal
 or battle is scripted.

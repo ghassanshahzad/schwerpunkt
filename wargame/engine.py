@@ -9,14 +9,14 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import breakout, bridges, campaign, endings, march, operations, planning, pursuit, rally, rulesets, supply
+from . import breakout, bridges, campaign, endings, march, operations, planning, pursuit, rally, rulesets, supply, travel
 
 SIDES = ("blue", "red")
 KINDS = {"infantry", "cavalry", "army", "corps"}
 DO = {"march", "attack", "probe", "hold", "defend", "withdraw"}
 STANCES = {"cautious", "balanced", "aggressive"}
 NEIGHBORS = ((1,0),(1,-1),(0,-1),(-1,0),(-1,1),(0,1))
-COST = {"plain":5, "forest":7, "hill":8, "town":5, "ford":6}
+COST = travel.TERRAIN
 STACK_LIMIT = 2
 VERSION = 1
 
@@ -84,24 +84,28 @@ def new_game(scenario, seed=None, *, doctrines=None):
 
 def maps(g):
     sc=g["scenario"]
-    return ({pos(t):t for t in sc["tiles"]},
+    return (travel.Tiles(sc),
             {frozenset((tuple(a),tuple(b))) for a,b in sc["roads"]})
 
 def road_ticks(g, unit):
-    if unit and unit["kind"] == "cavalry":
-        return g["scenario"].get("cavalry_road_ticks", 3)
-    return 3
+    sc = g["scenario"]
+    mounted = unit and unit["kind"] == "cavalry"
+    if "travel" in sc:
+        return travel.costs(sc)["mounted" if mounted else "road"]
+    return sc.get("cavalry_road_ticks",3) if mounted else 3
 
 
-def edge_cost(tiles, roads, a,b, road=3):
+def edge_cost(tiles, roads, a,b, road=None):
     if b not in tiles or a not in tiles or distance(a,b)!=1:
         return None
     terrain=tiles[b]["terrain"]
     if terrain not in COST:
         return None
     if frozenset((a,b)) in roads:
-        return 4 if terrain=="ford" else road
-    return COST[terrain]
+        if terrain == "ford":
+            return tiles.costs["crossing"]
+        return tiles.costs["road"] if road is None else road
+    return tiles.costs[terrain]
 
 def pathfind(g,start,goal,*,avoid=(),side=None,unit=None):
     """Return steps excluding start; raises RuleError on disconnected targets."""
@@ -114,9 +118,10 @@ def pathfind(g,start,goal,*,avoid=(),side=None,unit=None):
     if unit:
         side = unit["side"]
     repairs = bridges.repairs(g, side) if side else {}
+    lower = min(road, *(tiles.costs[k] for k in COST), tiles.costs["crossing"])
     best={start:0}
     parent={}
-    queue=[(distance(start,goal)*road,0,start)]
+    queue=[(distance(start,goal)*lower,0,start)]
     while queue:
         _,cost,p=heapq.heappop(queue)
         if cost!=best.get(p):
@@ -135,7 +140,7 @@ def pathfind(g,start,goal,*,avoid=(),side=None,unit=None):
             nc=cost+step+repairs.get(n, 0)
             if nc<best.get(n,float("inf")):
                 best[n]=nc;parent[n]=p
-                heapq.heappush(queue,(nc+distance(n,goal)*road,nc,n))
+                heapq.heappush(queue,(nc+distance(n,goal)*lower,nc,n))
     raise RuleError("No traversable route to destination.")
 
 def event(g,sides,message,kind="info",hex_=None):
@@ -350,6 +355,7 @@ def recalc_order(g,u):
         u["order"]=hold();return
     o.pop("control_wait", None)
     o.pop("step_work", None)
+    o.pop("credit", None)
     o.pop("column_wait", None)
     try:o["path"]=automatic_path(g,u,tuple(o["target"]));o["progress"]=0
     except RuleError:u["order"]=hold()
@@ -513,13 +519,16 @@ def resolve_movement(g):
         managed = g["scenario"].get("endurance") and regular(u)
         forced = o.get("forced", False)
         if managed:
-            step = o.setdefault("step_work", march.work(step, u["fatigue"], forced, tiles[t]["terrain"] == "ford"))
+            step = o.setdefault("step_work", march.work(g["scenario"], step, u["fatigue"], forced, tiles[t]["terrain"] == "ford"))
         if o["progress"] < step:
             if managed:
                 march.exert(u, forced, 1)
             else:
                 change_fatigue(g, u, 1)
-            o["progress"] = min(step, o["progress"] + pace)
+            total = round(o["progress"] + pace, 8)
+            if "travel" in g["scenario"] and total > step:
+                o["credit"] = round(total-step, 8)
+            o["progress"] = min(step, total)
         if o["progress"] < step:
             continue
         if "control_wait" not in o:
@@ -564,10 +573,14 @@ def resolve_movement(g):
                 continue
             march.moved(g, u, t, roads)
             u["q"],u["r"]=t
-            o=u["order"];o["path"].pop(0);o["progress"]=0
+            o=u["order"];o["path"].pop(0)
+            credit = o.pop("credit", 0)
+            o["progress"] = credit if o["path"] else 0
             o.pop("control_wait", None)
             o.pop("step_work", None)
-            u["cohesion"]=max(0,round(u["cohesion"]-.6,2))
+            sc = g["scenario"]
+            loss = sc["travel"]["cohesion_per_km"] * sc["hex_km"] if "travel" in sc else .6
+            u["cohesion"]=max(0,round(u["cohesion"]-loss,2))
             event(g,[u["side"]],f'{u["name"]} moved to {t[0]},{t[1]}.',"movement",t)
             if not o["path"] and o["type"] == "exit":
                 if not g["scenario"]["breakout"].get("passage_ticks"):
@@ -973,7 +986,7 @@ def battlefield(g,side,network=None):
             target = tuple(order["path"][0])
             cost = edge_cost(tiles, roads, pos(u), target, road_ticks(g, u))
             if sc.get("endurance") and regular(u):
-                cost = order.get("step_work", march.work(cost, u["fatigue"], order.get("forced", False), tiles[target]["terrain"] == "ford"))
+                cost = order.get("step_work", march.work(sc, cost, u["fatigue"], order.get("forced", False), tiles[target]["terrain"] == "ford"))
             detail["step_ticks"] = cost
         own.append(detail)
     vis=visibility(g,side)
@@ -1012,6 +1025,7 @@ def record_frame(g, network=None):
 
 
 def observation(g,side):
+    costs = travel.costs(g["scenario"])
     sc = g["scenario"]
     return {**battlefield(g,side), "version":VERSION, "side":side,
             "replay_turn":g["replay"][side][0]["turn"] if g.get("replay", {}).get(side) else None,
@@ -1030,7 +1044,8 @@ def observation(g,side):
                      **({"rally":"Disordered troops may Hold or Withdraw. Routed and shattered troops must Hold. Shattered troops need support. Free cavalry can use pursue beside a fight."} if rally.enabled(g) else {}),
                      **({"bridges":"Adjacent infantry may demolish or repair, targeting the bridge without moving. Marching combat formations repair on approach. Only reported damage enters estimates."} if "bridges" in sc else {}),
                      **({"exit":"Target an exit with a combat formation out of contact. Replacing its order resets passage. Successful departure is permanent."} if breakout.available(sc, side) else {}),
-                     "order_types":sorted(DO | ({"pursue"} if rally.enabled(g) else set()) | ({"exit"} if breakout.available(sc, side) else set()) | (bridges.ORDERS if "bridges" in sc else set())),"stances":sorted(STANCES),"terrain_travel_ticks":COST,"stack_limit_divisions":STACK_LIMIT,
+                     "order_types":sorted(DO | ({"pursue"} if rally.enabled(g) else set()) | ({"exit"} if breakout.available(sc, side) else set()) | (bridges.ORDERS if "bridges" in sc else set())),"stances":sorted(STANCES),"terrain_travel_ticks":{k:v for k,v in costs.items() if k in COST},
+                     "road_ticks":costs["road"],"mounted_ticks":costs["mounted"],"stack_limit_divisions":STACK_LIMIT,
                      "path":"Optional adjacent hex list ending at target; omitted = pathfinding. Hold and Defend have no target. Defend builds up to +20% over four hours. Hold recovers fatigue faster. Omitted units retain their existing orders."}}
 
 def corps_plan(g, side, hq_id, destination, mission):
@@ -1383,6 +1398,7 @@ def validate_state(g):
         if g["version"]!=VERSION or g["phase"] not in ("planning","resolving","ended"):raise RuleError("Unsupported save.")
         if not isinstance(g["turn"],int) or g["turn"]<1:raise RuleError("Invalid turn.")
         if set(g["committed"])!=set(SIDES) or any(type(v) is not bool for v in g["committed"].values()):raise RuleError("Invalid commit state.")
+        travel.validate(g["scenario"])
         tiles,roads=maps(g)
         march.validate(g, roads)
         if not tiles:raise RuleError("Empty map.")

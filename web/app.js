@@ -50,7 +50,7 @@ function guidance() {
   const engaged = units.filter(u => u.engaged);
   if ($("supply").getAttribute("aria-pressed") === "true" && state.scenario.supply) {
     return "D · depot   /   Teal · estimated route   /   Red ring · cut off   /   Range " +
-      state.scenario.supply.range_ticks * state.scenario.tick_minutes / 60 + " travel hours. Roads extend reach.";
+      state.scenario.supply.range_ticks * state.rules.road_ticks / 3 * state.scenario.tick_minutes / 60 + " travel hours. Roads extend reach.";
   }
   if (engaged.length) return engaged.map(u => u.name).join(", ") + " · In contact. Timed attacks require disengagement first.";
   if (units.some(u => u.cohesion < 25)) return "Attack allowed. Cohesion below 25 after losses forces retreat. Hold to recover outside combat.";
@@ -255,9 +255,10 @@ function renderDetail(){
     const linked = subordinates.filter(unit => unit.command_links?.[0]?.connected).length;
     panel.append(node("div", linked + "/" + subordinates.length + " direct subordinates linked"));
   }
-  if (u.kind === "cavalry" && state.scenario.cavalry_road_ticks) {
-    const minutes = state.scenario.cavalry_road_ticks * state.scenario.tick_minutes;
-    panel.append(node("div", "Mounted · " + minutes + " min per road hex by day. Normal crossing times.", "muted"));
+  if (state.scenario.ruleset || (u.kind === "cavalry" && state.scenario.cavalry_road_ticks)) {
+    const ticks = u.kind === "cavalry" ? state.rules.mounted_ticks : state.rules.road_ticks;
+    const minutes = +(ticks * state.scenario.tick_minutes).toFixed(1);
+    panel.append(node("div", "Day road pace · " + minutes + " min per " + state.scenario.hex_km + " km before fatigue or queues.", "muted"));
   }
   if (u.command_delay) panel.append(node("div", "New movement orders +" + u.command_delay * state.scenario.tick_minutes + " min", "delay"));
   if (state.scenario.endurance && !["army","corps"].includes(u.kind)) {
