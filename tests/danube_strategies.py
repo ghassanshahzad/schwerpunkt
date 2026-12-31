@@ -104,7 +104,12 @@ def trial(case):
         for side in e.SIDES:
             troops = [u for f in g["replay"][side][1:] for u in f["units"]
                       if e.regular(u) and e.alive(u)]
-            row[side] = dict(cut=sum(not u["in_supply"] for u in troops)/2,
+            limited = [u for u in troops if u["in_supply"] and u.get("freight")
+                       and u["freight"]["received"] < u["freight"]["used"]]
+            row[side] = dict(limited=len(limited)/2,
+                             low=sum(u["supply"] < 50 for u in troops)/2,
+                             stock_hours=sum(u["supply"] for u in troops)/2,
+                             cut=sum(not u["in_supply"] for u in troops)/2,
                              empty=sum(u["supply"] == 0 for u in troops)/2,
                              hours=len(troops)/2)
         row["raid"] = any(u["kind"]=="cavalry" and e.pos(u)==MUN and e.alive(u)

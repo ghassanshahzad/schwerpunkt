@@ -1,0 +1,11 @@
+{
+  "extends": "napoleonic-v2",
+  "logistics": {
+    "capacity": {"depot": 26, "road": 18, "track": 7, "crossing": 10},
+    "consumption": {"rest": 2, "work": 4, "march": 5, "forced": 7, "battle": 9},
+    "refill": 6,
+    "strength_per_load": 100,
+    "load_factor": {"infantry": 1, "cavalry": 1.5},
+    "haul_km": 100
+  }
+}

@@ -196,6 +196,7 @@
     ledger().querySelectorAll(".depot-line button")[2].click();
     fitMap();
     selectUnit("A-Hoh");
+    assert(selectedUnit().freight_estimate && document.querySelector(".freight").innerText.includes("Estimate here"), "supply estimate");
     await plan(tiles.get("2,17"));
     $("march-pace").value="forced";
     $("march-pace").onchange();
@@ -209,6 +210,8 @@
     }
     assert(ledger().innerText.includes("T3 Sent") && !ledger().innerText.includes("T7 Sent"),"moving checkpoint");
     assert(document.body.scrollHeight<=innerHeight && document.body.scrollWidth<=innerWidth,"wide map page overflow");
+    selectUnit("A-Lou");
+    assert($("unit-detail").innerText.includes("Last interval"), "actual freight receipt");
     stats.depots = state.deliveries;
     await fetch("/check/"+encodeURIComponent("PASS "+JSON.stringify(stats)));
   }catch(e){await fetch("/check/"+encodeURIComponent("FAIL "+e.message+" "+e.stack))}

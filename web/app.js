@@ -49,6 +49,7 @@ function guidance() {
   if (broken) return broken.name + " · " + title(broken.condition) + ". " + rallyHint(broken);
   const engaged = units.filter(u => u.engaged);
   if ($("supply").getAttribute("aria-pressed") === "true" && state.scenario.supply) {
+    if (state.scenario.logistics) return "D · depot   /   Teal · projected route   /   Amber · limited capacity   /   Red · cut off. Select troops for hourly estimates.";
     return "D · depot   /   Teal · estimated route   /   Red ring · cut off   /   Range " +
       state.scenario.supply.range_ticks * state.rules.road_ticks / 3 * state.scenario.tick_minutes / 60 + " travel hours. Roads extend reach.";
   }
@@ -149,6 +150,12 @@ function renderUnits(){
       row.lastChild.classList.add("delay");
       row.title = "Supply interrupted · " + title(u.order.type) + (u.engaged ? " · in contact" : "");
     }
+    if (u.strength > 0 && !u.condition && u.in_supply && u.freight_estimate?.limit &&
+        u.freight_estimate.received < u.freight_estimate.used) {
+      row.lastChild.textContent = "short " + Math.round(u.supply) + "%";
+      row.lastChild.classList.add("delay");
+      row.title = "Expected demand exceeds delivery · " + title(u.order.type);
+    }
     row.disabled=u.strength<=0;row.addEventListener("click",event=>selectUnit(u.id,true,event.ctrlKey || event.metaKey));list.append(row);
   }
   const us=state.units,roots=us.filter(u=>!u.parent||!us.some(v=>v.id===u.parent));
@@ -226,6 +233,39 @@ function rallyHint(u) {
   const choices = u.condition === "disordered" ? "Hold to rally or withdraw." : "Must hold to rally.";
   return choices + " Needs 35 cohesion and morale, and recovery complete.";
 }
+function freightLimit(limit) {
+  if (!limit) return "";
+  const [kind, a, b] = limit;
+  return (kind === "track" ? "Off road" : title(kind)) + " " + a.join(",") + (b ? " – " + b.join(",") : "");
+}
+
+function freightDetail(panel, u, impact) {
+  const number = value => +value.toFixed(1);
+  const change = flow => (flow.received > flow.used ? "+" : "") + number(flow.received - flow.used);
+  const last = u.freight;
+  const estimate = u.freight_estimate;
+  const heading = u.in_supply ? "Supply linked" : "Cut off";
+  panel.append(node("div", heading + impact, u.in_supply ? "muted" : "delay"));
+  if (last) {
+    panel.append(node("div", "Last interval · " + title(last.activity) + " · " +
+      number(last.received) + " in / " + number(last.used) + " used per hour", "muted"));
+  }
+  if (!estimate) return;
+  const block = node("div", undefined, "freight");
+  const rate = estimate.received - estimate.used;
+  block.append(node("div", "Estimate here · " + title(estimate.activity) + " · " +
+    change(estimate) + "/h", rate < 0 ? "delay" : "muted"));
+  if (estimate.limit) {
+    block.append(node("div", freightLimit(estimate.limit) +
+      (rate < 0 ? " limits deliveries" : " slows refill"), "delay"));
+  }
+  if (rate < 0 && u.supply > 0) {
+    block.append(node("div", "About " + number(u.supply / -rate) + " h left at this rate", "muted"));
+  }
+  block.title = "Hourly stock points at this position under current orders. Routes use reported contacts. Movement, fighting and other columns can change deliveries.";
+  panel.append(block);
+}
+
 function renderDetail(){
   const panel=$("unit-detail"),u=selectedUnit();panel.replaceChildren();
   $("guidance").textContent = guidance();
@@ -274,8 +314,11 @@ function renderDetail(){
     metric(panel, "Supply", u.supply);
     const deficit = 100 - u.supply;
     const impact = deficit ? " · power −" + +(deficit * .35).toFixed(1) + "% · recovery −" + +(deficit * .75).toFixed(1) + "%" : "";
-    const status = u.in_supply ? (deficit ? "Resupplying +8/h" : "Supply linked") : "Cut off −4/h";
-    panel.append(node("div", status + impact, u.in_supply ? "muted" : "delay"));
+    if (state.scenario.logistics) freightDetail(panel, u, impact);
+    else {
+      const status = u.in_supply ? (deficit ? "Resupplying +8/h" : "Supply linked") : "Cut off −4/h";
+      panel.append(node("div", status + impact, u.in_supply ? "muted" : "delay"));
+    }
   }
   const o=u.order;
   if (o.type === "defend") {
@@ -563,9 +606,20 @@ function drawSupply() {
         const q = locate(...step);
         ctx.lineTo(q.x, q.y);
       }
-      ctx.strokeStyle = "#105758";
+      const limit = unit.freight_estimate?.limit;
+      ctx.strokeStyle = limit ? "#a65d18" : "#105758";
       ctx.lineWidth = 4;
       ctx.stroke();
+      if (limit) {
+        const [,a,b] = limit;
+        const start = locate(...a);
+        const end = b ? locate(...b) : start;
+        ctx.strokeStyle = "#6c3b11";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc((start.x+end.x)/2, (start.y+end.y)/2, b ? 9 : S - 3, 0, 2*Math.PI);
+        ctx.stroke();
+      }
     }
   }
   for (const side of ["blue", "red"]) {

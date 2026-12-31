@@ -9,7 +9,7 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import breakout, bridges, campaign, endings, march, operations, planning, pursuit, rally, rulesets, supply, travel
+from . import breakout, bridges, campaign, endings, logistics, march, operations, planning, pursuit, rally, rulesets, supply, travel
 
 SIDES = ("blue", "red")
 KINDS = {"infantry", "cavalry", "army", "corps"}
@@ -485,7 +485,7 @@ def ready_moves(g, arrivals, blocked):
             del moves[uid]
 
 
-def resolve_movement(g):
+def resolve_movement(g, activities=None):
     tiles,roads=maps(g)
     occ=occupancy(g)
     arrivals=defaultdict(list)
@@ -521,6 +521,8 @@ def resolve_movement(g):
         if managed:
             step = o.setdefault("step_work", march.work(g["scenario"], step, u["fatigue"], forced, tiles[t]["terrain"] == "ford"))
         if o["progress"] < step:
+            if activities is not None:
+                activities[uid] = "forced" if forced else "march"
             if managed:
                 march.exert(u, forced, 1)
             else:
@@ -594,7 +596,7 @@ def resolve_movement(g):
     # Check for interception on the same tick, including units already on a gate.
     update_control(g)
     breakout.dispatch(g, leaving)
-    bridges.work(g, bridge_jobs, pace)
+    bridges.work(g, bridge_jobs, pace, activities)
 
 
 def change_fatigue(g, unit, amount):
@@ -926,13 +928,16 @@ def resolve_turn(g):
     record_frame(g, network)
     for t in range(1,ticks+1):
         g["tick"]=t
+        activities = {}
         for u in g["units"].values():
             if not alive(u):continue
             if u["cooldown"]:u["cooldown"]-=1
             if not engagement_of(g, u["id"]):
+                if u["order"]["type"] == "defend" and u["order"]["prepared_minutes"] < 240:
+                    activities[u["id"]] = "work"
                 rest_or_prepare(g, u)
                 rally.recover(g, u)
-        resolve_movement(g)
+        resolve_movement(g, activities)
         for unit in g["units"].values():
             order = unit["order"]
             if order.get("attack_tick") == t:
@@ -940,10 +945,13 @@ def resolve_turn(g):
                 contact = engagement_of(g, unit["id"])
                 if not contact or contact["hex"] != order["target"]:
                     event(g, [unit["side"]], f'{unit["name"]} missed the attack time.', "orders", order["target"])
+        for battle in g["engagements"].values():
+            for members in battle["members"].values():
+                activities.update(dict.fromkeys(members, "battle"))
         resolve_combat(g,rng)
         update_control(g)
         if network:
-            network.deliver(g)
+            network.deliver(g, activities=activities)
         if t == ticks:
             supply.check_relief(g)
         update_intelligence(g)
@@ -1030,7 +1038,7 @@ def observation(g,side):
     return {**battlefield(g,side), "version":VERSION, "side":side,
             "replay_turn":g["replay"][side][0]["turn"] if g.get("replay", {}).get(side) else None,
             "phase":g["phase"],"committed":dict(g["committed"]),
-            "scenario":{k:copy.deepcopy(sc[k]) for k in ("ruleset","id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end","rally","column_ticks","endurance") if k in sc},
+            "scenario":{k:copy.deepcopy(sc[k]) for k in ("ruleset","id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end","rally","column_ticks","endurance","logistics") if k in sc},
             "battles":[{k:copy.deepcopy(v) for k,v in entry.items() if k!="sides"}
                        for entry in g["events"] if side in entry["sides"] and entry["kind"] in ("combat", "battle")][-300:],
             "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],
@@ -1038,7 +1046,8 @@ def observation(g,side):
             "order_schema":{"version":VERSION,"side":side,"turn":g["turn"],"orders":[{"unit_id":"<friendly unit id>","type":"march","target":[0,0],"stance":"balanced"}]},
             "rules":{"objectives":"Combat formations capture on entry. Control persists until enemy recapture. Unknown means outside sight.",
                      "command":"New movement orders add the friendly unit command_delay in ticks. Hold, Defend and breaking contact are immediate.",
-                     "supply":"When enabled, supply_route is estimated from sightings. Stocks change by +8/h linked or -4/h cut. At zero, power is 65% and recovery 25%.",
+                     "supply":("Freight gives actual hourly receipts and use. Freight estimates use sightings and current orders."
+                               if "logistics" in sc else "When enabled, supply_route is estimated from sightings. Stocks change by +8/h linked or -4/h cut. At zero, power is 65% and recovery 25%."),
                      "control_delay_ticks":sc.get("control_delay_ticks", 1),
                      "attack_tick":"Optional attack arrival tick this turn, starting at 1. Use the same tick and target to coordinate.",
                      **({"rally":"Disordered troops may Hold or Withdraw. Routed and shattered troops must Hold. Shattered troops need support. Free cavalry can use pursue beside a fight."} if rally.enabled(g) else {}),
@@ -1399,6 +1408,7 @@ def validate_state(g):
         if not isinstance(g["turn"],int) or g["turn"]<1:raise RuleError("Invalid turn.")
         if set(g["committed"])!=set(SIDES) or any(type(v) is not bool for v in g["committed"].values()):raise RuleError("Invalid commit state.")
         travel.validate(g["scenario"])
+        logistics.validate(g["scenario"])
         tiles,roads=maps(g)
         march.validate(g, roads)
         if not tiles:raise RuleError("Empty map.")

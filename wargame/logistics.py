@@ -1,0 +1,201 @@
+"""Hourly freight allocation on a side's supply tree. No scenario-specific policy."""
+from collections import defaultdict
+from math import isfinite
+
+from . import engine as rules
+
+RESOURCES = {"depot", "road", "track", "crossing"}
+ACTIVITIES = {"rest", "work", "march", "forced", "battle"}
+
+
+def validate(sc):
+    if "logistics" not in sc:
+        return
+    cfg = sc["logistics"]
+    if ("supply" not in sc or not isinstance(cfg, dict)
+            or set(cfg) != {"capacity", "consumption", "load_factor", "strength_per_load", "haul_km", "refill"}):
+        raise rules.RuleError("Logistics needs a supply network and a complete freight model.")
+    values = [cfg["strength_per_load"], cfg["haul_km"], cfg["refill"], sc["hex_km"]]
+    for key, required in (("capacity", RESOURCES), ("consumption", ACTIVITIES),
+                          ("load_factor", rules.KINDS - {"army","corps"})):
+        if not isinstance(cfg[key],dict) or set(cfg[key]) != required:
+            raise rules.RuleError(f"Invalid logistics table {key}.")
+        values.extend(cfg[key].values())
+    if any(type(v) not in (int,float) or not isfinite(v) or v <= 0 for v in values):
+        raise rules.RuleError("Freight parameters must be finite and positive.")
+
+
+def expected_activity(unit):
+    """Demand if the current order is carried out at the current position."""
+    if unit.get("engaged"):
+        return "battle"
+    order = unit["order"]
+    if order["path"]:
+        return "forced" if order.get("forced") else "march"
+    if (order["type"] in ("repair","demolish")
+            or (order["type"] == "defend" and order["prepared_minutes"] < 240)):
+        return "work"
+    return "rest"
+
+
+def resources(unit, previous, roads, crossings, sc):
+    """Load on each segment for one point/hour replenished at the counter."""
+    cfg = sc["logistics"]
+    load = unit["strength"] / cfg["strength_per_load"] * cfg["load_factor"][unit["kind"]]
+    p = rules.pos(unit)
+    result = {}
+    distance = 0
+    while True:
+        if p in crossings:
+            result["crossing",p] = load
+        source = previous[p]
+        if source is None:
+            break
+        channel = "road" if frozenset((p,source)) in roads else "track"
+        result[(channel, *sorted((source,p)))] = load
+        distance += sc["hex_km"]
+        p = source
+    # Longer round trips keep more of the dispatch train in use.
+    result["depot",p] = load * (1 + distance / cfg["haul_km"])
+    return result
+
+
+def distribute(requests, routes, remaining):
+    """Raise all fulfilment fractions together until the next bottleneck.
+
+    Freeze only the requests using a saturated resource. Unrelated branches
+    continue drawing from their residual capacities. Stable order also makes
+    the arithmetic independent of counter insertion order.
+    """
+    active = sorted(uid for uid, need in requests.items() if need > 0 and uid in routes)
+    fraction = 0
+    served, limits = {}, {}
+    while active:
+        use = defaultdict(float)
+        for uid in active:
+            for key, load in routes[uid].items():
+                use[key] += requests[uid] * load
+        ratios = {key:remaining[key] / demand for key,demand in use.items()}
+        delta = min(1 - fraction, min(ratios.values()))
+        fraction += delta
+        for key, demand in use.items():
+            remaining[key] = max(0.,remaining[key] - delta*demand)
+        if fraction >= 1 - 1e-10:
+            served.update((uid,requests[uid]) for uid in active)
+            break
+        saturated = {k for k,r in ratios.items() if r <= delta + 1e-10}
+        pending = []
+        for uid in active:
+            shared = saturated.intersection(routes[uid])
+            if shared:
+                served[uid] = fraction * requests[uid]
+                limits[uid] = min(shared)
+            else:
+                pending.append(uid)
+        active = pending
+    return served, limits
+
+
+def balance(routes, units, trees, demand, reserve, cfg, alternative, resources_for):
+    """Keep one route per formation. Relieve overloaded links by whole columns.
+
+    Try the shortest detour around each constrained resource. Accept a change
+    only if it reduces aggregate overload, with current demand ahead of refill.
+    Moving each column at most once bounds work even in a dense theatre.
+    """
+    used, requested = defaultdict(float), defaultdict(float)
+    limits = cfg["capacity"]
+
+    def update(uid, route, sign):
+        for k, load in route.items():
+            used[k] += sign * load * demand[uid]
+            requested[k] += sign * load * (demand[uid] + reserve[uid])
+
+    def excess(k, value):
+        limit = limits[k[0]]
+        return (value / limit - 1)**2 if value > limit else 0.
+
+    def savings(change, amounts, quantity):
+        return round(sum(excess(k,amounts[k]) - excess(k,amounts[k]+v*quantity)
+                         for k,v in change.items() if v), 8)
+
+    for uid in sorted(routes):
+        update(uid, routes[uid], 1)
+    fixed = set()
+    avoid = set()
+    while len(fixed) < len(routes):
+        busy = [k for k in requested if requested[k] > limits[k[0]] + 1e-8 and k not in avoid]
+        if not busy:
+            break
+        key = max(busy,key=lambda k:(excess(k,used[k]),excess(k,requested[k]),k))
+        candidates = [uid for uid in sorted(routes) if uid not in fixed and key in routes[uid]]
+        if len(candidates) < 2:
+            avoid.add(key)
+            continue
+        other = alternative(key)
+        best = (0,0)
+        choice = None
+        for uid in candidates:
+            if rules.pos(units[uid]) not in other:
+                continue
+            route = resources_for(units[uid],other)
+            delta = dict(route)
+            for k,v in routes[uid].items():
+                delta[k] = delta.get(k,0) - v
+            gain = (savings(delta,used,demand[uid]),
+                    savings(delta,requested,demand[uid]+reserve[uid]))
+            if gain > best:
+                best,choice = gain,(uid,route)
+        if not choice:
+            avoid.add(key)
+            continue
+        uid,route = choice
+        update(uid,routes[uid],-1)
+        update(uid,route,1)
+        trees[uid] = other
+        routes[uid] = route
+        fixed.add(uid)
+
+
+def allocate(sc, units, previous, roads, crossings, activities=None, alternative=None):
+    """Compute hourly receipts and the routing tree selected for each formation."""
+    cfg = sc["logistics"]
+    hours = sc["tick_minutes"]/60
+    routes, demand, reserve, modes, trees = {}, {}, {}, {}, {}
+
+    def resources_for(unit, tree):
+        return resources(unit,tree,roads,crossings,sc)
+
+    for u in units:
+        uid = u["id"]
+        modes[uid] = expected_activity(u) if activities is None else activities.get(uid,"rest")
+        demand[uid] = cfg["consumption"][modes[uid]]
+        reserve[uid] = min(cfg["refill"], (100-u.get("supply",100)) / hours)
+        if rules.pos(u) in previous:
+            trees[uid] = previous
+            routes[uid] = resources_for(u,previous)
+    if alternative:
+        balance(routes,{u["id"]:u for u in units},trees,demand,reserve,cfg,alternative,resources_for)
+    capacity = {k:cfg["capacity"][k[0]] for route in routes.values() for k in route}
+    used, limited = distribute(demand, routes, capacity)
+    extra, refill_limits = distribute(reserve, routes, capacity)
+    result = {}
+    for uid, cost in demand.items():
+        received = used.get(uid,0) + extra.get(uid,0)
+        result[uid] = dict(activity=modes[uid], received=round(received,4), used=cost,
+                           limit=limited.get(uid,refill_limits.get(uid)))
+    return result, trees
+
+
+def apply(game, unit, flow):
+    """Report actual receipts only. The true route and bottleneck stay private."""
+    unit["freight"] = {k:flow[k] for k in ("activity","received","used")}
+    hours = game["scenario"]["tick_minutes"]/60
+    old = unit["supply"]
+    amount = old + hours * (flow["received"]-flow["used"])
+    unit["supply"] = round(max(0,min(100,amount)),4)
+    for threshold in (50,0):
+        if old > threshold >= unit["supply"]:
+            reason = "limited deliveries" if unit["in_supply"] else "line cut"
+            rules.event(game,[unit["side"]],f'{unit["name"]} · stock at {threshold}% or less, {reason}.',
+                        "supply",rules.pos(unit))

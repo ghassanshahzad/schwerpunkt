@@ -142,3 +142,27 @@ apply light changes on the actual interval. Half-hour intervals limit
 resolution to one hex per tick. `range_ticks` on older maps represents
 a third of a standard road hex per point. The scaled network retains the
 original reach by multiplying that range by the current foot road cost / 3.
+
+## Freight
+
+The optional v3 `logistics` object is data. Physical links, observations and
+mission checks live in supply.py. Stock flows and capacity allocation live
+in logistics.py. A tick charges one activity for each surviving combat
+unit. Combat supersedes movement and engineering. Only actual work is
+charged during execution. March estimates assume continuous movement.
+
+Start from shortest paths within the existing reach. For overloaded
+resources try a shortest route avoiding the bottleneck. Reassign one
+whole column at a time when aggregate squared excess falls, prioritising
+use over refill. This bounded heuristic does not guarantee an optimal
+flow. Ration on the chosen routes by raising all fill fractions equally
+until each saturated resource freezes its users. Reallocate residual
+capacity along unaffected branches. Repeat for replenishment.
+
+A route consumes depot dispatch weighted by distance and each undirected
+edge on the way, plus each crossing once. The current network is renewed
+each resolution. Its caches distinguish blockers, source, avoided link and
+demand. Only receipts and use are stored on the unit. The selected routes
+and limiting locations in an observation come from a second calculation
+with side-visible contacts and reported bridge damage. Never publish the
+private dispatch tree. The previous profiles keep their original stock rules.

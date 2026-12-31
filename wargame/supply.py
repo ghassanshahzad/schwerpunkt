@@ -1,7 +1,7 @@
 """Trace supply from public depots. Only the receiving formation knows delivery status."""
 import heapq
 
-from . import bridges, engine as rules
+from . import bridges, logistics, engine as rules
 
 
 def validate(config, tiles):
@@ -25,61 +25,134 @@ class Network:
     """Per-resolution cache. The true and observed traces use the same routing rule."""
 
     def __init__(self, game):
+        self.scenario = game["scenario"]
         self.limit = range_limit(game)
         self.config = game["scenario"]["supply"]
         tiles, roads = rules.maps(game)
+        self.roads = roads
+        self.crossings = {p for p,t in tiles.items() if t["terrain"] == "ford"}
         self.edges = {p: [(q, cost) for q in rules.neighbors(p)
                           if (cost := rules.edge_cost(tiles, roads, p, q))]
                       for p, tile in tiles.items() if tile["terrain"] in rules.COST}
+        # Compact integer labels preserve the axial tie-break in Dijkstra.
+        self.points = sorted(self.edges)
+        self.index = {p:i for i,p in enumerate(self.points)}
+        self.adjacent = [[(self.index[q], cost) for q,cost in self.edges[p]]
+                         for p in self.points]
         self.cache = {}
+        self.dispatch = {}
 
-    def trace(self, side, friendly, enemy, closed=()):
+    @staticmethod
+    def obstacles(friendly, enemy, closed):
         # Friendly formations screen their own hex from adjacent interdiction.
-        blocked = enemy | ({p for q in enemy for p in rules.neighbors(q)} - friendly)
-        blocked.update(closed)
-        key = side, frozenset(blocked)
+        return frozenset(enemy | ({p for q in enemy for p in rules.neighbors(q)} - friendly)
+                         | set(closed))
+
+    def trace(self, side, friendly, enemy, closed=(), avoid=None):
+        return self._tree(side, self.obstacles(friendly, enemy, closed), avoid)
+
+    def _tree(self, side, blocked, avoid=None):
+        key = side, blocked, avoid
         if key in self.cache:
             return self.cache[key]
-        costs = {tuple(p): 0 for p in self.config[side] if tuple(p) not in blocked}
-        previous = dict.fromkeys(costs)
-        queue = [(0, p) for p in costs]
-        heapq.heapify(queue)
+        labels = self.index
+        starts = [labels[p] for p in map(tuple,self.config[side])
+                  if p not in blocked and avoid != ("depot",p)]
+        if not starts:
+            return {}
+        limit = self.limit
+        points = self.points
+        costs = [float("inf")] * len(points)
+        for p in blocked:
+            if p in labels:
+                costs[labels[p]] = -1
+        adjacent = self.adjacent
+        if avoid and avoid[0] == "crossing":
+            if avoid[1] in labels:
+                costs[labels[avoid[1]]] = -1
+        elif avoid and avoid[0] in ("road","track"):
+            a,b = labels[avoid[1]],labels[avoid[2]]
+            adjacent = adjacent.copy()
+            adjacent[a] = [(q,c) for q,c in adjacent[a] if q != b]
+            adjacent[b] = [(q,c) for q,c in adjacent[b] if q != a]
+        queue = []
+        previous = {}
+        for p in starts:
+            if costs[p] >= 0:
+                costs[p] = 0
+                previous[points[p]] = None
+                heapq.heappush(queue,(0,p))
         while queue:
             distance, p = heapq.heappop(queue)
             if distance != costs[p]:
                 continue
-            for q, cost in self.edges[p]:
+            for q, cost in adjacent[p]:
                 total = distance + cost
-                if q in blocked or total > self.limit or total >= costs.get(q, float("inf")):
-                    continue
-                costs[q], previous[q] = total, p
-                heapq.heappush(queue, (total, q))
+                if total <= limit and total < costs[q]:
+                    costs[q] = total
+                    previous[points[q]] = points[p]
+                    heapq.heappush(queue,(total,q))
         self.cache[key] = previous
         return previous
+
+    def plan(self, side, own, blocked, activities=None):
+        sc = self.scenario
+        cfg = sc["logistics"]
+        hours = sc["tick_minutes"]/60
+        demand = tuple((u["id"], rules.pos(u), u["kind"], u["strength"],
+                        min(cfg["refill"], (100-u.get("supply",100))/hours),
+                        logistics.expected_activity(u) if activities is None
+                        else activities.get(u["id"],"rest")) for u in own)
+        key = side, blocked, demand
+        if key not in self.dispatch:
+            self.dispatch[key] = logistics.allocate(
+                sc, own, self._tree(side,blocked), self.roads, self.crossings, activities,
+                alternative=lambda avoid: self._tree(side,blocked,avoid))
+        return self.dispatch[key]
 
     def annotate(self, side, units, contacts, closed=()):
         """Never return the actual path. Reconstruct it using current sightings only."""
         own = [u for u in units if rules.regular(u) and rules.alive(u)]
         enemy = {rules.pos(c) for c in contacts if c["current"] and rules.regular(c) and not c.get("retreating")}
-        previous = self.trace(side, {rules.pos(u) for u in own if rules.rally.projects(u)}, enemy, closed)
+        friendly = {rules.pos(u) for u in own if rules.rally.projects(u)}
+        blocked = self.obstacles(friendly,enemy,closed)
+        previous = self._tree(side,blocked)
+        trees = {}
+        if "logistics" in self.scenario:
+            estimate, trees = self.plan(side, own, blocked)
+            for unit in own:
+                flow = estimate[unit["id"]].copy()
+                if not unit.get("in_supply") or rules.pos(unit) not in previous:
+                    continue
+                unit["freight_estimate"] = flow
+                if flow["limit"]:
+                    flow["limit"] = [flow["limit"][0], *map(list,flow["limit"][1:])]
         for unit in own:
             p = rules.pos(unit)
             if not unit.get("in_supply") or p not in previous:
                 continue
+            tree = trees.get(unit["id"], previous)
             path = []
-            while previous[p] is not None:
-                p = previous[p]
+            while tree[p] is not None:
+                p = tree[p]
                 path.append(list(p))
             unit["supply_route"] = path
 
-    def deliver(self, game, *, initial=False):
+    def deliver(self, game, *, initial=False, activities=None):
         positions = {side: set() for side in rules.SIDES}
         formations = [u for u in game["units"].values() if rules.regular(u) and rules.alive(u)]
         for u in formations:
             if rules.rally.projects(u):
                 positions[u["side"]].add(rules.pos(u))
         closed = bridges.repairs(game, None)
-        links = {s: self.trace(s, positions[s], positions[rules.enemy(s)], closed) for s in rules.SIDES}
+        blocked = {s:self.obstacles(positions[s],positions[rules.enemy(s)],closed) for s in rules.SIDES}
+        links = {s:self._tree(s,blocked[s]) for s in rules.SIDES}
+        rates = {}
+        if not initial and "logistics" in self.scenario:
+            for s in rules.SIDES:
+                own = [u for u in formations if u["side"] == s]
+                receipts, _ = self.plan(s, own, blocked[s], activities or {})
+                rates.update(receipts)
         hours = game["scenario"]["tick_minutes"] / 60
         for u in formations:
             side, p = u["side"], rules.pos(u)
@@ -94,7 +167,10 @@ class Network:
             if old != linked:
                 change = "restored" if linked else "cut"
                 rules.event(game, [side], f'{u["name"]} · supply line {change}.', "supply", p)
-            u["supply"] = round(max(0, min(100, u["supply"] + hours * (8 if linked else -4))), 2)
+            if rates:
+                logistics.apply(game, u, rates[u["id"]])
+            else:
+                u["supply"] = round(max(0, min(100, u["supply"] + hours * (8 if linked else -4))), 2)
 
 
 def validate_relief(game):

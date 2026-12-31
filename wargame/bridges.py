@@ -110,7 +110,7 @@ def check(game, unit, order, *, saved=False):
         raise rules.RuleError("The reported condition of the bridge has changed.")
 
 
-def work(game, jobs, pace):
+def work(game, jobs, pace, activities=None):
     """Resolve bank parties after arrivals. Contact and traffic outrank demolition."""
     if not jobs:
         return
@@ -139,6 +139,8 @@ def work(game, jobs, pace):
                 rules.event(game, [lead["side"]], f'{lead["name"]} began restoring {site["name"]} bridge.',
                             "orders", p)
             rules.change_fatigue(game, lead, 1)
+            if activities is not None:
+                activities[lead["id"]] = "work"
             damage[key] -= pace
             if damage[key] <= 0:
                 del damage[key]
@@ -158,6 +160,8 @@ def work(game, jobs, pace):
                 unit["order"] = rules.hold()
                 continue
             rules.change_fatigue(game, unit, 1)
+            if activities is not None:
+                activities[unit["id"]] = "work"
             order["progress"] += pace
             if order["progress"] >= config["cut_ticks"]:
                 damage[key] = config["repair_ticks"]

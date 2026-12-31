@@ -362,6 +362,41 @@ formation can keep its own hex open. Staff counters have no such effect.
 | Ulm · October 1805 | 18,7 and 12,16 | 8,0 and 17,0 | 23 hours |
 | The Turning Movement | 9,0 and 19,0 | 24,16 and 18,18 | 61½ hours |
 
+### Limited transport in the Ulm operations
+
+An open route can deliver less than the army consumes. Select a division
+to compare its **last interval** with the **estimate here**. The latter
+assumes the present order and position, known crossings and current
+sightings. Use Supply to locate the estimated bottleneck in amber.
+**Short** means a projected loss of stock on a connected route. **Cut**
+means no link at the last check. A link is still sufficient for the
+scheduled train check. Preserved stocks alone cannot send a train.
+
+| Activity | Stock points used per hour |
+| --- | ---: |
+| Rest or wait | 2 |
+| Prepare defences or work on a bridge | 4 |
+| March | 5 |
+| Force a march | 7 |
+| Fight | 9 |
+
+Each division carries up to 100 stock points. Deliveries cover current
+use first, then replenish up to 6 points per hour. A full infantry
+division of strength 100 uses one transport unit per stock point.
+Cavalry needs 50% more transport per point of strength. Each depot
+can dispatch 26 transport units per hour. Every 100 km of hauling
+adds another base load to the depot's requirement. Each road segment
+can pass 18, an off-road segment 7 and a crossing 10 per hour.
+
+For example, three full infantry divisions marching across one bridge
+need 15 per hour. If it is the only link and the rest of the route is
+clear, each receives about 3.33 and uses 5. Opening a second crossing
+may help. The dispatcher tries alternate routes before rationing.
+There is no need to assign individual wagons. These are experimental
+transport budgets, independent of the timed wagon objectives.
+
+### Original fictional operations
+
 Stocks start at 100. An isolated formation loses 4 per hour and regains
 8 per hour once linked. One 12-hour turn cut off leaves 52 supply,
 reducing power by 16.8% and recovery by 36%. At zero these reductions
@@ -719,7 +754,7 @@ resume movement, compared with three after an orderly or forced retreat.
 
 ## Rulesets
 
-Both Ulm scenarios share [Napoleonic defaults](rulesets/napoleonic-v2.json).
+Both Ulm scenarios share [Napoleonic defaults](rulesets/napoleonic-v3.json).
 They cover turn length, endurance, rally, column spacing, cavalry road travel,
 command and control. The Turning Movement overrides HQ reach and command delay.
 The three fictional operations keep their original parameters as controls.

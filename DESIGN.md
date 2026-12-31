@@ -408,3 +408,13 @@ the original terrain costs. At 6 km the same physical route takes the same
 time within the resolution interval. Crossing, fatigue, forced speed and
 cohesion costs scale with distance. Queuing and bridge construction remain
 elapsed work. Command radii, visibility and stacking still use map units.
+
+## Limited transport trial
+
+Keep connectivity distinct from replenishment. A usable line allows
+communication and train dispatch. Actual supply stock drives combat power
+and recovery. Dispatch capacity represents available transport making
+round trips. Rationing follows formation size, arm, current activity and
+distance. Historical mission points do not enter allocation. These prices
+and capacities test decisions about concentration and endurance. No
+historical daily ration or wagon count is implied.
