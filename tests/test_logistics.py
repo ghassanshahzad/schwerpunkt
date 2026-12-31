@@ -182,3 +182,14 @@ class FreightTests(unittest.TestCase):
                     self.assertNotIn("freight_estimate",u)
         resolve(g)
         self.assertTrue(all(u.get("supply",100)==100 for u in g["units"].values()))
+
+    def test_single_division_uses_longer_route_around_weak_crossing(self):
+        g = corridor()
+        sc = g["scenario"]
+        next(t for t in sc["tiles"] if e.pos(t)==(4,2))["terrain"] = "ford"
+        sc["supply"]["limits"] = [dict(kind="crossing",at=[4,1],capacity=1)]
+        g["units"]["C"]["strength"] = 0
+        e.submit_orders(g,"blue",[dict(unit_id="B",type="march",target=[6,1])])
+        supply.Network(g).deliver(g,activities=dict(B="march"))
+        self.assertEqual(g["units"]["B"]["freight"]["received"],5)
+        self.assertIn([4,2],e.observation(g,"blue")["units"][0]["supply_route"])

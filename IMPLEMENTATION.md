@@ -180,3 +180,25 @@ rate for tracing. Legacy `range_ticks` retains three units per road hex.
 Actual distance hauled is the length of the route in kilometres, independent
 of its terrain cost. Run `python3 -m unittest tests.test_corridors -v` to
 compare the two-road fixture at 4 and 6 km per hex.
+
+### Local capacity
+
+With a freight model, a scenario can include a `limits` list inside
+`supply`. This illustrative fragment assumes matching sites on the map.
+
+```json
+"limits": [
+  {"kind":"depot","at":[0,0],"capacity":36},
+  {"kind":"road","at":[1,0],"to":[2,0],"capacity":12},
+  {"kind":"crossing","at":[3,0],"capacity":5},
+  {"kind":"track","at":[1,1],"to":[2,1],"capacity":4}
+]
+```
+
+Capacity is in transport loads per hour. Depot and crossing entries
+identify a supply source and a ford tile respectively. A track is a
+passable step off the road network. Segment limits apply both ways.
+Choose positive numbers and specify each location once per kind. The
+dispatcher checks alternatives even for a single formation when an
+exception constrains it. These ratings are public and remain fixed.
+Damage can close a crossing regardless of its rating.

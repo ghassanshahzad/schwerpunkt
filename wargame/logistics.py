@@ -25,6 +25,39 @@ def validate(sc):
         raise rules.RuleError("Freight parameters must be finite and positive.")
 
 
+def local_limits(sc, tiles, roads):
+    """Index public infrastructure. Each segment shares one limit in either direction."""
+    config = sc["supply"]
+    entries = config.get("limits", [])
+    if not isinstance(entries,list) or (entries and "logistics" not in sc):
+        raise rules.RuleError("Local transport limits need a list and a freight model.")
+    result = {}
+    for item in entries:
+        if not isinstance(item,dict) or item.get("kind") not in ("road","track","depot","crossing"):
+            raise rules.RuleError("Unknown transport resource.")
+        kind = item["kind"]
+        segment = kind in ("road","track")
+        if set(item) != ({"kind","at","capacity","to"} if segment else {"kind","at","capacity"}):
+            raise rules.RuleError("Invalid transport limit fields.")
+        value = item["capacity"]
+        if type(value) not in (int,float) or not isfinite(value) or value <= 0:
+            raise rules.RuleError("Local transport capacity must be positive.")
+        a = rules.point(item["at"])
+        if segment:
+            b = rules.point(item["to"])
+            valid = (rules.edge_cost(tiles,roads,a,b) is not None and
+                     ((frozenset((a,b)) in roads) == (kind=="road")))
+            key = (kind,*sorted((a,b)))
+        else:
+            valid = (tiles.get(a,{}).get("terrain")=="ford" if kind=="crossing"
+                     else any(list(a) in config[side] for side in rules.SIDES))
+            key = (kind,a)
+        if not valid or key in result:
+            raise rules.RuleError("Transport limit must identify a unique existing resource.")
+        result[key] = value
+    return result
+
+
 def expected_activity(unit):
     """Demand if the current order is carried out at the current position."""
     if unit.get("engaged"):
@@ -96,7 +129,7 @@ def distribute(requests, routes, remaining):
     return served, limits
 
 
-def balance(routes, units, trees, demand, reserve, cfg, alternative, resources_for):
+def balance(routes, units, trees, demand, reserve, limits, alternative, resources_for):
     """Keep one route per formation. Relieve overloaded links by whole columns.
 
     Try the shortest detour around each constrained resource. Accept a change
@@ -104,7 +137,6 @@ def balance(routes, units, trees, demand, reserve, cfg, alternative, resources_f
     Moving each column at most once bounds work even in a dense theatre.
     """
     used, requested = defaultdict(float), defaultdict(float)
-    limits = cfg["capacity"]
 
     def update(uid, route, sign):
         for k, load in route.items():
@@ -112,7 +144,7 @@ def balance(routes, units, trees, demand, reserve, cfg, alternative, resources_f
             requested[k] += sign * load * (demand[uid] + reserve[uid])
 
     def excess(k, value):
-        limit = limits[k[0]]
+        limit = limits.get(k,limits[k[0]])
         return (value / limit - 1)**2 if value > limit else 0.
 
     def savings(change, amounts, quantity):
@@ -124,12 +156,12 @@ def balance(routes, units, trees, demand, reserve, cfg, alternative, resources_f
     fixed = set()
     avoid = set()
     while len(fixed) < len(routes):
-        busy = [k for k in requested if requested[k] > limits[k[0]] + 1e-8 and k not in avoid]
+        busy = [k for k in requested if requested[k] > limits.get(k,limits[k[0]]) + 1e-8 and k not in avoid]
         if not busy:
             break
         key = max(busy,key=lambda k:(excess(k,used[k]),excess(k,requested[k]),k))
         candidates = [uid for uid in sorted(routes) if uid not in fixed and key in routes[uid]]
-        if len(candidates) < 2:
+        if not candidates or (len(candidates) < 2 and key not in limits):
             avoid.add(key)
             continue
         other = alternative(key)
@@ -157,7 +189,7 @@ def balance(routes, units, trees, demand, reserve, cfg, alternative, resources_f
         fixed.add(uid)
 
 
-def allocate(sc, units, previous, roads, crossings, activities=None, alternative=None):
+def allocate(sc, units, previous, roads, crossings, activities=None, alternative=None, local=None):
     """Compute hourly receipts and the routing tree selected for each formation."""
     cfg = sc["logistics"]
     hours = sc["tick_minutes"]/60
@@ -174,9 +206,10 @@ def allocate(sc, units, previous, roads, crossings, activities=None, alternative
         if rules.pos(u) in previous:
             trees[uid] = previous
             routes[uid] = resources_for(u,previous)
+    limits = {**cfg["capacity"], **(local or {})}
     if alternative:
-        balance(routes,{u["id"]:u for u in units},trees,demand,reserve,cfg,alternative,resources_for)
-    capacity = {k:cfg["capacity"][k[0]] for route in routes.values() for k in route}
+        balance(routes,{u["id"]:u for u in units},trees,demand,reserve,limits,alternative,resources_for)
+    capacity = {k:limits.get(k,limits[k[0]]) for route in routes.values() for k in route}
     used, limited = distribute(demand, routes, capacity)
     extra, refill_limits = distribute(reserve, routes, capacity)
     result = {}

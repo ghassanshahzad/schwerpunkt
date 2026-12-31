@@ -1427,6 +1427,7 @@ def validate_state(g):
             raise RuleError("Invalid objective control.")
         if "supply" in g["scenario"]:
             supply.validate(g["scenario"]["supply"], tiles, g["scenario"].get("hex_km"))
+            logistics.local_limits(g["scenario"],tiles,roads)
         if "relief" in g["scenario"]:
             supply.validate_relief(g)
         for key in ("army_range", "corps_range", "command_delay_ticks"):

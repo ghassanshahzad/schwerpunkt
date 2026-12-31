@@ -184,7 +184,9 @@ function selectUnit(id,center=false,extend=false){
 }
 function metric(parent,name,amount,max=100){
   const wrap=node("div",undefined,"metric"),lab=node("div",undefined,"metric-label");
-  wrap.title = help[name];
+  wrap.title = name === "Supply" && state.scenario.logistics
+    ? "Carried stock. Even a connected division draws on reserves if it uses more than it receives. At zero, power falls to 65% and recovery to 25%."
+    : help[name];
   wrap.tabIndex = 0;
   wrap.onmouseenter = wrap.onfocus = () => $("guidance").textContent = wrap.title;
   wrap.onmouseleave = wrap.onblur = () => $("guidance").textContent = guidance();
@@ -979,6 +981,26 @@ function showContacts(tile) {
   $("contacts").showModal();
 }
 $("intel").onclick = () => showContacts(null);
+function transportAt(tile) {
+  const cfg = state.scenario.supply;
+  const model = state.scenario.logistics;
+  if (!model || !cfg || $("supply").getAttribute("aria-pressed") !== "true") return [];
+  const here = p => p && p[0] === tile.q && p[1] === tile.r;
+  const limits = cfg.limits || [];
+  const rows = [];
+  function add(kind) {
+    const value = limits.find(item => item.kind === kind && here(item.at))?.capacity ?? model.capacity[kind];
+    rows.push(title(kind) + " " + value + " loads/h");
+  }
+  if (cfg.blue.some(here) || cfg.red.some(here)) add("depot");
+  if (tile.terrain === "ford") add("crossing");
+  for (const item of limits) {
+    if (!item.to || !(here(item.at) || here(item.to))) continue;
+    const other = here(item.at) ? item.to : item.at;
+    rows.push(title(item.kind) + " to " + other.join(",") + " " + item.capacity + " loads/h");
+  }
+  return rows;
+}
 function showHover(t){
   hover=t;const tip=$("hex-tip");if(!t){tip.style.display="none";draw();return}
   const own=state.units.filter(u=>u.q===t.q&&u.r===t.r&&u.strength>0),cs=state.contacts.filter(c=>plottedContact(c)&&c.q===t.q&&c.r===t.r);
@@ -987,6 +1009,7 @@ function showHover(t){
   const text=[`Hex ${t.q},${t.r} · ${terrain}`,...own.map(u=>u.name),...cs.map(c=>`${c.kind} · ${contactStrength(c)} · ${contactStatus(c)}`)];
   const count = own.filter(u => !["army","corps"].includes(u.kind)).length;
   if (own.length) text.splice(1, 0, "Stack " + count + "/" + state.rules.stack_limit_divisions + (count >= state.rules.stack_limit_divisions ? " · full" : ""));
+  text.push(...transportAt(t));
   tip.textContent=text.join(" | ");tip.style.display="block";draw();
 }
 async function hexClick(t, extend, via=false){

@@ -75,3 +75,31 @@ class CorridorTests(unittest.TestCase):
         g["scenario"]["supply"]["range_ticks"] = 12
         with self.assertRaises(e.RuleError):
             e.validate_state(g)
+
+    def test_limits_apply_to_real_and_reported_routes(self):
+        for item in [dict(kind="crossing",at=[3,0],capacity=3),
+                     dict(kind="road",at=[3,0],to=[2,0],capacity=3),
+                     dict(kind="depot",at=[0,0],capacity=3.72)]:
+            g = junction(4)
+            g["scenario"]["supply"]["limits"] = [item]
+            g["units"]["B-D1"].update(q=6)
+            g["units"]["B-D2"].update(strength=0)
+            e.submit_orders(g,"blue",[dict(unit_id="B-D1",type="march",target=[5,0])])
+            net = supply.Network(g)
+            net.deliver(g,activities={"B-D1":"march"})
+            self.assertEqual(g["units"]["B-D1"]["freight"]["received"],3)
+            view = e.observation(g,"blue")
+            flow = view["units"][0]["freight_estimate"]
+            self.assertEqual(flow["limit"][0],item["kind"])
+            self.assertEqual(flow["received"],3)
+
+    def test_validate_sites_and_duplicate_edges(self):
+        g = junction(4)
+        road = dict(kind="road",at=[0,0],to=[1,0],capacity=5)
+        for entries in [[road,dict(road,at=[1,0],to=[0,0])],
+                        [dict(road,kind="track")],[dict(road,to=[2,0])],
+                        [dict(road,capacity=-1)],[dict(kind="crossing",at=[1,0],capacity=4)],
+                        [dict(kind="depot",at=[1,0],capacity=4)]]:
+            g["scenario"]["supply"]["limits"] = entries
+            with self.assertRaises(e.RuleError):
+                e.validate_state(g)

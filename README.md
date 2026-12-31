@@ -786,3 +786,9 @@ For example, 30 allows 30 km by road, less over rough ground. A crossing
 uses the profile's crossing cost. Older maps use `range_ticks` (three
 units per road hex). Specify just one range. The Supply overlay reports
 the equivalent distance for either format.
+
+With **Supply** enabled, hover over a depot or crossing for rated loads
+per hour. A map can specify narrower roads, stronger depots and other
+exceptions in `supply.limits`. Hover at either end of a modified segment
+to see its rating. Actual deliveries also depend on distance and traffic.
+See [authoring local capacity](IMPLEMENTATION.md#local-capacity).

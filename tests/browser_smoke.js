@@ -197,6 +197,12 @@
     fitMap();
     selectUnit("A-Hoh");
     assert(selectedUnit().freight_estimate && document.querySelector(".freight").innerText.includes("Estimate here"), "supply estimate");
+    assert($("unit-detail").querySelector(".metric[title*='Carried stock']"), "supply help matches profile");
+    if ($("supply").getAttribute("aria-pressed") !== "true") $("supply").click();
+    const depotTile = tiles.get(state.scenario.supply.red[0].join(","));
+    showHover(depotTile);
+    assert($("hex-tip").textContent.includes("Depot 26 loads/h"), "depot capacity");
+    showHover(null);
     await plan(tiles.get("2,17"));
     const forecast = () => document.querySelector(".freight-forecast");
     assert(forecast().textContent.includes("short on march"), "group supply forecast");

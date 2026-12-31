@@ -47,6 +47,7 @@ class Network:
         self.limit = range_limit(game)
         self.config = game["scenario"]["supply"]
         tiles, roads = rules.maps(game)
+        self.local = logistics.local_limits(self.scenario,tiles,roads)
         self.roads = roads
         self.crossings = {p for p,t in tiles.items() if t["terrain"] == "ford"}
         self.edges = {p: [(q, cost) for q in rules.neighbors(p)
@@ -125,7 +126,7 @@ class Network:
         if key not in self.dispatch:
             self.dispatch[key] = logistics.allocate(
                 sc, own, self._tree(side,blocked), self.roads, self.crossings, activities,
-                alternative=lambda avoid: self._tree(side,blocked,avoid))
+                alternative=lambda avoid: self._tree(side,blocked,avoid),local=self.local)
         return self.dispatch[key]
 
     def annotate(self, side, units, contacts, closed=()):
