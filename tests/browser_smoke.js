@@ -198,8 +198,13 @@
     selectUnit("A-Hoh");
     assert(selectedUnit().freight_estimate && document.querySelector(".freight").innerText.includes("Estimate here"), "supply estimate");
     await plan(tiles.get("2,17"));
+    const forecast = () => document.querySelector(".freight-forecast");
+    assert(forecast().textContent.includes("short on march"), "group supply forecast");
+    forecast().open = true;
+    assert(forecast().innerText.includes("Battle ") && forecast().innerText.includes("/h"), "hourly sustainment");
     $("march-pace").value="forced";
     $("march-pace").onchange();
+    assert(forecast().textContent.includes("short on forced march"), "pace updates forecast");
     $("stances").querySelector("button").click();
     for(let i=0;i<100 && busy;i++) await new Promise(r=>setTimeout(r,25));
     assert(selectedUnit().order.forced, "forced march submitted");

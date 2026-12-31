@@ -9,7 +9,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
-from . import engine, operations, planning, supply
+from . import engine, forecast, operations, planning, supply
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = {"/":("index.html","text/html; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8")}
@@ -51,6 +51,8 @@ class Session:
         if path == "/api/corps-plan":
             return engine.corps_plan(self.game, side, payload.get("hq"), payload.get("target"),
                                      payload.get("mission"))
+        if path == "/api/preview-group":
+            return forecast.group(self.game, side, payload.get("orders"))
         if path == "/api/preview":
             return engine.preview_route(self.game, side, payload.get("order"))
         old=self.game

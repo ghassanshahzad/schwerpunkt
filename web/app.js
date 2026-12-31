@@ -239,6 +239,30 @@ function freightLimit(limit) {
   return (kind === "track" ? "Off road" : title(kind)) + " " + a.join(",") + (b ? " – " + b.join(",") : "");
 }
 
+function supplyOutlook(units, routes, forced) {
+  const rows = routes.map((r,i) => ({...r.sustainment, unit: units[i], end: r.end}))
+    .filter(row => row.battle);
+  if (!rows.length) return;
+  const pace = forced ? "forced" : "march";
+  const deficit = key => rows.filter(row => row[key].received + 0.001 < row[key].used).length;
+  const net = flow => {
+    const rate = +(flow.received - flow.used).toFixed(1);
+    return (rate > 0 ? "+" : "") + rate + "/h";
+  };
+  const box = node("details", "", "freight-forecast");
+  box.append(node("summary", "Supply at turn end · " + deficit(pace) + "/" + rows.length +
+    " short on " + pace + (forced ? " march" : "") + " · " + deficit("battle") + "/" + rows.length +
+    " in battle", deficit(pace) ? "delay" : "muted"));
+  for (const row of rows) {
+    const move = row[pace];
+    const limit = !move.linked ? "No reported route" : freightLimit(move.limit || row.battle.limit);
+    box.append(node("div", row.unit.name + " at " + row.end.join(",") + " · " +
+      title(pace) + " " + net(move) + " · Battle " + net(row.battle) + (limit ? " · " + limit : "")));
+  }
+  box.append(node("p", "Change in carried stock per hour if these formations all march or all fight at their projected stops. Others keep current positions and orders. Uses current reports, ignoring traffic, future repairs and enemy moves.", "muted"));
+  $("estimate").append(box);
+}
+
 function freightDetail(panel, u, impact) {
   const number = value => +value.toFixed(1);
   const change = flow => (flow.received > flow.used ? "+" : "") + number(flow.received - flow.used);
@@ -1072,9 +1096,12 @@ async function plan(tile, plotExit = false) {
     if (alreadyThere.length && !canExit) {
       throw Error(alreadyThere.map(u => u.name).join(", ") + " already at destination. Remove from group or choose another hex.");
     }
-    const normal = await Promise.all(units.map(u => json("/api/preview", {
-      side: state.side, order: {unit_id: u.id, compare_pace: true, type: alreadyThere.includes(u) ? "exit" : u.condition ? "withdraw" : "march", target, via: alreadyThere.includes(u) ? undefined : via || undefined}
-    })));
+    const normal = await json("/api/preview-group", {
+      side: state.side, orders: units.map(u => ({
+        unit_id: u.id, type: alreadyThere.includes(u) ? "exit" : u.condition ? "withdraw" : "march",
+        target, via: alreadyThere.includes(u) ? undefined : via || undefined
+      }))
+    });
     if (state !== current || waypoint !== via || !canEdit() || selection !== [...group].join() || menu.open) return;
     const pace = $("march-pace");
     $("pace-choice").hidden = !normal.some(r => r.forced_estimate) || units.some(u => ["army","corps"].includes(u.kind));
@@ -1099,6 +1126,7 @@ async function plan(tile, plotExit = false) {
         const effort = route.fatigue == null || u.engaged ? "" : " · fatigue " + Math.round(route.fatigue) + " · " + route.straggling + "% behind";
         $("estimate").append(node("div", u.name + " · " + eta + effort));
       }
+      supplyOutlook(units, routes, forced);
       const timing = $("attack-time");
       timing.replaceChildren(new Option("As ready", ""));
       const tick = state.scenario.tick_minutes;

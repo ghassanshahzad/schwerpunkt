@@ -166,3 +166,10 @@ demand. Only receipts and use are stored on the unit. The selected routes
 and limiting locations in an observation come from a second calculation
 with side-visible contacts and reported bridge damage. Never publish the
 private dispatch tree. The previous profiles keep their original stock rules.
+
+The browser sends one list of movement orders to `/api/preview-group`.
+The headless forecast calls the regular route preview, then runs two
+simultaneous demand estimates at each available pace on copies of friendly
+formations. Only current visible opposition and reported bridge damage
+enter the calculation. Engaged units and stationary exits stay in place.
+A forecast never reserves transport or changes orders.

@@ -372,6 +372,14 @@ sightings. Use Supply to locate the estimated bottleneck in amber.
 means no link at the last check. A link is still sufficient for the
 scheduled train check. Preserved stocks alone cannot send a train.
 
+Before issuing a movement order, expand **Supply at turn end**. The staff
+places your selected moving divisions at their estimated stops and tests
+two possibilities, everyone marching or everyone fighting. Compare the
+hourly change in carried stock under each pace. Other formations stay
+where they are with their current orders. This is a snapshot using present
+reports. It cannot predict congestion, future bridge repairs, enemy moves
+or how much stock will remain on arrival.
+
 | Activity | Stock points used per hour |
 | --- | ---: |
 | Rest or wait | 2 |

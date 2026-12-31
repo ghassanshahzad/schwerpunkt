@@ -149,3 +149,5 @@ dialog label {display:flex;align-items:center;justify-content:space-between}
 .panel,.unit-list {scrollbar-width:thin;scrollbar-color:#56647a var(--panel)}
 .breakout:first-child {border-top:0}
 .breakout button {white-space:normal}
+.freight-forecast {margin-top:6px;border-top:1px solid currentColor;padding-top:4px;font-variant-numeric:tabular-nums}
+.freight-forecast summary {cursor:pointer}
