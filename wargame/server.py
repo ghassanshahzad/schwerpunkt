@@ -16,12 +16,16 @@ STATIC = {"/":("index.html","text/html; charset=utf-8"),"/style.css":("style.css
 
 class Session:
     def __init__(self,scenario=None, *, seed=None, doctrine=None, vary=False):
-        self.scenario=engine.load_scenario(scenario or ROOT/"scenarios"/"crossroads.json")
+        selected = Path(scenario or ROOT/"scenarios"/"crossroads.json")
         self.scenarios = {}
-        for source in sorted((ROOT / "scenarios").glob("*.json")):
-            scenario_data = engine.load_scenario(source)
-            self.scenarios[scenario_data["id"]] = scenario_data
-        self.scenarios[self.scenario["id"]] = self.scenario
+        self.editions = {}
+        sources = sorted((ROOT / "scenarios").glob("*.json"))
+        for source in [p for p in sources if p != selected] + [selected]:
+            raw = json.loads(source.read_text(encoding="utf-8"))
+            versions = engine.rulesets.editions(raw)
+            self.editions[raw["id"]] = versions
+            self.scenario = versions[raw.get("ruleset")]
+            self.scenarios[raw["id"]] = self.scenario
         self.seed = seed
         self.doctrine = doctrine
         self.vary = vary
@@ -85,16 +89,16 @@ class Session:
             if not isinstance(g,dict):raise engine.RuleError("Expected a full save object.")
             engine.validate_state(g)
             if g["phase"]=="resolving":raise engine.RuleError("Cannot load an interrupted resolution.")
-            if "supply" not in g["scenario"] and "supply" in old["scenario"]:
-                g["scenario"]["supply"] = copy.deepcopy(old["scenario"]["supply"])
-                if g["scenario"] == old["scenario"]:
+            expected = engine.rulesets.compatible(self.editions[self.scenario["id"]], g["scenario"])
+            if "supply" not in g["scenario"] and "supply" in expected:
+                g["scenario"]["supply"] = copy.deepcopy(expected["supply"])
+                if g["scenario"] == expected:
                     supply.Network(g).deliver(g, initial=True)
             for option in ("cavalry_road_ticks", "early_end", "rally", "column_ticks", "endurance"):
-                if option in old["scenario"]:
-                    g["scenario"].setdefault(option, old["scenario"][option])
+                if option in expected:
+                    g["scenario"].setdefault(option, expected[option])
             # A pre-train save cannot reconstruct past deliveries or move
             # divisions back off the map. Retain its briefing and scoring.
-            expected = engine.rulesets.compatible(self.scenario, g["scenario"])
             if expected.get("relief", {}).get("kind") == "train" and "relief" not in g["scenario"]:
                 expected.pop("relief")
                 expected["sides"] = copy.deepcopy(expected["sides"])
@@ -105,7 +109,7 @@ class Session:
             if ("bridges" in expected and "bridges" not in g["scenario"]
                     and {**g["scenario"], "bridges": expected["bridges"]} == expected):
                 # First-edition operations only modelled intact crossings.
-                g["scenario"]["bridges"] = copy.deepcopy(old["scenario"]["bridges"])
+                g["scenario"]["bridges"] = copy.deepcopy(expected["bridges"])
                 for army in engine.SIDES:
                     engine.bridges.observe(g, army, engine.visibility(g, army), False)
             if g["scenario"]!=expected:raise engine.RuleError("Save scenario does not match this server.")

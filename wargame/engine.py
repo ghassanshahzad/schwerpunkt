@@ -528,6 +528,8 @@ def resolve_movement(g, activities=None):
             else:
                 change_fatigue(g, u, 1)
             total = round(o["progress"] + pace, 8)
+            if abs(total-step) <= travel.EPSILON:
+                total = step
             if "travel" in g["scenario"] and total > step:
                 o["credit"] = round(total-step, 8)
             o["progress"] = min(step, total)

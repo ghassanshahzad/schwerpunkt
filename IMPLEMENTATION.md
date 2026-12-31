@@ -202,3 +202,19 @@ Choose positive numbers and specify each location once per kind. The
 dispatcher checks alternatives even for a single formation when an
 exception constrains it. These ratings are public and remain fixed.
 Damage can close a crossing regardless of its rating.
+
+### Versioned saves
+
+At startup the server expands each installed map against its current
+profile and each ancestor. The original map overrides are applied anew
+at every level, including when a child replaces a parent table. A save
+must match one of these expansions. A pre-profile map is checked against
+the oldest edition with its identifier removed. Loading a save never
+reads a filename from its contents. Retain ancestor files for later
+server restarts. The format does not migrate changed map geography.
+
+The independent slow-column fixture in `tests/test_rulesets.py` exercises
+two editions with different march speeds and a shared scenario override.
+It also checks an exact seven-hour arrival with thirds of a tick per step.
+At a tick boundary, preview and execution ignore numeric discrepancies
+within 0.0000001 ticks from summing rounded rates.

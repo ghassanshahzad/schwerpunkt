@@ -1,6 +1,8 @@
 """Map scale and daylight work, independent of period and scenario names."""
 import math
 
+# Rates are rounded to eight decimals. Snap accumulated work at tick boundaries.
+EPSILON = 1e-7
 TERRAIN = {"plain":5, "forest":7, "hill":8, "town":5, "ford":6}
 
 
@@ -43,9 +45,9 @@ def timetable(game, effort, elapsed, credit):
     dark = night(game)
     dated = "start" in game["scenario"]
     remaining = effort - credit
-    while remaining > 0:
+    while remaining > EPSILON:
         pace = .5 if dated and dark != bool(elapsed // 24 % 2) else 1
-        ticks = min(math.ceil(remaining / pace), 24 - elapsed % 24)
+        ticks = min(math.ceil((remaining - EPSILON) / pace), 24 - elapsed % 24)
         elapsed += ticks
         remaining = round(remaining - ticks * pace, 8)
-    return elapsed, -remaining
+    return elapsed, max(0, -remaining)

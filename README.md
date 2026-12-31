@@ -792,3 +792,20 @@ per hour. A map can specify narrower roads, stronger depots and other
 exceptions in `supply.limits`. Hover at either end of a modified segment
 to see its rating. Actual deliveries also depend on distance and traffic.
 See [authoring local capacity](IMPLEMENTATION.md#local-capacity).
+
+### Choosing a rules edition
+
+| Profile | Behaviour |
+| --- | --- |
+| [napoleonic-v1](rulesets/napoleonic-v1.json) | Original Ulm defaults and fixed movement costs per hex |
+| [napoleonic-v2](rulesets/napoleonic-v2.json) | Adds physical movement rates |
+| [napoleonic-v3](rulesets/napoleonic-v3.json) | Adds shared transport and activity-based consumption |
+
+New games use the edition named by their map. A matching older save
+keeps its original edition. Restart the local server after changing
+profile files. To play with the latest rules, start a new game.
+
+A profile may inherit another with `extends` or supply its own defaults.
+A child replaces a whole table when it specifies one. The scenario has
+the final say. See [period data](IMPLEMENTATION.md#period-data) and
+[versioned saves](IMPLEMENTATION.md#versioned-saves) for the authoring rules.

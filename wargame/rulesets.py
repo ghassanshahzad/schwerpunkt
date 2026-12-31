@@ -8,50 +8,42 @@ OPTIONS = {"turn_hours", "tick_minutes", "early_end", "rally", "column_ticks",
            "control_delay_ticks", "cavalry_road_ticks", "travel", "logistics"}
 
 
-def resolve(scenario):
+def editions(scenario):
+    """Expand oldest first, applying original scenario overrides to every edition."""
     from .engine import RuleError
     if "ruleset" not in scenario:
-        return scenario
+        return {None:scenario}
     files = {p.stem:p for p in ROOT.glob("*.json")}
     key = scenario["ruleset"]
-    chain = []
-    merged = {}
+    chain = {}
     while True:
-        if not isinstance(key, str) or key not in files or key in chain:
+        if not isinstance(key,str) or key not in files or key in chain:
             raise RuleError("Unknown or circular ruleset.")
-        chain.append(key)
         defaults = json.loads(files[key].read_text(encoding="utf-8"))
-        if not isinstance(defaults, dict) or defaults.keys() - OPTIONS - {"extends"}:
+        if not isinstance(defaults,dict) or defaults.keys() - OPTIONS - {"extends"}:
             raise RuleError("Unexpected ruleset fields.")
-        parent = defaults.pop("extends", None)
-        merged = {**defaults, **merged}
-        if parent is None:
+        chain[key] = defaults
+        if "extends" not in defaults:
             break
-        key = parent
-    return {**merged, **scenario}
+        key = defaults.pop("extends")
+    versions = {}
+    merged = {}
+    for name,defaults in reversed(chain.items()):
+        merged.update(defaults)
+        versions[name] = {**merged, **scenario, "ruleset":name}
+    # Before versioning, the original edition was embedded directly in the map.
+    versions[None] = {k:v for k,v in versions[key].items() if k != "ruleset"}
+    return versions
 
 
-def compatible(scenario, saved):
-    """Accept only known earlier editions, with the original map and overrides."""
+def resolve(scenario):
+    return editions(scenario)[scenario.get("ruleset")]
+
+
+def compatible(versions, saved):
+    """Use only the installed map's ancestry. Save data cannot select a file."""
     from .engine import RuleError
-    current = {k:v for k,v in scenario.items() if k != "units"}
     key = saved.get("ruleset")
-    if key == current.get("ruleset"):
-        return current
-    source = current.get("ruleset")
-    while source:
-        profile = json.loads((ROOT / (source + ".json")).read_text(encoding="utf-8"))
-        parent = profile.get("extends")
-        if not parent:
-            break
-        # Edition additions are absent in the predecessor.
-        for option in profile.keys() - {"extends"}:
-            current.pop(option, None)
-        current["ruleset"] = parent
-        if parent == key:
-            return resolve(current)
-        source = parent
-    if "ruleset" not in saved:
-        current.pop("ruleset", None)
-        return current
-    raise RuleError("Incompatible ruleset.")
+    if ("ruleset" in saved and not isinstance(key,str)) or key not in versions:
+        raise RuleError("Incompatible ruleset.")
+    return {k:v for k,v in versions[key].items() if k != "units"}

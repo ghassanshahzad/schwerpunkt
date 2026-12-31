@@ -45,3 +45,27 @@ and the two Ulm operations breakout and concentration. Keep a fixed baseline
 and compare paired orders across seeds. A win rate alone cannot establish
 historical plausibility. Avoid changing deployments to compensate for an engine
 defect. Defer tactical battles, grand strategy and detailed economic simulation.
+
+## Milestone I · in progress
+
+Implemented and tested across two map scales
+
+* Physical rates, fractional movement, pace and time-of-day estimates.
+* Shared freight, distance cost, local infrastructure ratings and route
+  alternatives. Projected demand for a selected group uses friendly reports.
+* A synthetic two-road test, a second independent rules profile in the test
+  suite and [matched trials of two player openings](DANUBE-TRIALS.md).
+
+Next, test a forward depot with a finite reserve, a transfer time and a
+credible cost to abandoning it. Compare direct supply against staging,
+then interrupt the trunk route before and after transfer. Account for all
+stores and verify that the attacker sees only reported information. Check
+how the same decision plays on a second geography before tuning Ulm.
+
+Still open are interactions between wagon traffic and moving troops,
+field depots and deeper interdiction. The current game has local blocking
+and bridge demolition. Movement queues and freight budgets are separate.
+Command ranges, observation radii and stacking remain in map units.
+The engine assumes two armies, infantry and cavalry combat formations,
+army and corps HQs and a half-hour campaign clock. Expanding beyond these
+assumptions needs further engine work.
