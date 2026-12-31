@@ -775,3 +775,8 @@ Maps, armies, mission schedules and historical exceptions belong in scenarios.
 [Paired playtests](DANUBE-TRIALS.md) preserve the original player plans.
 Use `python3 -m tests.danube_strategies /tmp/scaled.jsonl --ruleset napoleonic-v2`
 for the scale-only comparison. Use a fresh output path on each run.
+
+For the current transport rules, run
+`python3 -m tests.danube_strategies /tmp/transport.jsonl --ruleset napoleonic-v3`.
+Use `python3 -m tests.danube_strategies /tmp/transport.jsonl --report` to
+review outcomes and exposure to shortages without rerunning the games.

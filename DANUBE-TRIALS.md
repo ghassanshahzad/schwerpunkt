@@ -1,4 +1,4 @@
-# The Turning Movement · paired playtests before scale correction
+# The Turning Movement · paired playtests across rulesets
 
 Run `python3 -m tests.danube_strategies /tmp/danube.jsonl --ruleset napoleonic-v1` with a new output path.
 Seeds 1805–1810, six per pairing. Orders approximate two player accounts.
@@ -12,7 +12,7 @@ Austria holds Ulm with two divisions through T5, guards the middle bridges,
 contests Donauwörth with Ferdinand and Klenau, then retires in stages.
 The two Austrian variants omit demolition or assign Klenau to Munich from T1.
 
-## Outcomes
+## Original outcomes · v1
 
 Scores and train counts are means. Supply loss measures the percentage
 of living combat formation-hours without a link. Empty means zero stock.
@@ -55,3 +55,35 @@ raid won five of six and the mean French lead fell from 68.9 to 14.3 VP.
 French divisions on the raid against AI spent 0.82% of living formation
 hours disconnected and none at zero stock. This tests the change in
 physical timing in isolation, before capacity limits.
+
+## Physical travel and transport limits · v3
+
+Run `python3 -m tests.danube_strategies /tmp/transport.jsonl --ruleset napoleonic-v3`.
+Pass the same file with `--report` to regenerate this table without playing again.
+The percentages use all living combat formation-hours as denominator.
+Short means still connected but receiving less than current consumption.
+Low means below half of carried stock, regardless of connection. These
+can overlap. Trains is the mean number of successful Austrian dispatches.
+
+| France | Austria | Games | French wins | Draws | Mean French lead | Trains | French short % | Austrian short % | French low % | Austrian low % |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| raid | AI | 24 | 24 | 0 | +61.7 | 0.88 | 41.74 | 33.75 | 3.00 | 8.61 |
+| no-raid | AI | 24 | 24 | 0 | +68.9 | 0.46 | 36.18 | 33.67 | 2.28 | 4.19 |
+| AI | defence | 24 | 10 | 0 | -10.2 | 4.33 | 22.98 | 15.26 | 1.64 | 7.22 |
+| AI | no-cuts | 24 | 10 | 0 | -7.9 | 4.38 | 17.91 | 17.03 | 1.53 | 7.51 |
+| raid | defence | 6 | 4 | 0 | +5.1 | 4.00 | 31.52 | 32.09 | 0.16 | 7.95 |
+| no-raid | defence | 6 | 6 | 0 | +58.9 | 1.67 | 33.45 | 28.35 | 12.66 | 1.48 |
+| raid | no-cuts | 6 | 5 | 0 | +10.5 | 4.00 | 28.45 | 31.55 | 1.50 | 5.31 |
+| raid | screen | 6 | 6 | 0 | +64.8 | 1.50 | 38.23 | 30.87 | 3.32 | 2.52 |
+
+The raid frequently draws on reserves against the AI, yet French stocks
+fall below half for only 3% of formation-hours and reach zero for 0.06%.
+Neither French script lost to any of the four Austrian AI plans. Changing
+transport alone has left the Austrian opponent vulnerable.
+
+Against the staged player defence, redirecting cavalry to Augsburg
+produced a larger French lead in this sample while the French spent much
+more time below half stock. Check whether the risk materialises before
+or after the decisive objectives change hands. Six seeds per pairing
+and fixed scripts cannot establish a dominant human strategy. Test a
+second geography before tuning loads, victory points or starting forces.

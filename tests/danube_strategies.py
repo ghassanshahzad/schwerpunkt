@@ -119,14 +119,47 @@ def trial(case):
                 margin=round(g["result"]["blue"]["total"]-g["result"]["red"]["total"],1))
 
 
+def summary(rows):
+    """Match the same cases across editions, weighting exposure by formation-hours."""
+    def rate(group,side,metric):
+        samples = [turn[side] for case in group for turn in case["history"]]
+        hours = sum(t["hours"] for t in samples)
+        if not hours or any(metric not in t for t in samples):
+            return "—"
+        return f"{100 * sum(t[metric] for t in samples)/hours:.2f}"
+
+    yield "| France | Austria | Games | French wins | Draws | Mean French lead | Trains | French short % | Austrian short % | French low % | Austrian low % |"
+    yield "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
+    for b,r in [("raid","AI"),("no-raid","AI"),("AI","defence"),("AI","no-cuts"),
+                ("raid","defence"),("no-raid","defence"),("raid","no-cuts"),("raid","screen")]:
+        group = [case for case in rows if case["blue"] in (STYLES if b=="AI" else [b])
+                 and case["red"] in (STYLES if r=="AI" else [r])]
+        if not group:
+            continue
+        margins = [case["margin"] for case in group]
+        trains = mean(sum(case["history"][-1]["deliveries"]) for case in group)
+        fields = [b,r,len(group),sum(m>0 for m in margins),margins.count(0),
+                  f"{mean(margins):+.1f}",f"{trains:.2f}"]
+        fields.extend(rate(group,side,key) for key in ("limited","low") for side in ("blue","red"))
+        yield "| " + " | ".join(map(str,fields)) + " |"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output",type=Path)
+    parser.add_argument("--report",action="store_true",help="Summarise an existing run without simulating")
     parser.add_argument("--seeds",type=int,default=6)
     parser.add_argument("--ruleset", help="Compare an earlier installed edition on the same map")
     parser.add_argument("--first-seed",type=int,default=1805)
     parser.add_argument("--workers",type=int,default=6)
     args = parser.parse_args()
+    if args.report:
+        with args.output.open() as source:
+            rows = [json.loads(line) for line in source if line.strip()]
+        if len({row.get("ruleset") for row in rows}) != 1:
+            parser.error("Report one nonempty edition at a time.")
+        print(*summary(rows),sep="\n")
+        return
     if args.seeds < 1 or args.workers < 1:
         parser.error("Choose at least one seed and worker.")
     pairs = [("raid","defence"),("no-raid","defence"),("raid","no-cuts"),("raid","screen")]
@@ -138,6 +171,7 @@ def main():
         for row in pool.map(trial,cases):
             print(json.dumps(row),file=out,flush=True)
             rows.append(row)
+    print(*summary(rows),sep="\n")
     for b,r in pairs:
         margins = [v["margin"] for v in rows if (v["blue"],v["red"]) == (b,r)]
         print(b,r,sum(m>0 for m in margins),round(mean(margins),1))
