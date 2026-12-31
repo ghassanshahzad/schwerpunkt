@@ -32,7 +32,9 @@ and preserves the engine/UI separation.
 - `tests/`: deterministic unit and integration tests.
 - `README.md`: launch and player/agent workflow.
 
-## Milestones
+## Original prototype milestones
+
+See [the current roadmap](ROADMAP.md) for the six development stages.
 
 1. Runnable vertical slice: terrain map, divisions, HQs, orders, resolution,
    persistent engagements, turn reports, scenario scoring and save/restore.

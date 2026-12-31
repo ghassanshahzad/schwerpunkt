@@ -1,5 +1,7 @@
 # Schwerpunkt
 
+See the [development roadmap](ROADMAP.md) for the shared engine, period profiles and release criteria.
+
 An original operational hex-and-counter wargame with two experimental Ulm
 operations and three fictional scenarios. Both sides plan in secret, then
 watch twelve hours of movement and combat unfold. The Napoleonic-era

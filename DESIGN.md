@@ -1,5 +1,7 @@
 # Schwerpunkt — prototype design specification
 
+The [roadmap](ROADMAP.md) defines the release criteria and period boundaries.
+
 ## Purpose
 
 An original hex-and-counter operational wargame, centred on manoeuvre, uncertainty,
