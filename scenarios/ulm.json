@@ -1,17 +1,12 @@
 {
+  "ruleset": "napoleonic-v1",
   "id": "ulm",
   "name": "Ulm · October 1805",
   "description": "11–16 October 1805 · The French have crossed the Danube. One division stands in the path of Mack’s army north of Ulm. Close the roads or break out before the encirclement tightens. Historical prototype.",
   "width": 19,
   "height": 17,
   "hex_km": 4,
-  "turn_hours": 12,
-  "tick_minutes": 30,
   "max_turns": 11,
-  "early_end": true,
-  "rally": true,
-  "column_ticks": 5,
-  "endurance": true,
   "relief": {
     "kind": "train",
     "side": "red",
@@ -21,11 +16,6 @@
   },
   "start": "1805-10-11T06:00",
   "seed": 1805,
-  "army_range": 6,
-  "corps_range": 4,
-  "command_delay_ticks": 1,
-  "control_delay_ticks": 2,
-  "cavalry_road_ticks": 2,
   "sides": {
     "blue": {
       "name": "Grande Armée",

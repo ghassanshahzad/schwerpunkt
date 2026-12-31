@@ -1,17 +1,12 @@
 {
+  "ruleset": "napoleonic-v1",
   "id": "danube",
   "name": "Ulm · The Turning Movement",
   "description": "5–11 October 1805 · The French approach the Danube from the north. The Austrian army still has room to manoeuvre between Ulm and Munich. Experimental opening operation.",
   "width": 25,
   "height": 19,
   "hex_km": 6,
-  "turn_hours": 12,
-  "tick_minutes": 30,
   "max_turns": 13,
-  "early_end": true,
-  "rally": true,
-  "column_ticks": 5,
-  "endurance": true,
   "relief": {
     "side": "red",
     "kind": "train",
@@ -60,8 +55,6 @@
   "army_range": 5,
   "corps_range": 3,
   "command_delay_ticks": 3,
-  "control_delay_ticks": 2,
-  "cavalry_road_ticks": 2,
   "sides": {
     "blue": {
       "name": "Grande Armée",

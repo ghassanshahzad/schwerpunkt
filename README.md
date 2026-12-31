@@ -703,3 +703,15 @@ In play, the battle viewer gives a broad enemy-loss estimate after contact
 ends. Defences reduce incoming losses. A flank weakens that protection and
 can prompt earlier withdrawal. A routed formation needs nine intervals to
 resume movement, compared with three after an orderly or forced retreat.
+
+## Rulesets
+
+Both Ulm scenarios share [Napoleonic defaults](rulesets/napoleonic-v1.json).
+They cover turn length, endurance, rally, column spacing, cavalry road travel,
+command and control. The Turning Movement overrides HQ reach and command delay.
+The three fictional operations keep their original parameters as controls.
+
+To build an operation, select a profile with the scenario's `ruleset` field.
+Explicit scenario values take precedence. A new period can add a JSON profile
+under `rulesets/` and reuse the same order, replay and save formats.
+Maps, armies, mission schedules and historical exceptions belong in scenarios.

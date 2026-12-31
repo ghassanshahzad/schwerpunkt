@@ -93,6 +93,8 @@ class Session:
             # A pre-train save cannot reconstruct past deliveries or move
             # divisions back off the map. Retain its briefing and scoring.
             expected = {k: v for k, v in self.scenario.items() if k != "units"}
+            if "ruleset" not in g["scenario"]:
+                expected.pop("ruleset", None)
             if expected.get("relief", {}).get("kind") == "train" and "relief" not in g["scenario"]:
                 expected.pop("relief")
                 expected["sides"] = copy.deepcopy(expected["sides"])

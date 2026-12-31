@@ -124,3 +124,11 @@ support and any pending flight. Surrender zeroes strength. Only a current
 or remembered report of visible flight can set `retreating` on a contact.
 The observer never receives exact enemy states, reasons or prisoner totals.
 The local opponent omits rallying units from its mobile pool.
+
+## Period data
+
+`rulesets.resolve` accepts only installed JSON basenames. The option list
+separates rule defaults from historical content. Resolution occurs at scenario
+load and new-game creation. Save validation uses the expanded state so an
+existing game can run without re-reading profile files. Preserve existing
+profiles when changing behaviour and give new editions a distinct identifier.

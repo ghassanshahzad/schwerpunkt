@@ -1,0 +1,13 @@
+{
+  "turn_hours": 12,
+  "tick_minutes": 30,
+  "early_end": true,
+  "rally": true,
+  "column_ticks": 5,
+  "endurance": true,
+  "army_range": 6,
+  "corps_range": 4,
+  "command_delay_ticks": 1,
+  "control_delay_ticks": 2,
+  "cavalry_road_ticks": 2
+}

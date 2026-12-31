@@ -9,7 +9,7 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import breakout, bridges, campaign, endings, march, operations, planning, pursuit, rally, supply
+from . import breakout, bridges, campaign, endings, march, operations, planning, pursuit, rally, rulesets, supply
 
 SIDES = ("blue", "red")
 KINDS = {"infantry", "cavalry", "army", "corps"}
@@ -51,10 +51,10 @@ def hold():
     return {"type":"hold","stance":"balanced","target":None,"path":[],"progress":0}
 
 def load_scenario(path):
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    return rulesets.resolve(json.loads(Path(path).read_text(encoding="utf-8")))
 
 def new_game(scenario, seed=None, *, doctrines=None):
-    scenario=copy.deepcopy(scenario)
+    scenario=copy.deepcopy(rulesets.resolve(scenario))
     units = {}
     pending = {}
     for u in scenario.pop("units"):
@@ -1016,7 +1016,7 @@ def observation(g,side):
     return {**battlefield(g,side), "version":VERSION, "side":side,
             "replay_turn":g["replay"][side][0]["turn"] if g.get("replay", {}).get(side) else None,
             "phase":g["phase"],"committed":dict(g["committed"]),
-            "scenario":{k:copy.deepcopy(sc[k]) for k in ("id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end","rally","column_ticks","endurance") if k in sc},
+            "scenario":{k:copy.deepcopy(sc[k]) for k in ("ruleset","id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end","rally","column_ticks","endurance") if k in sc},
             "battles":[{k:copy.deepcopy(v) for k,v in entry.items() if k!="sides"}
                        for entry in g["events"] if side in entry["sides"] and entry["kind"] in ("combat", "battle")][-300:],
             "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],
