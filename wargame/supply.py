@@ -43,6 +43,7 @@ class Network:
     """Per-resolution cache. The true and observed traces use the same routing rule."""
 
     def __init__(self, game):
+        self.game = game
         self.scenario = game["scenario"]
         self.limit = range_limit(game)
         self.config = game["scenario"]["supply"]
@@ -114,7 +115,7 @@ class Network:
         self.cache[key] = previous
         return previous
 
-    def plan(self, side, own, blocked, activities=None):
+    def plan(self, side, own, blocked, activities=None, *, spend=False):
         sc = self.scenario
         cfg = sc["logistics"]
         hours = sc["tick_minutes"]/60
@@ -127,7 +128,11 @@ class Network:
             self.dispatch[key] = logistics.allocate(
                 sc, own, self._tree(side,blocked), self.roads, self.crossings, activities,
                 alternative=lambda avoid: self._tree(side,blocked,avoid),local=self.local)
-        return self.dispatch[key]
+        rates,trees = self.dispatch[key]
+        if sc.get("stores"):
+            rates = {uid:flow.copy() for uid,flow in rates.items()}
+            logistics.draw_stores(self.game,side,own,rates,spend=spend)
+        return rates,trees
 
     def annotate(self, side, units, contacts, closed=()):
         """Never return the actual path. Reconstruct it using current sightings only."""
@@ -141,6 +146,8 @@ class Network:
             estimate, trees = self.plan(side, own, blocked)
             for unit in own:
                 flow = estimate[unit["id"]].copy()
+                if "local" in flow:
+                    unit["local_stores"] = self.game["stores"][rules.objective_key(unit)]
                 if not unit.get("in_supply") or rules.pos(unit) not in previous:
                     continue
                 unit["freight_estimate"] = flow
@@ -170,7 +177,7 @@ class Network:
         if not initial and "logistics" in self.scenario:
             for s in rules.SIDES:
                 own = [u for u in formations if u["side"] == s]
-                receipts, _ = self.plan(s, own, blocked[s], activities or {})
+                receipts, _ = self.plan(s, own, blocked[s], activities or {}, spend=True)
                 rates.update(receipts)
         hours = game["scenario"]["tick_minutes"] / 60
         for u in formations:

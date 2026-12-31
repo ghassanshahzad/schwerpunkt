@@ -68,6 +68,16 @@ def fallback(game, unit, threat):
                if u["side"] != unit["side"] and rules.alive(u) and projects(u)
                and rules.distance(rules.pos(u), start) <= 2]
     fights = {tuple(e["hex"]) for e in game["engagements"].values()}
+    # Find a way home without tracing back through the lost position.
+    rear = {}
+    if "supply" in game["scenario"]:
+        side = unit["side"]
+        positions = {s:set() for s in rules.SIDES}
+        for other in game["units"].values():
+            if other is not unit and rules.alive(other) and projects(other):
+                positions[other["side"]].add(rules.pos(other))
+        closed = set(rules.bridges.repairs(game,None)) | fights | {start,threat}
+        rear = rules.supply.Network(game).trace(side,positions[side],positions[rules.enemy(side)],closed)
     choices = []
     for p in rules.neighbors(start):
         cost = rules.edge_cost(tiles, roads, start, p)
@@ -75,7 +85,14 @@ def fallback(game, unit, threat):
                 or rules.distance(p, threat) < rules.distance(start, threat)):
             continue
         exposed = sum(rules.distance(p, t) <= 1 for t in hostile)
-        choices.append((exposed, not covering(game, unit, p), -rules.distance(p, threat), cost, p))
+        enemy_flag = game.get("control",{}).get(f"{p[0]},{p[1]}") == rules.enemy(unit["side"])
+        steps = 0
+        point = p
+        while point in rear and rear[point] is not None:
+            point = rear[point]
+            steps += 1
+        choices.append((bool(exposed), enemy_flag, p not in rear, exposed, steps,
+                        not covering(game, unit, p), -rules.distance(p, threat), cost, p))
     return min(choices)[-1] if choices else None
 
 

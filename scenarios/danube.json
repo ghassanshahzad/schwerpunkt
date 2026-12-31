@@ -65,6 +65,7 @@
       "brief": "Keep a supplied division at each depot when due. Ulm first, then Augsburg and Munich. Choose where to make a stand and when to move east. Your army stays on the map."
     }
   },
+  "stores": [{"q":3,"r":9,"side":"red","loads":360}],
   "supply": {
     "blue": [
       [

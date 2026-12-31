@@ -90,6 +90,8 @@ class Session:
             engine.validate_state(g)
             if g["phase"]=="resolving":raise engine.RuleError("Cannot load an interrupted resolution.")
             expected = engine.rulesets.compatible(self.editions[self.scenario["id"]], g["scenario"])
+            if "stores" not in g["scenario"]:
+                expected.pop("stores",None)
             if "supply" not in g["scenario"] and "supply" in expected:
                 g["scenario"]["supply"] = copy.deepcopy(expected["supply"])
                 if g["scenario"] == expected:

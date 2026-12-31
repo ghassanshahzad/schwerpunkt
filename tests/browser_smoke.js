@@ -195,6 +195,8 @@
     assert(ledger().querySelectorAll(".depot-line button").length === 3, "three depot deadlines");
     ledger().querySelectorAll(".depot-line button")[2].click();
     fitMap();
+    selectUnit("A-Lou");
+    assert($("unit-detail").innerText.includes("Local stores · 360"), "Ulm garrison stores");
     selectUnit("A-Hoh");
     assert(selectedUnit().freight_estimate && document.querySelector(".freight").innerText.includes("Estimate here"), "supply estimate");
     assert($("unit-detail").querySelector(".metric[title*='Carried stock']"), "supply help matches profile");

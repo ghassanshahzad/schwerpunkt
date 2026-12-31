@@ -224,6 +224,8 @@ def apply(game, unit, flow):
     """Report actual receipts only. The true route and bottleneck stay private."""
     unit["freight"] = {k:flow[k] for k in ("activity","received","used")}
     hours = game["scenario"]["tick_minutes"]/60
+    if flow.get("local"):
+        unit["freight"]["local"] = flow["local"]
     old = unit["supply"]
     amount = old + hours * (flow["received"]-flow["used"])
     unit["supply"] = round(max(0,min(100,amount)),4)
@@ -232,3 +234,57 @@ def apply(game, unit, flow):
             reason = "limited deliveries" if unit["in_supply"] else "line cut"
             rules.event(game,[unit["side"]],f'{unit["name"]} · stock at {threshold}% or less, {reason}.',
                         "supply",rules.pos(unit))
+
+
+def validate_stores(game):
+    sc = game["scenario"]
+    if "logistics" not in sc or not sc.get("stores"):
+        return
+    sites = sc["stores"]
+    remaining = game.get("stores",{})
+    objectives = {rules.pos(o) for o in sc["objectives"]}
+    if not isinstance(remaining,dict) or len(remaining) != len(sites):
+        raise rules.RuleError("Invalid store inventory.")
+    for site in sites:
+        amount = remaining.get(rules.objective_key(site))
+        if (rules.pos(site) not in objectives or site["side"] not in rules.SIDES
+                or type(site["loads"]) is not int or site["loads"] <= 0
+                or type(amount) not in (float,int) or not 0 <= amount <= site["loads"]):
+            raise rules.RuleError("Invalid objective stores.")
+
+
+def draw_stores(game, side, units, rates, *, spend=False):
+    """Share finite stores among the garrison in proportion to its unmet demand."""
+    sc = game["scenario"]
+    cfg = sc["logistics"]
+    hours = sc["tick_minutes"]/60
+    for site in sc.get("stores",[]):
+        if site["side"] != side:
+            continue
+        key = rules.objective_key(site)
+        remaining = game["stores"][key]
+        if spend and game["control"].get(key) == rules.enemy(side):
+            game["stores"][key] = 0
+            continue
+        if not spend and not any(u["side"] == side and rules.alive(u) and rules.regular(u)
+                                 and rules.pos(u) == rules.pos(site) for u in game["units"].values()):
+            continue
+        gaps = {}
+        total = 0
+        for unit in units:
+            if rules.pos(unit) != rules.pos(site):
+                continue
+            uid = unit["id"]
+            flow = rates[uid]
+            gap = max(0,flow["used"] - flow["received"])
+            gaps[uid] = gap
+            total += gap * hours * unit["strength"]/cfg["strength_per_load"] * cfg["load_factor"][unit["kind"]]
+        fraction = min(1,remaining/total) if total else 0
+        for uid,gap in gaps.items():
+            flow = rates[uid]
+            flow["local"] = round(gap*fraction,4)
+            flow["received"] = round(flow["received"]+flow["local"],4)
+        if spend and total and remaining:
+            game["stores"][key] = round(max(0,remaining-total),6)
+            if not game["stores"][key]:
+                rules.event(game,[side],"Local stores exhausted.","supply",rules.pos(site))

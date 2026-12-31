@@ -71,6 +71,8 @@ def new_game(scenario, seed=None, *, doctrines=None):
        "next_engagement":1,"result":None}
     if pending:
         g["reinforcements"] = pending
+    if scenario.get("stores") and "logistics" in scenario:
+        g["stores"] = {objective_key(site):site["loads"] for site in scenario["stores"]}
     update_control(g)
     validate_state(g)
     if "supply" in scenario:
@@ -393,7 +395,14 @@ def retreat(g,u,from_hex,forced=True):
                 support = min((distance(dest, ally) for ally in friends), default=0)
                 return exposure, support, edge_cost(tiles, roads, pos(u), dest), dest
 
-            p = min(candidates, key=retreat_rank)
+            if regular(u) and rally.enabled(g):
+                # An explicit withdrawal takes its ordered first step when legal.
+                path = u["order"]["path"] if was_withdraw else []
+                p = tuple(path[0]) if path and tuple(path[0]) in candidates else rally.fallback(g,u,tuple(from_hex))
+                if p is None:
+                    return False
+            else:
+                p = min(candidates, key=retreat_rank)
             u["q"],u["r"]=p
         elif forced:
             u["strength"]=0
@@ -1412,6 +1421,7 @@ def validate_state(g):
         if set(g["committed"])!=set(SIDES) or any(type(v) is not bool for v in g["committed"].values()):raise RuleError("Invalid commit state.")
         travel.validate(g["scenario"])
         logistics.validate(g["scenario"])
+        logistics.validate_stores(g)
         tiles,roads=maps(g)
         march.validate(g, roads)
         if not tiles:raise RuleError("Empty map.")

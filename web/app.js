@@ -277,11 +277,17 @@ function freightDetail(panel, u, impact) {
     panel.append(node("div", "Last interval · " + title(last.activity) + " · " +
       number(last.received) + " in / " + number(last.used) + " used per hour", "muted"));
   }
+  if (u.local_stores != null) {
+    panel.append(node("div", "Local stores · " + number(u.local_stores) + " loads shared here" +
+      (last?.local ? " · supplied " + number(last.local) + "/h last interval" : "") +
+      ". Covers shortages only. Trains still need an open route.", "muted"));
+  }
   if (!estimate) return;
   const block = node("div", undefined, "freight");
   const rate = estimate.received - estimate.used;
   block.append(node("div", "Estimate here · " + title(estimate.activity) + " · " +
     change(estimate) + "/h", rate < 0 ? "delay" : "muted"));
+  if (estimate.local) block.append(node("div", "Includes " + number(estimate.local) + "/h from local stores"));
   if (estimate.limit) {
     block.append(node("div", freightLimit(estimate.limit) +
       (rate < 0 ? " limits deliveries" : " slows refill"), "delay"));

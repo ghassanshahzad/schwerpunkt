@@ -430,3 +430,17 @@ through separate crossings. That gain comes at the cost of fighting in
 separate places. Both map scales give the same stock result. At 4 km per
 hex the lead arrives in 9½ hours, at 6 km in 10 hours. The crossing occupies
 a whole hex at each scale and arrival rounds up to a half hour.
+
+### Garrison stores and lines of retreat
+
+A defended objective may hold a finite local reserve. In The Turning
+Movement the provisional 360 loads at Ulm would sustain two full infantry
+divisions for 20 hours of continuous battle with no incoming deliveries.
+This is a playtest assumption. Train deadlines still require an open line.
+A local reserve does not clear isolation or prevent surrender.
+
+For automatic retreats under the rally rules, check legal steps and
+exposure to adjacent enemies first. Avoid enemy-held flags and favour
+a route to friendly depots clear of the position being lost and ongoing
+fights. Use distance along the supply tree to break ties after exposure.
+An explicit withdrawal can still take the first legal step of its order.

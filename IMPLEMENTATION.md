@@ -218,3 +218,15 @@ two editions with different march speeds and a shared scenario override.
 It also checks an exact seven-hour arrival with thirds of a tick per step.
 At a tick boundary, preview and execution ignore numeric discrepancies
 within 0.0000001 ticks from summing rounded rates.
+
+### Objective stores
+
+Maps with freight may set a top-level `stores` list. Each entry has
+`q`, `r`, `side` and an initial positive integer `loads` at an objective.
+The live inventory is keyed by objective coordinates in the game state.
+After network dispatch, share local loads proportionally by unmet
+demand weighted for strength and arm. Never debit the cached network
+plan. Only delivery spends loads, and enemy control erases remaining
+stock. Estimates use local stores only when a friendly garrison is
+present to report them. The scenario field stays out of observations.
+An older map save without stores continues without them.

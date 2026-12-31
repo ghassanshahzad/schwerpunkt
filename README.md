@@ -42,6 +42,18 @@ in Objectives to locate it.
 | Augsburg (14,13) | 8 and 9 October | 7, 9 |
 | Munich (21,16) | 10 and 11 October | 11, 13 |
 
+Ulm begins with **360 local loads** for Austria in new games of The
+Turning Movement. Select a division there to see the shared balance.
+These stores cover shortfalls in current consumption at the town only.
+They cannot send trains, supply the neighbouring bridge or replenish
+carried stocks. French capture destroys the balance. Older saves keep
+their original supply arrangements.
+
+When forced back, formations using the rally rules favour unexposed
+ground and a route back to friendly depots that avoids the lost position.
+A damaged or full bridge can still trap the garrison. A manual withdrawal
+from contact follows your ordered first step when legal.
+
 Each check awards 10 VP to Austria for a train sent, or 10 to France
 if missed. The six flags are worth 46 VP at the end. Preservation
 is worth up to 30 per army. There are no off-map exits. Corps have
