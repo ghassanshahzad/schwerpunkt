@@ -418,3 +418,15 @@ round trips. Rationing follows formation size, arm, current activity and
 distance. Historical mission points do not enter allocation. These prices
 and capacities test decisions about concentration and endurance. No
 historical daily ration or wagon count is implied.
+
+### Two-road check
+
+In a synthetic junction test, two infantry divisions march 24 km from one
+depot, either over a single crossing or down separate roads with a crossing
+each. The second column arrives 2½ hours later on a shared road. Then,
+with both divisions at full stock, simulate twelve hours of battle demand
+without casualties. They retain 52 each through one crossing and 100 each
+through separate crossings. That gain comes at the cost of fighting in
+separate places. Both map scales give the same stock result. At 4 km per
+hex the lead arrives in 9½ hours, at 6 km in 10 hours. The crossing occupies
+a whole hex at each scale and arrival rounds up to a half hour.

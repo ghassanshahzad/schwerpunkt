@@ -780,3 +780,9 @@ For the current transport rules, run
 `python3 -m tests.danube_strategies /tmp/transport.jsonl --ruleset napoleonic-v3`.
 Use `python3 -m tests.danube_strategies /tmp/transport.jsonl --report` to
 review outcomes and exposure to shortages without rerunning the games.
+
+For new maps use `supply.range_km` for maximum road-equivalent distance.
+For example, 30 allows 30 km by road, less over rough ground. A crossing
+uses the profile's crossing cost. Older maps use `range_ticks` (three
+units per road hex). Specify just one range. The Supply overlay reports
+the equivalent distance for either format.

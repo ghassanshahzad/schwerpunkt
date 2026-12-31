@@ -173,3 +173,10 @@ simultaneous demand estimates at each available pace on copies of friendly
 formations. Only current visible opposition and reported bridge damage
 enter the calculation. Engaged units and stationary exits stay in place.
 A forecast never reserves transport or changes orders.
+
+Supply reach is measured in road-equivalent kilometres for new content.
+Convert `supply.range_km` to daylight movement ticks at the profile's road
+rate for tracing. Legacy `range_ticks` retains three units per road hex.
+Actual distance hauled is the length of the route in kilometres, independent
+of its terrain cost. Run `python3 -m unittest tests.test_corridors -v` to
+compare the two-road fixture at 4 and 6 km per hex.

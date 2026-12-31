@@ -49,9 +49,10 @@ function guidance() {
   if (broken) return broken.name + " · " + title(broken.condition) + ". " + rallyHint(broken);
   const engaged = units.filter(u => u.engaged);
   if ($("supply").getAttribute("aria-pressed") === "true" && state.scenario.supply) {
-    if (state.scenario.logistics) return "D · depot   /   Teal · projected route   /   Amber · limited capacity   /   Red · cut off. Select troops for hourly estimates.";
-    return "D · depot   /   Teal · estimated route   /   Red ring · cut off   /   Range " +
-      state.scenario.supply.range_ticks * state.rules.road_ticks / 3 * state.scenario.tick_minutes / 60 + " travel hours. Roads extend reach.";
+    const reach = state.rules.supply_range_km;
+    const range = reach == null ? "" : "   /   " + +reach.toFixed(1) + " km by road, less over rough ground.";
+    return "D · depot   /   Teal · estimated route   /   Red · cut off" +
+      (state.scenario.logistics ? "   /   Amber · limited capacity" : "") + range;
   }
   if (engaged.length) return engaged.map(u => u.name).join(", ") + " · In contact. Timed attacks require disengagement first.";
   if (units.some(u => u.cohesion < 25)) return "Attack allowed. Cohesion below 25 after losses forces retreat. Hold to recover outside combat.";

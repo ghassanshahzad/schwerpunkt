@@ -1,11 +1,18 @@
 """Trace supply from public depots. Only the receiving formation knows delivery status."""
 import heapq
+from math import isfinite
 
 from . import bridges, logistics, engine as rules
 
 
-def validate(config, tiles):
-    if not isinstance(config, dict) or type(config.get("range_ticks")) is not int or config["range_ticks"] <= 0:
+def validate(config, tiles, hex_km=None):
+    if not isinstance(config,dict) or ("range_ticks" in config) == ("range_km" in config):
+        raise rules.RuleError("Choose exactly one supply range in road kilometres or legacy ticks.")
+    if "range_km" in config:
+        if any(type(n) not in (int,float) or not isfinite(n) or n <= 0
+               for n in (hex_km,config["range_km"])):
+            raise rules.RuleError("Supply range and map scale must be positive distances.")
+    elif type(config["range_ticks"]) is not int or config["range_ticks"] <= 0:
         raise rules.RuleError("Supply needs a positive range in movement ticks.")
     for side in rules.SIDES:
         sources = config.get(side)
@@ -17,8 +24,19 @@ def validate(config, tiles):
 
 
 def range_limit(game):
+    sc = game["scenario"]
+    config = sc["supply"]
     # Legacy range units represent the cost of one third of a road hex.
-    return game["scenario"]["supply"]["range_ticks"] * rules.road_ticks(game, None) / 3
+    steps = config["range_km"]/sc["hex_km"] if "range_km" in config else config["range_ticks"]/3
+    return steps * rules.road_ticks(game, None)
+
+
+def road_range_km(game):
+    sc = game["scenario"]
+    config = sc["supply"]
+    if "range_km" in config:
+        return config["range_km"]
+    return config["range_ticks"] * sc["hex_km"] / 3
 
 
 class Network:
@@ -88,7 +106,7 @@ class Network:
                 continue
             for q, cost in adjacent[p]:
                 total = distance + cost
-                if total <= limit and total < costs[q]:
+                if total <= limit + 1e-8 and total < costs[q]:
                     costs[q] = total
                     previous[points[q]] = points[p]
                     heapq.heappush(queue,(total,q))

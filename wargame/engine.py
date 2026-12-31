@@ -1054,6 +1054,7 @@ def observation(g,side):
                      **({"bridges":"Adjacent infantry may demolish or repair, targeting the bridge without moving. Marching combat formations repair on approach. Only reported damage enters estimates."} if "bridges" in sc else {}),
                      **({"exit":"Target an exit with a combat formation out of contact. Replacing its order resets passage. Successful departure is permanent."} if breakout.available(sc, side) else {}),
                      "order_types":sorted(DO | ({"pursue"} if rally.enabled(g) else set()) | ({"exit"} if breakout.available(sc, side) else set()) | (bridges.ORDERS if "bridges" in sc else set())),"stances":sorted(STANCES),"terrain_travel_ticks":{k:v for k,v in costs.items() if k in COST},
+                     **({"supply_range_km":supply.road_range_km(g)} if "supply" in sc and "hex_km" in sc else {}),
                      "road_ticks":costs["road"],"mounted_ticks":costs["mounted"],"stack_limit_divisions":STACK_LIMIT,
                      "path":"Optional adjacent hex list ending at target; omitted = pathfinding. Hold and Defend have no target. Defend builds up to +20% over four hours. Hold recovers fatigue faster. Omitted units retain their existing orders."}}
 
@@ -1425,7 +1426,7 @@ def validate_state(g):
                 or not set(flags).issubset({objective_key(o) for o in g["scenario"]["objectives"]})):
             raise RuleError("Invalid objective control.")
         if "supply" in g["scenario"]:
-            supply.validate(g["scenario"]["supply"], tiles)
+            supply.validate(g["scenario"]["supply"], tiles, g["scenario"].get("hex_km"))
         if "relief" in g["scenario"]:
             supply.validate_relief(g)
         for key in ("army_range", "corps_range", "command_delay_ticks"):
