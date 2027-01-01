@@ -230,3 +230,14 @@ plan. Only delivery spends loads, and enemy control erases remaining
 stock. Estimates use local stores only when a friendly garrison is
 present to report them. The scenario field stays out of observations.
 An older map save without stores continues without them.
+
+### Crossing guards
+
+The optional `crossing_guard` object sets minutes, minimum cohesion and
+maximum fatigue. In `guards.py`, recall a guard if a regular assault
+reaches its own position. Resolve direct contacts before looking for
+an unengaged infantry guard next to a vacant ford. Break simultaneous
+ties by crossing coordinate, highest cohesion, lowest fatigue and ID.
+Use one guard per contact. Keep its ID in the private engagement and
+expose only friendly readiness. Resolve ordinary fighting, supply,
+probe disengagement and losses. No remote occupation or transfer of control.

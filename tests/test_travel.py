@@ -61,6 +61,7 @@ class ScaleTests(unittest.TestCase):
         old = json.loads(json.dumps(session.game))
         old["scenario"].pop("travel")
         old["scenario"].pop("logistics")
+        old["scenario"].pop("crossing_guard")
         old["scenario"]["ruleset"] = "napoleonic-v1"
         self.assertEqual(e.road_ticks(session.game,None),4.5)
         session.action("/api/load",dict(side="blue",save=old))

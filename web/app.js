@@ -74,7 +74,7 @@ function turnTime(tick) {
 }
 function issueGroup(orders) {
   const packet = {side: state.side, turn: state.turn, orders};
-  mutate("/api/import", {packet}, "Orders issued to " + orders.length + " formation(s).");
+  return mutate("/api/import", {packet}, "Orders issued to " + orders.length + " formation(s).");
 }
 const meanings = {
   exit: "Leave the map permanently after clearing the exit road. Only surviving strength scores. Choose March to stay on the road.",
@@ -316,6 +316,19 @@ function renderDetail(){
     button.disabled = !canEdit() || u.engaged || u.cooldown || u.cohesion < 50 || u.fatigue > 60;
     button.onclick = () => issueGroup([{unit_id:u.id,type:"pursue"}]);
     panel.append(button,node("p","Wait beside an enemy division. Pursue its retreat into open ground unless screened. Needs 50 cohesion, at most 60 fatigue and no contact or cooldown.","muted"));
+  }
+  if (u.guard) {
+    const cfg = state.scenario.crossing_guard;
+    const name = ([q,r]) => state.crossings?.find(b => b.q === q && b.r === r)?.name || [q,r].join(",");
+    const guard = node("div", "Crossing guard · " + u.guard.sites.map(name).join(" / ") +
+      " · " + u.guard.status, u.guard.status === "Ready" ? "estimate" : "muted");
+    guard.id = "guard-info";
+    guard.tabIndex = 0;
+    guard.title = "Defend for " + cfg.minutes/60 + " h with at least " + cfg.cohesion +
+      " cohesion and at most " + cfg.fatigue + " fatigue. Contest one vacant crossing from the bank. A direct attack pins the guard.";
+    guard.onfocus = guard.onmouseenter = () => $("guidance").textContent = guard.title;
+    guard.onblur = guard.onmouseleave = () => $("guidance").textContent = guidance();
+    panel.append(guard);
   }
   if (!u.condition) bridgeActions(panel, u);
   const names = new Map(state.units.map(unit => [unit.id, unit.name]));
@@ -860,6 +873,18 @@ function draw(){
   }
   const plotUnits = draftRoutes ? state.units.filter(u => draftRoutes.has(u.id)) : formations();
   for (const u of plotUnits) {const p=locate(u.q,u.r);hexPath(p.x,p.y,S-2);ctx.strokeStyle="#2d4f66";ctx.lineWidth=2.5;ctx.stroke();
+    if (u.guard && u.order.type === "defend" && !draftRoutes && !preview) {
+      ctx.save();
+      ctx.strokeStyle = "#2e5465";
+      ctx.lineWidth = 3;
+      if (u.guard.status !== "Ready") ctx.setLineDash([5,4]);
+      for (const site of u.guard.sites) {
+        const dest = locate(...site);
+        hexPath(dest.x, dest.y, S-7);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     const path=draftRoutes?.get(u.id)?.path ?? preview?.get(u.id)?.path ?? u.order.path;if(path.length){
       ctx.beginPath();ctx.moveTo(p.x,p.y);for(const step of path){const q=locate(...step);ctx.lineTo(q.x,q.y)}ctx.strokeStyle=SIDE_COL[u.side];ctx.lineWidth=3;ctx.setLineDash([7,4]);ctx.stroke();ctx.setLineDash([]);
       const target=locate(...path[path.length-1]);ctx.beginPath();ctx.arc(target.x,target.y,9,0,2*Math.PI);ctx.strokeStyle=SIDE_COL[u.side];ctx.lineWidth=2;ctx.stroke();
@@ -1167,6 +1192,10 @@ async function plan(tile, plotExit = false) {
       }
       if (units.length > 1 && timing.options.length > 1) timing.selectedIndex = 1;
       const reasons = [];
+      if (state.scenario.crossing_guard && routes.some(r =>
+          r.path.some(p => tiles.get(p.join(","))?.terrain === "ford"))) {
+        reasons.push("Prepared infantry on a bank can contest an empty crossing. Arrival assumes clear passage.");
+      }
       const traffic = columnWarning(preview);
       if (traffic) reasons.push(traffic);
       if (canExit && mission.passage_ticks) reasons.push("Exit requires another " + mission.passage_ticks * tick / 60 + " h on the road per formation, one at a time. Replacing an order resets passage.");

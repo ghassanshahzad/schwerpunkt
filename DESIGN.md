@@ -444,3 +444,14 @@ exposure to adjacent enemies first. Avoid enemy-held flags and favour
 a route to friendly depots clear of the position being lost and ongoing
 fights. Use distance along the supply tree to break ties after exposure.
 An explicit withdrawal can still take the first legal step of its order.
+
+### Active crossing defence
+
+The v4 trial gives prepared bank infantry a limited reaction at an
+adjacent vacant ford. A minimum of two quiet hours, 40 cohesion and at
+most 75 fatigue are provisional. The guard stays on its bank. It contests
+passage through ordinary combat without gaining terrain or preparation
+benefits away from home. A direct attack on its own hex takes priority.
+An occupied crossing must be defended by its occupants. This preserves
+a choice between guarding a town, occupying a crossing and pinning the
+bank guard before the columns attempt passage.

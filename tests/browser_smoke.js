@@ -195,6 +195,10 @@
     assert(ledger().querySelectorAll(".depot-line button").length === 3, "three depot deadlines");
     ledger().querySelectorAll(".depot-line button")[2].click();
     fitMap();
+    selectUnit("A-Gyu");
+    assert($("guard-info").innerText.includes("Günzburg"), "guard names the nearby crossing");
+    await issueGroup([{unit_id:"A-Gyu",type:"defend"}]);
+    assert($("guard-info").innerText.includes("120 min"), "guard readiness countdown");
     selectUnit("A-Lou");
     assert($("unit-detail").innerText.includes("Local stores · 360"), "Ulm garrison stores");
     selectUnit("A-Hoh");
@@ -225,6 +229,8 @@
     assert(document.body.scrollHeight<=innerHeight && document.body.scrollWidth<=innerWidth,"wide map page overflow");
     selectUnit("A-Lou");
     assert($("unit-detail").innerText.includes("Last interval"), "actual freight receipt");
+    selectUnit("A-Gyu");
+    assert($("guard-info").innerText.includes("Ready"), "prepared garrison covers the ford");
     stats.depots = state.deliveries;
     await fetch("/check/"+encodeURIComponent("PASS "+JSON.stringify(stats)));
   }catch(e){await fetch("/check/"+encodeURIComponent("FAIL "+e.message+" "+e.stack))}

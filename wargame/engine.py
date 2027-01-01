@@ -9,7 +9,7 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import breakout, bridges, campaign, endings, logistics, march, operations, planning, pursuit, rally, rulesets, supply, travel
+from . import breakout, bridges, campaign, endings, guards, logistics, march, operations, planning, pursuit, rally, rulesets, supply, travel
 
 SIDES = ("blue", "red")
 KINDS = {"infantry", "cavalry", "army", "corps"}
@@ -558,6 +558,8 @@ def resolve_movement(g, activities=None):
         arrivals[t].append(u)
     march.release(g, roads, arrivals)
     blocked=set()
+    if "crossing_guard" in g["scenario"]:
+        guards.recall(g, arrivals)
     # Contacts are detected against tick-start occupants before ordinary movement.
     for t in sorted(arrivals):
         here=occ.get(t,[]); incoming=arrivals[t]
@@ -577,6 +579,8 @@ def resolve_movement(g, activities=None):
                     retreat(g,u,t)
             for u in incoming:
                 if not regular(u):blocked.add(u["id"])
+    if "crossing_guard" in g["scenario"]:
+        guards.intercept(g,tiles,occ,arrivals,blocked)
     moves = ready_moves(g, arrivals, blocked)
     for t in sorted(arrivals):
         for u in sorted(arrivals[t],key=lambda x:x["id"]):
@@ -765,6 +769,8 @@ def resolve_combat(g,rng):
                         flanked and u["order"]["stance"] == "balanced" and u["cohesion"] < 29
                     ):
                         if retreat(g,u,t,forced=False):e["members"][s].remove(u["id"])
+        if "guard" in e and not any(e["guard"] in ids for ids in e["members"].values()):
+            del e["guard"]
         for side, participants in before.items():
             lines = []
             details = []
@@ -784,6 +790,8 @@ def resolve_combat(g,rng):
                                 "changes":{field:[initial[field], unit[field]]
                                            for field in ("strength", "cohesion", "morale", "fatigue")}})
                 role = initial["order"]["type"]
+                if uid == e.get("guard"):
+                    role += " guarding crossing"
                 if pos(initial) == t:
                     role += " defending " + tiles[t]["terrain"]
                 lines.append(f'{unit["name"]} ({role}, {initial["order"]["stance"]}) · {changes}')
@@ -999,6 +1007,7 @@ def battlefield(g,side,network=None):
         detail["command_links"] = links
         detail["command_delay"] = transmission_ticks(g, links)
         e=engagement_of(g,u["id"])
+        detail.update(guards.report(g,u,tiles,e))
         detail["engaged"]=bool(e);detail["engagement_hex"]=e["hex"][:] if e else None
         if u["order"]["path"]:
             order = u["order"]
@@ -1049,7 +1058,7 @@ def observation(g,side):
     return {**battlefield(g,side), "version":VERSION, "side":side,
             "replay_turn":g["replay"][side][0]["turn"] if g.get("replay", {}).get(side) else None,
             "phase":g["phase"],"committed":dict(g["committed"]),
-            "scenario":{k:copy.deepcopy(sc[k]) for k in ("ruleset","id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end","rally","column_ticks","endurance","logistics") if k in sc},
+            "scenario":{k:copy.deepcopy(sc[k]) for k in ("ruleset","id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end","rally","column_ticks","endurance","logistics","crossing_guard") if k in sc},
             "battles":[{k:copy.deepcopy(v) for k,v in entry.items() if k!="sides"}
                        for entry in g["events"] if side in entry["sides"] and entry["kind"] in ("combat", "battle")][-300:],
             "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],
@@ -1419,6 +1428,7 @@ def validate_state(g):
         if g["version"]!=VERSION or g["phase"] not in ("planning","resolving","ended"):raise RuleError("Unsupported save.")
         if not isinstance(g["turn"],int) or g["turn"]<1:raise RuleError("Invalid turn.")
         if set(g["committed"])!=set(SIDES) or any(type(v) is not bool for v in g["committed"].values()):raise RuleError("Invalid commit state.")
+        guards.validate(g["scenario"])
         travel.validate(g["scenario"])
         logistics.validate(g["scenario"])
         logistics.validate_stores(g)
@@ -1510,6 +1520,13 @@ def validate_state(g):
                                     for uid in ids if g["units"][uid]["order"]["type"] == "probe"}
             if any(type(count) is not int or count < 0 for count in e["probe_ticks"].values()):
                 raise RuleError("Invalid probe duration.")
+            if "guard" in e:
+                u = g["units"][e["guard"]]
+                t = point(e["hex"])
+                if ("crossing_guard" not in g["scenario"] or u["kind"] != "infantry"
+                        or u["id"] not in e["members"][u["side"]] or distance(pos(u),t) != 1
+                        or tiles[t]["terrain"] != "ford" or tiles[pos(u)]["terrain"] == "ford"):
+                    raise RuleError("Invalid crossing guard.")
             if not all(e["members"].get(s) for s in SIDES):raise RuleError("Empty engagement.")
             if tuple(e["hex"]) not in tiles:raise RuleError("Invalid engagement location.")
             for s in SIDES:

@@ -320,6 +320,15 @@ hex. Each quiet hour adds 5% defensive power up to 20%. Combat pauses the
 work. Planning edits preserve preparation. Resolving a different order or retreating clears it. The JSON order is
 `{"unit_id":"B-D1","type":"defend"}`.
 
+In new Ulm games, infantry defending a bank can **contest a vacant
+crossing** after two quiet hours with at least 40 cohesion, no more than
+75 fatigue and no cooldown or disorder. Select the infantry to see its
+guard status. The outline on adjacent fords is dashed while preparing
+and solid when ready. A division can contest one crossing at a time.
+The counter stays on its bank and fights without the bank's defensive
+bonus. A direct assault pins it there. Defending the span itself gives
+the usual preparation and terrain benefits.
+
 Use **Hold here** to rest. Per half-hour outside combat, Hold removes 2 fatigue
 and restores cohesion and morale. Defend removes 0.5 fatigue. Active travel
 adds 1 fatigue and fighting adds 3. Every 10 fatigue reduces combat power
@@ -774,7 +783,7 @@ resume movement, compared with three after an orderly or forced retreat.
 
 ## Rulesets
 
-Both Ulm scenarios share [Napoleonic defaults](rulesets/napoleonic-v3.json).
+Both Ulm scenarios share [Napoleonic defaults](rulesets/napoleonic-v4.json).
 They cover turn length, endurance, rally, column spacing, cavalry road travel,
 command and control. The Turning Movement overrides HQ reach and command delay.
 The three fictional operations keep their original parameters as controls.
@@ -812,6 +821,7 @@ See [authoring local capacity](IMPLEMENTATION.md#local-capacity).
 | [napoleonic-v1](rulesets/napoleonic-v1.json) | Original Ulm defaults and fixed movement costs per hex |
 | [napoleonic-v2](rulesets/napoleonic-v2.json) | Adds physical movement rates |
 | [napoleonic-v3](rulesets/napoleonic-v3.json) | Adds shared transport and activity-based consumption |
+| [napoleonic-v4](rulesets/napoleonic-v4.json) | Adds crossing guards |
 
 New games use the edition named by their map. A matching older save
 keeps its original edition. Restart the local server after changing

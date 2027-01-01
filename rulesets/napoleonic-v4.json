@@ -1,0 +1,4 @@
+{
+  "extends": "napoleonic-v3",
+  "crossing_guard": {"minutes": 120, "cohesion": 40, "fatigue": 75}
+}

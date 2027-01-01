@@ -25,6 +25,7 @@ class ProfileTests(unittest.TestCase):
         save["scenario"].pop("ruleset")
         save["scenario"].pop("travel")
         save["scenario"].pop("logistics")
+        save["scenario"].pop("crossing_guard")
         session.action("/api/load",dict(save=save,side="red"))
         self.assertNotIn("ruleset",session.game["scenario"])
         self.assertNotIn("ruleset", e.load_scenario(ROOT/"scenarios/veyr.json"))

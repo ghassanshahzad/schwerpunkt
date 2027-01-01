@@ -93,9 +93,9 @@ second geography before tuning loads, victory points or starting forces.
 Baseline with napoleonic-v3. The player confirmed the intended Donauwörth
 post is **the bridge at 17,7**. Use the line variant for that comparison.
 
-Run the 72 games with `python3 -m tests.bridge_trials > /tmp/bridges.jsonl`.
+Run the 72 games with `python3 -m tests.bridge_trials --ruleset napoleonic-v3 > /tmp/bridges.jsonl`.
 Read the output with `python3 -m tests.bridge_trials --report /tmp/bridges.jsonl`.
-Run `python3 -m tests.bridge_trials --bypass` for the isolated Günzburg move.
+Run `python3 -m tests.bridge_trials --ruleset napoleonic-v3 --bypass` for the isolated Günzburg move.
 
 Seeds 1805–1808. Hold Ulm with Kerpen and Loudon, send Gyulay to the
 Dillingen span and Gottesheim to Augsburg, then Munich on T10. Dig in at
@@ -123,3 +123,19 @@ on T1 against bridge and town. The AI held it at the end of T1 in all
 For bridge, Austria won 4/4 each against depth and offensive and 0/4
 each against forward and interior. Four seeds cannot establish a general
 win rate. Recheck against a human save before changing scenario balance.
+
+## Guard comparison · v4
+
+Use `python3 -m tests.bridge_trials --variants line bank --ruleset napoleonic-v4`
+and the same four seeds. Both openings send Ferdinand and Klenau to
+the Donauwörth **span**. Only Hohenzollern's orders change.
+
+| Defence | Austrian wins vs AI | Mean Austrian lead | Mean trains | French entries at Günzburg |
+|---|---:|---:|---:|---:|
+| line · defend span | 6/16 | −10.9 | 3.81 | 1/16 |
+| bank · defend town | 5/16 | −7.4 | 4.00 | 16/16 |
+
+In the isolated bypass test the column now meets resistance at hour 3
+in both defended cases. Previously it skirted the town in 8 hours.
+A guard can delay passage but can still be defeated. Both scripted
+French counterplans won all four seeds apiece against either defence.

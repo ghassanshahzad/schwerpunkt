@@ -4,8 +4,7 @@ import multiprocessing
 from statistics import mean
 import json
 from concurrent.futures import ProcessPoolExecutor
-from tests.danube_strategies import e, ULM, DON, AUG, MUN, GUN, STYLES, player
-from tests.test_danube import danube
+from tests.danube_strategies import ROOT, e, ULM, DON, AUG, MUN, GUN, STYLES, player
 
 WEST, MID, EAST = (8,9), (12,8), (22,6)
 
@@ -16,9 +15,9 @@ def defence(g, variant):
     seen = [e.pos(c) for c in view["contacts"] if c["current"] and e.regular(c)]
     orders = list(e.staff_moves(g,view))
     t = view["turn"]
-    goals = {"Lou":ULM,"Ker":ULM,"Hoh":GUN if variant=="town" else WEST,
+    goals = {"Lou":ULM,"Ker":ULM,"Hoh":GUN if variant in ("town","bank") else WEST,
              "Gyu":MID,"Kle":DON,"Fer":DON,"Got":AUG if t<=9 else MUN}
-    post = (17,7) if variant=="line" else DON
+    post = (17,7) if variant in ("line","bank") else DON
     goals["Kle"] = goals["Fer"] = post
     kle = own.get("A-Kle")
     if kle and e.pos(kle)==post and kle["order"].get("prepared_minutes",0)>=240:
@@ -46,9 +45,16 @@ def defence(g, variant):
     return orders
 
 
+def scenario(profile=None):
+    sc = json.loads((ROOT/"scenarios/danube.json").read_text())
+    if profile:
+        sc["ruleset"] = profile
+    return sc
+
+
 def run(case):
-    plan,variant,seed = case
-    g = e.new_game(danube(),seed,doctrines={"blue":plan} if plan in STYLES else {})
+    plan,variant,seed,profile = case
+    g = e.new_game(scenario(profile),seed,doctrines={"blue":plan} if plan in STYLES else {})
     hist = []
     while g["phase"]!="ended":
         blue = e.local_orders(g,"blue") if plan in STYLES else player(g,"blue","raid")
@@ -63,18 +69,20 @@ def run(case):
         e.resolve_turn(g)
         frames = g["replay"]["blue"][1:]
         locations = {e.pos(u) for f in frames for u in f["units"] if e.regular(u) and e.alive(u)}
-        hist.append(dict(don=g["control"].get("17,6"),west=WEST in locations,
+        interceptions = [ev["hex"] for f in g["replay"]["red"][1:] for ev in f["events"]
+                         if "contested the crossing from its bank" in ev["message"]]
+        hist.append(dict(interceptions=interceptions,don=g["control"].get("17,6"),west=WEST in locations,
                          east=EAST in locations,deep=any(p[1]>=12 for p in locations),
                          crossings=[p for p in (WEST,MID,(17,7),EAST,(3,10)) if p in locations],
                          positions={k:e.pos(u) for k,u in g["units"].items() if e.regular(u) and e.alive(u)}))
-    return dict(plan=plan,variant=variant,seed=seed,hist=hist,trains=sum(g["deliveries"]),
+    return dict(plan=plan,variant=variant,seed=seed,ruleset=g["scenario"]["ruleset"],hist=hist,trains=sum(g["deliveries"]),
                 margin=round(g["result"]["red"]["total"]-g["result"]["blue"]["total"],1))
 
 
 def report(rows):
     """Read JSON lines from a completed or partial run."""
     print("Austria France Games AT-wins Draws AT-lead Trains West East Deep AT-Don-T1")
-    for variant in ("bridge","town","line","ordinary"):
+    for variant in ("bridge","town","line","bank","ordinary"):
         for plan in ("AI",*STYLES,"raid","race"):
             cases = [r for r in rows if r["variant"]==variant and
                      (r["plan"] in STYLES if plan=="AI" else r["plan"]==plan)]
@@ -87,10 +95,10 @@ def report(rows):
                   sum(r["hist"][0]["don"]=="red" for r in cases))
 
 
-def bypass():
+def bypass(profile=None):
     """Isolate contact and control delay. Stop the clock at first contact."""
     for where in (None,GUN,WEST):
-        g = e.new_game(danube(),1805)
+        g = e.new_game(scenario(profile),1805)
         g["units"] = {k:v for k,v in g["units"].items() if k in ("A-Hoh","F-Dup")}
         u = g["units"]["F-Dup"]
         u.update(q=8,r=8,fatigue=0,parent=None)
@@ -100,6 +108,7 @@ def bypass():
         e.submit_orders(g,"blue",[dict(unit_id="F-Dup",type="march",target=[7,10],path=[[8,9],[7,10]])])
         for t in range(1,25):
             g["tick"] = t
+            e.rest_or_prepare(g,g["units"]["A-Hoh"])
             e.resolve_movement(g)
             if e.pos(u)==(7,10) or e.engagement_of(g,u["id"]):
                 break
@@ -110,19 +119,28 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report",nargs="+",type=str)
     parser.add_argument("--bypass",action="store_true")
-    parser.add_argument("--variants",nargs="+",choices=("bridge","town","line","ordinary"),
+    parser.add_argument("--variants",nargs="+",choices=("bridge","town","line","bank","ordinary"),
                         default=["bridge","town","line"])
     parser.add_argument("--workers",type=int,default=6)
+    parser.add_argument("--plans",nargs="+",choices=(*STYLES,"raid","race"),default=(*STYLES,"raid","race"))
+    parser.add_argument("--ruleset")
+    parser.add_argument("--seeds",type=int,default=4)
+    parser.add_argument("--first-seed",type=int,default=1805)
     args = parser.parse_args()
+    if args.seeds < 1 or args.workers < 1:
+        parser.error("Use positive seed and worker counts.")
     if args.report:
         rows = []
         for path in args.report:
             with open(path) as source:
                 rows.extend(json.loads(line) for line in source)
+        if len({r.get("ruleset") for r in rows}) > 1:
+            parser.error("Compare one edition at a time.")
         return report(rows)
     if args.bypass:
-        return bypass()
-    cases = [(p,v,s) for s in range(1805,1809) for v in args.variants for p in (*STYLES,"raid","race")]
+        return bypass(args.ruleset)
+    cases = [(p,v,s,args.ruleset) for s in range(args.first_seed,args.first_seed+args.seeds)
+             for v in args.variants for p in args.plans]
     with ProcessPoolExecutor(args.workers,mp_context=multiprocessing.get_context("spawn")) as pool:
         for row in pool.map(run,cases):
             print(json.dumps(row),flush=True)
