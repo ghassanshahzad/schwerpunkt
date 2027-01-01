@@ -198,6 +198,33 @@ infantry, give separate orders. See [the bridge test](DANUBE.md#the-donauwörth-
   exit is lost to the operation, reducing both breakout and preservation.
   Queues, enemy control and fighting may change the forecast.
 
+### Field depots
+
+The optional v6 profile gives each army one reserve of **120 loads**.
+Choose a position behind the troops before the road becomes dangerous.
+Wagons spend 90 daylight minutes packing, move at ordinary foot speed
+and spend another 90 minutes unloading. All three take twice as long
+at night. A depot can open on passable land outside a crossing.
+
+A broken bridge or unscreened threat ahead stops a convoy on its
+plotted road. Restore the route or replot to go around the obstruction.
+A cut behind the wagons leaves the cargo intact. Enemy combat troops
+entering the site destroy the remaining stock. Guard it with a division
+if you intend to stay. The wagons provide no reconnaissance or protection.
+
+An open depot covers current shortfalls within 18 road-equivalent km
+at up to 12 dispatch loads per hour. Distance and space on the local
+roads matter. It cannot refill carried stores, restore communications
+or send a victory train. Once you spend a load it is gone. Moving the
+depot again takes it out of service until it reopens.
+
+For a headless order add `"depot":{"type":"stage","target":[14,13]}`
+to a current order packet for the Danube opening. Use an empty `orders`
+list to leave every formation alone. Optional `source` chooses a friendly
+base before departure and `via` specifies a waypoint. Omission preserves
+orders. A null `depot` cancels a pending change. See the [transport
+trials](TRANSPORT-TRIALS.md) for direct supply and staging comparisons.
+
 ### Danube bridges
 
 Check **Bridges** in Objectives for the last report on each span. Select

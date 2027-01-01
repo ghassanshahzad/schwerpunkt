@@ -2,7 +2,7 @@
 import heapq
 from math import isfinite
 
-from . import bridges, logistics, engine as rules
+from . import bridges, depots, logistics, engine as rules
 
 
 def validate(config, tiles, hex_km=None):
@@ -49,7 +49,7 @@ class Network:
         self.config = game["scenario"]["supply"]
         tiles, roads = rules.maps(game)
         self.local = logistics.local_limits(self.scenario,tiles,roads)
-        self.roads = roads
+        self.tiles, self.roads = tiles, roads
         self.crossings = {p for p,t in tiles.items() if t["terrain"] == "ford"}
         self.edges = {p: [(q, cost) for q in rules.neighbors(p)
                           if (cost := rules.edge_cost(tiles, roads, p, q))]
@@ -71,16 +71,19 @@ class Network:
     def trace(self, side, friendly, enemy, closed=(), avoid=None):
         return self._tree(side, self.obstacles(friendly, enemy, closed), avoid)
 
-    def _tree(self, side, blocked, avoid=None):
-        key = side, blocked, avoid
+    def _tree(self, side, blocked, avoid=None, *, field=None):
+        key = side, blocked, avoid, field
         if key in self.cache:
             return self.cache[key]
         labels = self.index
-        starts = [labels[p] for p in map(tuple,self.config[side])
+        sources = [field] if field is not None else map(tuple,self.config[side])
+        starts = [labels[p] for p in sources
                   if p not in blocked and avoid != ("depot",p)]
         if not starts:
             return {}
         limit = self.limit
+        if field is not None:
+            limit = self.scenario["field_depot"]["range_km"]/self.scenario["hex_km"] * self.tiles.costs["road"]
         points = self.points
         costs = [float("inf")] * len(points)
         for p in blocked:
@@ -125,13 +128,18 @@ class Network:
                         else activities.get(u["id"],"rest")) for u in own)
         key = side, blocked, demand
         if key not in self.dispatch:
-            self.dispatch[key] = logistics.allocate(
+            spare = {}
+            rates,trees = logistics.allocate(
                 sc, own, self._tree(side,blocked), self.roads, self.crossings, activities,
-                alternative=lambda avoid: self._tree(side,blocked,avoid),local=self.local)
-        rates,trees = self.dispatch[key]
-        if sc.get("stores"):
+                alternative=lambda avoid: self._tree(side,blocked,avoid),local=self.local,spare=spare)
+            self.dispatch[key] = rates,trees,spare
+        rates,trees,spare = self.dispatch[key]
+        if sc.get("stores") or "field_depot" in sc:
             rates = {uid:flow.copy() for uid,flow in rates.items()}
+        if sc.get("stores"):
             logistics.draw_stores(self.game,side,own,rates,spend=spend)
+        if "field_depot" in sc:
+            depots.issue(self,side,own,blocked,rates,spare,spend=spend)
         return rates,trees
 
     def annotate(self, side, units, contacts, closed=()):
@@ -148,7 +156,7 @@ class Network:
                 flow = estimate[unit["id"]].copy()
                 if "local" in flow:
                     unit["local_stores"] = self.game["stores"][rules.objective_key(unit)]
-                if not unit.get("in_supply") or rules.pos(unit) not in previous:
+                if not flow.get("field") and (not unit.get("in_supply") or rules.pos(unit) not in previous):
                     continue
                 unit["freight_estimate"] = flow
                 if flow["limit"]:
@@ -177,6 +185,8 @@ class Network:
         if not initial and "logistics" in self.scenario:
             for s in rules.SIDES:
                 own = [u for u in formations if u["side"] == s]
+                if "field_depot" in self.scenario:
+                    depots.advance(game,s,blocked[s],positions[rules.enemy(s)],self.tiles,self.roads)
                 receipts, _ = self.plan(s, own, blocked[s], activities or {}, spend=True)
                 rates.update(receipts)
         hours = game["scenario"]["tick_minutes"] / 60

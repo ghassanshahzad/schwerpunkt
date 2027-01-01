@@ -50,5 +50,6 @@ def group(game, side, orders):
                 info = receipts[uid]
                 limit = info["limit"]
                 summary[condition] = dict(linked=uid in trees, received=info["received"],used=info["used"],
+                                          **({"field":info["field"]} if "field" in info else {}),
                                           limit=[limit[0],*map(list,limit[1:])] if limit else None)
     return routes

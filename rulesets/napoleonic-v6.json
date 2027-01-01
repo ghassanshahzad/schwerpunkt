@@ -1,0 +1,9 @@
+{
+  "extends": "napoleonic-v5",
+  "field_depot": {
+    "loads": 120,
+    "handling_minutes": 90,
+    "range_km": 18,
+    "dispatch": 12
+  }
+}

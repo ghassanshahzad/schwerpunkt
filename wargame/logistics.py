@@ -71,10 +71,15 @@ def expected_activity(unit):
     return "rest"
 
 
+def load_weight(sc, unit):
+    cfg = sc["logistics"]
+    return unit["strength"] / cfg["strength_per_load"] * cfg["load_factor"][unit["kind"]]
+
+
 def resources(unit, previous, roads, crossings, sc):
     """Load on each segment for one point/hour replenished at the counter."""
     cfg = sc["logistics"]
-    load = unit["strength"] / cfg["strength_per_load"] * cfg["load_factor"][unit["kind"]]
+    load = load_weight(sc,unit)
     p = rules.pos(unit)
     result = {}
     distance = 0
@@ -189,7 +194,7 @@ def balance(routes, units, trees, demand, reserve, limits, alternative, resource
         fixed.add(uid)
 
 
-def allocate(sc, units, previous, roads, crossings, activities=None, alternative=None, local=None):
+def allocate(sc, units, previous, roads, crossings, activities=None, alternative=None, local=None, spare=None):
     """Compute hourly receipts and the routing tree selected for each formation."""
     cfg = sc["logistics"]
     hours = sc["tick_minutes"]/60
@@ -212,6 +217,8 @@ def allocate(sc, units, previous, roads, crossings, activities=None, alternative
     capacity = {k:limits.get(k,limits[k[0]]) for route in routes.values() for k in route}
     used, limited = distribute(demand, routes, capacity)
     extra, refill_limits = distribute(reserve, routes, capacity)
+    if spare is not None:
+        spare.update(capacity)
     result = {}
     for uid, cost in demand.items():
         received = used.get(uid,0) + extra.get(uid,0)
@@ -224,8 +231,9 @@ def apply(game, unit, flow):
     """Report actual receipts only. The true route and bottleneck stay private."""
     unit["freight"] = {k:flow[k] for k in ("activity","received","used")}
     hours = game["scenario"]["tick_minutes"]/60
-    if flow.get("local"):
-        unit["freight"]["local"] = flow["local"]
+    for source in ("local","field"):
+        if flow.get(source):
+            unit["freight"][source] = flow[source]
     old = unit["supply"]
     amount = old + hours * (flow["received"]-flow["used"])
     unit["supply"] = round(max(0,min(100,amount)),4)
@@ -278,7 +286,7 @@ def draw_stores(game, side, units, rates, *, spend=False):
             flow = rates[uid]
             gap = max(0,flow["used"] - flow["received"])
             gaps[uid] = gap
-            total += gap * hours * unit["strength"]/cfg["strength_per_load"] * cfg["load_factor"][unit["kind"]]
+            total += gap * hours * load_weight(sc,unit)
         fraction = min(1,remaining/total) if total else 0
         for uid,gap in gaps.items():
             flow = rates[uid]

@@ -283,3 +283,30 @@ at that station using the ordinary march forecast. A reserve within one
 turn of a quiet, occupied future post watches on approach when supported
 by the ruleset. Earlier editions march. Static relief targets, breakout
 and emergency resupply remain with the existing planners.
+
+### Field depots
+
+The optional `field_depot` profile requires freight and physical travel.
+It defines initial `loads`, `handling_minutes` per end, `range_km` in
+equivalent road distance and `dispatch` in transport loads per hour.
+`depots.py` owns the private per-side balance, route, progress and pending
+change. `/api/preview-depot` takes `side` and a `depot` instruction.
+A stage instruction goes through `/api/import` in the ordinary turn
+packet, alongside any counter orders. Validate all before applying any.
+
+Advance after combat at the supply boundary. Check occupation before
+moving, then interdiction at the present position and next step. Drop
+partial edge progress when replotting. Track packing and unloading as
+distinct jobs. Carry fractional work across uninterrupted travel.
+Unloading completes before the first issue. A convoy never repairs a
+bridge. Current enemy sightings and reported damage alone inform preview.
+
+`Network._tree` separates range-limited field routes from permanent links.
+Keep the cached primary dispatch immutable. Copy its rates and read its
+unused transport capacities for the local calculation. Apply fixed stores
+first. The remaining gaps share field transport, link capacities and a
+finite inventory resource. The last debit charges goods by strength and
+arm. Round-trip distance affects dispatch effort only. Preview, planning,
+replay and reinforcement link checks never spend loads. Opening a cache
+does not set `in_supply`. Require remaining plus used plus lost to equal
+the initial balance in every save.

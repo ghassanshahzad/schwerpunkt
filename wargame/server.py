@@ -55,6 +55,8 @@ class Session:
         if path == "/api/corps-plan":
             return engine.corps_plan(self.game, side, payload.get("hq"), payload.get("target"),
                                      payload.get("mission"))
+        if path == "/api/preview-depot":
+            return engine.depots.preview(self.game,side,payload.get("depot"))
         if path == "/api/preview-group":
             return forecast.group(self.game, side, payload.get("orders"))
         if path == "/api/preview":

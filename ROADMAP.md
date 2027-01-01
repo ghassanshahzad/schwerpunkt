@@ -55,15 +55,12 @@ Implemented and tested across two map scales
   alternatives. Projected demand for a selected group uses friendly reports.
 * A synthetic two-road test, a second independent rules profile in the test
   suite and [matched trials of two player openings](DANUBE-TRIALS.md).
+* A finite field reserve with movement, capture and local distribution.
+  [Staging trials](TRANSPORT-TRIALS.md) compare cuts before and after
+  transfer on two road networks. Both scales give the same balances.
 
-Next, test a forward depot with a finite reserve, a transfer time and a
-credible cost to abandoning it. Compare direct supply against staging,
-then interrupt the trunk route before and after transfer. Account for all
-stores and verify that the attacker sees only reported information. Check
-how the same decision plays on a second geography before tuning Ulm.
-
-Still open are interactions between wagon traffic and moving troops,
-field depots and deeper interdiction. The current game has local blocking
+Still open are interactions between wagon traffic and moving troops
+and deeper interdiction. The current game has local blocking
 and bridge demolition. Movement queues and freight budgets are separate.
 Command ranges, observation radii and stacking remain in map units.
 The engine assumes two armies, infantry and cavalry combat formations,
@@ -75,6 +72,5 @@ assumptions needs further engine work.
 The crossing guard and standing reserve trials exercise parts of stages
 2 and 3 early. The operational opponent now tests alternate river routes
 and pressure on scheduled departures. See [the paired trials](DANUBE-TRIALS.md).
-These experiments leave the logistics acceptance tests above open. In
-particular, finite stores at a starting position do not yet model moving
-stocks to a new field depot.
+Keep static garrison stores separate from the movable field reserve
+when comparing these results.

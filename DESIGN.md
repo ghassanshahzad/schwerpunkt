@@ -494,3 +494,21 @@ standing reserves. A reported enemy at the site calls for an attack.
 A commander favouring depth can dispatch cavalry early and commit a
 second formation to the rear. The time required to move between sites
 makes this a gamble. These priorities are experimental AI behaviour.
+
+### Movable field depots
+
+One finite reserve per army tests the decision to stage early, keep the
+reserve safe or shift it to another axis. Until the first dispatch it
+is held off map and can enter at a permanent friendly supply source.
+The selected position takes handling time, transit and setup. Packed
+wagons carry the remaining reserve, never a fresh allocation. A convoy
+in transit may change its destination or unload where it has stopped.
+Abandoning an exposed stock risks permanent loss on enemy entry.
+
+An open field depot covers current consumption after permanent dispatch
+and fixed stores. Its short local routes use residual transport and actual
+interdiction. It grants no sight, control, passage, escort, resupply bonus
+or mission credit. Both commanders can see enemy wagons or a depot within
+normal sight. Only the owner sees the load balance and orders. Witnessing a
+wagon reveals its location alone. The v6 rates are provisional
+and the reserve is an abstraction of committed transport and goods.

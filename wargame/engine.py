@@ -9,7 +9,7 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import breakout, bridges, campaign, dispatches, endings, guards, logistics, march, operations, planning, pursuit, rally, reserves, river_ops, rulesets, supply, travel
+from . import breakout, bridges, campaign, depots, dispatches, endings, guards, logistics, march, operations, planning, pursuit, rally, reserves, river_ops, rulesets, supply, travel
 
 SIDES = ("blue", "red")
 KINDS = {"infantry", "cavalry", "army", "corps"}
@@ -73,6 +73,7 @@ def new_game(scenario, seed=None, *, doctrines=None):
         g["reinforcements"] = pending
     if scenario.get("stores") and "logistics" in scenario:
         g["stores"] = {objective_key(site):site["loads"] for site in scenario["stores"]}
+    depots.initialise(g)
     update_control(g)
     validate_state(g)
     if "supply" in scenario:
@@ -315,7 +316,7 @@ def preview_route(g, side, data):
             "blocked": [step for step in order["path"] if tuple(step) in full]}
 
 
-def submit_orders(g,side,orders,*, turn=None):
+def submit_orders(g,side,orders,*, turn=None,depot=...):
     if side not in SIDES:raise RuleError("Unknown side.")
     if g["phase"]!="planning" or g["committed"][side]:
         raise RuleError("This side is not accepting orders.")
@@ -329,6 +330,10 @@ def submit_orders(g,side,orders,*, turn=None):
         if uid in validated:raise RuleError("Duplicate unit order.")
         validated[uid]=o
     # A bad order cannot partially update the plan.
+    if depot is not ...:
+        if "depots" not in g:
+            raise RuleError("Field depot orders are unavailable.")
+        g["depots"][side]["pending"] = None if depot is None else depots.preview(g,side,depot)
     for uid, order in validated.items():
         unit = g["units"][uid]
         if unit["order"]["type"] == "defend":
@@ -341,7 +346,7 @@ def import_orders(g,side,packet):
     if not isinstance(packet,dict) or packet.get("side")!=side or "turn" not in packet:
         raise RuleError("Order packet must specify the selected side and current turn.")
     if packet.get("version",VERSION)!=VERSION:raise RuleError("Unsupported order version.")
-    submit_orders(g,side,packet.get("orders"),turn=packet["turn"])
+    submit_orders(g,side,packet.get("orders"),turn=packet["turn"],depot=packet.get("depot",...))
 
 def commit(g,side):
     if side not in SIDES or g["phase"]!="planning":raise RuleError("Cannot commit now.")
@@ -1058,7 +1063,7 @@ def battlefield(g,side,network=None):
     receipts = {}
     if mission and (mission["side"] == side or g["phase"] == "ended"):
         receipts["deliveries"] = list(g["deliveries"])
-    return {**campaign.report(g, side), **bridges.reports(g, side, vis), **breakout.report(g, side), **receipts, "turn":g["turn"], "tick":g["tick"], "objectives":objectives, "units":own,
+    return {**depots.report(g,side,vis), **campaign.report(g, side), **bridges.reports(g, side, vis), **breakout.report(g, side), **receipts, "turn":g["turn"], "tick":g["tick"], "objectives":objectives, "units":own,
             "contacts":contact_reports(g, side),
             "visible_hexes":[list(p) for p in sorted(vis)]}
 
@@ -1082,7 +1087,7 @@ def observation(g,side):
     return {**battlefield(g,side), "version":VERSION, "side":side,
             "replay_turn":g["replay"][side][0]["turn"] if g.get("replay", {}).get(side) else None,
             "phase":g["phase"],"committed":dict(g["committed"]),
-            "scenario":{k:copy.deepcopy(sc[k]) for k in ("ruleset","id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end","rally","column_ticks","endurance","logistics","crossing_guard","reserve_ticks") if k in sc},
+            "scenario":{k:copy.deepcopy(sc[k]) for k in ("ruleset","id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end","rally","column_ticks","endurance","logistics","crossing_guard","reserve_ticks","field_depot") if k in sc},
             "battles":[{k:copy.deepcopy(v) for k,v in entry.items() if k!="sides"}
                        for entry in g["events"] if side in entry["sides"] and entry["kind"] in ("combat", "battle")][-300:],
             "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],
@@ -1092,6 +1097,7 @@ def observation(g,side):
                      "command":"New movement orders add the friendly unit command_delay in ticks. Hold, Defend and breaking contact are immediate.",
                      "supply":("Freight gives actual hourly receipts and use. Freight estimates use sightings and current orders."
                                if "logistics" in sc else "When enabled, supply_route is estimated from sightings. Stocks change by +8/h linked or -4/h cut. At zero, power is 65% and recovery 25%."),
+                     **({"field_depot":"Optional top-level depot in the order packet. Use type stage and target [q,r]. Optional source at base, via for a waypoint. Null cancels an unexecuted change. Omit to continue."} if "field_depot" in sc else {}),
                      "control_delay_ticks":sc.get("control_delay_ticks", 1),
                      "attack_tick":"Optional attack arrival tick this turn, starting at 1. Use the same tick and target to coordinate.",
                      **({"rally":"Disordered troops may Hold or Withdraw. Routed and shattered troops must Hold. Shattered troops need support. Free cavalry can use pursue beside a fight."} if rally.enabled(g) else {}),
@@ -1471,6 +1477,7 @@ def validate_state(g):
         logistics.validate(g["scenario"])
         logistics.validate_stores(g)
         tiles,roads=maps(g)
+        depots.validate(g,tiles,roads)
         march.validate(g, roads)
         if not tiles:raise RuleError("Empty map.")
         if "control" not in g:
