@@ -9,7 +9,7 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import breakout, bridges, campaign, depots, dispatches, endings, guards, logistics, march, operations, planning, pursuit, rally, reserves, river_ops, rulesets, supply, travel
+from . import breakout, bridges, campaign, depots, dispatches, endings, guards, logistics, march, operations, planning, pursuit, rally, reserves, river_ops, rulesets, supply, traffic, travel
 
 SIDES = ("blue", "red")
 KINDS = {"infantry", "cavalry", "army", "corps"}
@@ -577,7 +577,7 @@ def resolve_movement(g, activities=None):
         if len(o["path"]) == 1 and g["tick"] < o.get("attack_tick", 0):
             continue
         arrivals[t].append(u)
-    march.release(g, roads, arrivals)
+    march.release(g, tiles, roads, arrivals)
     blocked=set()
     if "crossing_guard" in g["scenario"]:
         guards.recall(g, arrivals)
@@ -609,7 +609,7 @@ def resolve_movement(g, activities=None):
             if u["id"] not in moves:
                 event(g, [u["side"]], f'{u["name"]} waiting for space at {t[0]},{t[1]}.', "movement", t)
                 continue
-            march.moved(g, u, t, roads)
+            march.moved(g, u, t, tiles, roads)
             u["q"],u["r"]=t
             o=u["order"];o["path"].pop(0)
             credit = o.pop("credit", 0)
@@ -1066,7 +1066,7 @@ def battlefield(g,side,network=None):
     receipts = {}
     if mission and (mission["side"] == side or g["phase"] == "ended"):
         receipts["deliveries"] = list(g["deliveries"])
-    return {**depot_info, **campaign.report(g, side), **bridges.reports(g, side, vis), **breakout.report(g, side), **receipts, "turn":g["turn"], "tick":g["tick"], "objectives":objectives, "units":own,
+    return {**traffic.report(g,side), **depot_info, **campaign.report(g, side), **bridges.reports(g, side, vis), **breakout.report(g, side), **receipts, "turn":g["turn"], "tick":g["tick"], "objectives":objectives, "units":own,
             "contacts":contact_reports(g, side),
             "visible_hexes":[list(p) for p in sorted(vis)]}
 
@@ -1090,7 +1090,7 @@ def observation(g,side):
     return {**battlefield(g,side), "version":VERSION, "side":side,
             "replay_turn":g["replay"][side][0]["turn"] if g.get("replay", {}).get(side) else None,
             "phase":g["phase"],"committed":dict(g["committed"]),
-            "scenario":{k:copy.deepcopy(sc[k]) for k in ("ruleset","id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end","rally","column_ticks","endurance","logistics","crossing_guard","reserve_ticks","field_depot") if k in sc},
+            "scenario":{k:copy.deepcopy(sc[k]) for k in ("ruleset","id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end","rally","column_ticks","endurance","logistics","crossing_guard","reserve_ticks","field_depot","road_use") if k in sc},
             "battles":[{k:copy.deepcopy(v) for k,v in entry.items() if k!="sides"}
                        for entry in g["events"] if side in entry["sides"] and entry["kind"] in ("combat", "battle")][-300:],
             "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],
@@ -1481,7 +1481,7 @@ def validate_state(g):
         logistics.validate_stores(g)
         tiles,roads=maps(g)
         depots.validate(g,tiles,roads)
-        march.validate(g, roads)
+        march.validate(g, roads, tiles)
         if not tiles:raise RuleError("Empty map.")
         if "control" not in g:
             update_control(g)

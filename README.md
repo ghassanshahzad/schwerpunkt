@@ -148,7 +148,17 @@ stretches. Arrival estimates assume a clear road. Shift-click a waypoint to
 use another approach, or send the leading division ahead on its own.
 The final step of Attack and Probe represents troops deploying together.
 It is exempt, as are HQs, opposite traffic and cross-country movement.
-The spacing is a prototype assumption.
+In v7 all approaches onto one crossing use the same queue, even from
+different banks. The spacing is a prototype assumption.
+
+Wagons use the same queue as marching divisions. On a simultaneous
+arrival the troops enter first. For 2½ hours after passage the road
+has less capacity for deliveries. A marching division takes 50% and
+a field convoy 25%. The same reduction applies to the entrance to
+a crossing. Existing local limits still matter and the dispatcher
+can try a second road. Turn on **Supply** and hover over a segment
+with amber bars to check the remaining time. Review earlier traffic
+in replay. A clear-road estimate cannot predict a newly formed queue.
 
 In the two Ulm operations, compare the **distance** of a march. Fresh
 foot troops need 22½ minutes per road kilometre by day and mounted troops
@@ -879,7 +889,7 @@ resume movement, compared with three after an orderly or forced retreat.
 
 ## Rulesets
 
-Both Ulm scenarios share [Napoleonic defaults](rulesets/napoleonic-v6.json).
+Both Ulm scenarios share [Napoleonic defaults](rulesets/napoleonic-v7.json).
 They cover turn length, endurance, rally, column spacing, cavalry road travel,
 command and control. The Turning Movement overrides HQ reach and command delay.
 The three fictional operations keep their original parameters as controls.
@@ -920,6 +930,7 @@ See [authoring local capacity](IMPLEMENTATION.md#local-capacity).
 | [napoleonic-v4](rulesets/napoleonic-v4.json) | Adds crossing guards |
 | [napoleonic-v5](rulesets/napoleonic-v5.json) | Adds standing reserve orders |
 | [napoleonic-v6](rulesets/napoleonic-v6.json) | Adds a movable field depot for each army |
+| [napoleonic-v7](rulesets/napoleonic-v7.json) | Shares roads and crossings between divisions, wagons and routine freight |
 
 New games use the edition named by their map. A matching older save
 keeps its original edition. Restart the local server after changing

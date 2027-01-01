@@ -511,3 +511,14 @@ interdiction. It grants no sight, control, passage, escort, resupply bonus
 or mission credit. Both commanders can see enemy wagons or a depot within
 normal sight. Only the owner sees the load balance and orders. The v6 rates are provisional
 and the reserve is an abstraction of committed transport and goods.
+
+### Traffic and freight
+
+A column's passage leaves less road space available to the next column
+and to routine deliveries. Friendly entrants from separate roads converge
+on a single bridge queue. A successful move takes priority over wagons
+finishing a step at the same time. Unsuccessful entries reserve no road.
+Preserve reciprocal movement on ordinary roads, exemptions for HQs and
+the final deployment of attacks and probes. The model abstracts a moving
+column by its tail at each entered hex. These playtest assumptions do not
+model a continuous physical column or a historical wagon count.

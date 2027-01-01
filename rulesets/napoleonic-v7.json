@@ -1,0 +1,4 @@
+{
+  "extends": "napoleonic-v6",
+  "road_use": {"division": 0.5, "wagons": 0.25}
+}

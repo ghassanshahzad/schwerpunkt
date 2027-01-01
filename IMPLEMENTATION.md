@@ -318,3 +318,21 @@ coverage for its present or intended site and time still needed assuming
 clear passage. Use the current frame's light and remaining step work in
 replay. Clear sighting fields when replacing a live view with a past
 frame. The UI never reconstructs unseen depot positions.
+
+### Shared queues
+
+The v7 `road_use` table gives fractions of physical capacity held by a
+division and by wagons. With `column_ticks` below two the queue is off.
+The four-field traffic record and original countdown stay unchanged for
+older editions. New records add kind as their last field. They include
+the passage interval, decrement before the next movement and can persist
+across turns. Key a road queue by side and direction. Key a crossing
+entrance by side and destination, including an approach without a road.
+
+`traffic.resources` reserves the largest applicable share on each affected
+link and crossing. Opposite movements do not multiply that charge. Reduce
+local ratings before calculating detours and allocation. Include the
+affected resources and fractions in the dispatch cache key. Use residual
+capacities for distribution from a field depot. Actual issue includes
+the present interval. Prospective reports and replay show intervals
+remaining after it. Never expose the other army's queue records.

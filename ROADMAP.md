@@ -58,10 +58,12 @@ Implemented and tested across two map scales
 * A finite field reserve with movement, capture and local distribution.
   [Staging trials](TRANSPORT-TRIALS.md) compare cuts before and after
   transfer on two road networks. Both scales give the same balances.
+* Temporary road use by marching divisions and wagons. River entrances
+  queue across approaches. Cargo and routine freight share existing limits.
 
-Still open are interactions between wagon traffic and moving troops
-and deeper interdiction. The current game has local blocking
-and bridge demolition. Movement queues and freight budgets are separate.
+Next, exercise staging and interdiction with the operational opponent.
+Test the value of a second route when a convoy is delayed or at risk.
+
 Command ranges, observation radii and stacking remain in map units.
 The engine assumes two armies, infantry and cavalry combat formations,
 army and corps HQs and a half-hour campaign clock. Expanding beyond these

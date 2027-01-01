@@ -51,7 +51,7 @@ function guidance() {
   if ($("supply").getAttribute("aria-pressed") === "true" && state.scenario.supply) {
     const reach = state.rules.supply_range_km;
     const range = reach == null ? "" : "   /   " + +reach.toFixed(1) + " km by road, less over rough ground.";
-    return (state.depot ? "D · base  /  W · wagons  /  F · field depot" : "D · depot") + "   /   Teal · estimated route   /   Red · cut off" +
+    return (state.depot ? "D · base  /  W · wagons  /  F · field depot" + (state.road_traffic?.length ? "  /  Bars · friendly traffic" : "") : "D · depot") + "   /   Teal · estimated route   /   Red · cut off" +
       (state.scenario.logistics ? "   /   Amber · limited capacity" : "") + range;
   }
   if (engaged.length) return engaged.map(u => u.name).join(", ") + " · In contact. Timed attacks require disengagement first.";
@@ -271,7 +271,7 @@ function supplyOutlook(units, routes, forced) {
     box.append(node("div", row.unit.name + " at " + row.end.join(",") + " · " +
       title(pace) + " " + net(move) + " · Battle " + net(row.battle) + field + (limit ? " · " + limit : "")));
   }
-  box.append(node("p", "Change in carried stock per hour if these formations all march or all fight at their projected stops. Others keep current positions and orders. Uses current reports, ignoring traffic, future repairs and enemy moves.", "muted"));
+  box.append(node("p", "Change in carried stock per hour if these formations all march or all fight at their projected stops. Others keep current positions and orders. Uses current reports and capacity. Excludes new queues, future repairs and enemy moves.", "muted"));
   $("estimate").append(box);
 }
 
@@ -889,6 +889,7 @@ function draw(){
   }
   drawSupply();
   fieldDepot.drawRoute();
+  if (fieldDepot.overlay()) fieldDepot.drawTraffic();
   if (waypoint) {
     const p = locate(...waypoint);
     hexPath(p.x,p.y,S-5);
@@ -1057,7 +1058,7 @@ $("intel").onclick = () => showContacts(null);
 function transportAt(tile) {
   const cfg = state.scenario.supply;
   const model = state.scenario.logistics;
-  if (!model || !cfg || $("supply").getAttribute("aria-pressed") !== "true") return [];
+  if (!model || !cfg || !fieldDepot.overlay()) return [];
   const here = p => p && p[0] === tile.q && p[1] === tile.r;
   const limits = cfg.limits || [];
   const rows = [];
@@ -1067,6 +1068,13 @@ function transportAt(tile) {
   }
   if (cfg.blue.some(here) || cfg.red.some(here)) add("depot");
   if (tile.terrain === "ford") add("crossing");
+  for (const row of state.road_traffic || []) {
+    if (!here(row.start) && !here(row.end)) continue;
+    const share = Math.round(state.scenario.road_use[row.kind]*100);
+    const span = tiles.get(row.end.join(","))?.terrain === "ford";
+    rows.push(title(row.kind) + " " + row.start + " → " + row.end + " · " + share +
+      "% of link" + (span ? " and crossing" : "") + " for " + row.ticks*state.scenario.tick_minutes + " min");
+  }
   for (const item of limits) {
     if (!item.to || !(here(item.at) || here(item.to))) continue;
     const other = here(item.at) ? item.to : item.at;
@@ -1150,23 +1158,36 @@ function columnWarning(routes) {
   if (!gap) return "";
   const roads = new Set(state.scenario.roads.map(edge => edge.map(String).sort().join("–")));
   const used = new Map();
+  function mark(from,next,who) {
+    const crossing = state.scenario.road_use && tiles.get(String(next))?.terrain === "ford";
+    if (!crossing && !roads.has([String(from), String(next)].sort().join("–"))) return;
+    const direction = crossing ? "crossing " + next : from + " → " + next;
+    if (!used.has(direction)) used.set(direction,new Set());
+    used.get(direction).add(who);
+  }
+  const d = state.depot;
+  if (d && state.scenario.road_use) {
+    const route = d.pending || d;
+    const wagons = {name:"Field wagons"};
+    let from = route.source || d.at;
+    for (const next of route.path) {
+      mark(from,next,wagons);
+      from = next;
+    }
+  }
   for (const u of state.units) {
     if (!u.strength || ["army","corps"].includes(u.kind)) continue;
     if (!routes.has(u.id) && u.order.type === "reserve") continue;
     const path = routes.get(u.id)?.path || u.order.path;
     let last = [u.q, u.r];
     for (const next of path) {
-      if (roads.has([String(last), String(next)].sort().join("–"))) {
-        const direction = last + " → " + next;
-        if (!used.has(direction)) used.set(direction, new Set());
-        used.get(direction).add(u);
-      }
+      mark(last,next,u);
       last = next;
     }
   }
   for (const [edge, units] of used) {
     if (units.size > 1 && [...units].some(u => routes.has(u.id))) {
-      return "Shared road " + edge + " · " + [...units].map(u => u.name).join(", ") +
+      return (edge.startsWith("crossing") ? "Shared " : "Shared road ") + edge + " · " + [...units].map(u => u.name).join(", ") +
         ". Columns pass at least " + gap * state.scenario.tick_minutes / 60 +
         " h apart. Final assault steps are exempt. Times exclude queues. Shift-click a waypoint to split the column.";
     }
@@ -1528,7 +1549,7 @@ function pauseReplay() {
 }
 function showFrame(index) {
   const frame = replay.frames[index];
-  state = {...replay.live, depot:undefined, enemy_depot:undefined, deliveries:undefined, evacuation:undefined, crossings:undefined, ...frame, phase:"replay", battles:[], result:null, outcome:null};
+  state = {...replay.live, road_traffic:undefined, depot:undefined, enemy_depot:undefined, deliveries:undefined, evacuation:undefined, crossings:undefined, ...frame, phase:"replay", battles:[], result:null, outcome:null};
   $("timeline").value = index;
   $("clock").textContent = turnTime(index);
   $("back").disabled = index === 0;

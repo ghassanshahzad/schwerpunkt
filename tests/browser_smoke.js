@@ -287,6 +287,13 @@
     assert(!state.enemy_depot,"no later depot sighting in replay");
     delete replay.live.enemy_depot;
     assert(state.depot.phase!=="open" && state.depot.minutes>0,"replay keeps the earlier depot state");
+    const passage = replay.frames.find(f=>f.road_traffic?.some(r=>r.kind==="wagons"));
+    assert(passage,"wagon traffic stored in replay");
+    showFrame(passage.tick);
+    const wagonUse = state.road_traffic.find(r=>r.kind==="wagons");
+    showHover(tiles.get(wagonUse.end.join(",")));
+    assert($("hex-tip").textContent.includes("25% of link"),"reported traffic and capacity");
+    showHover(null);
     $("wagons").click();
     assert(!fieldDepot.plotting() && $("depot-send").hidden,"no depot orders during replay");
     $("depot-close").click();

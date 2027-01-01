@@ -8,10 +8,10 @@ from wargame import depots, engine as e, forecast, supply
 from wargame.server import ROOT, Session
 
 
-def road(scale=4, *, start="1805-10-11T06:00", reach=28, additional=None):
+def road(scale=4, *, start="1805-10-11T06:00", reach=28, additional=None, edition="napoleonic-v6"):
     sc = dated(start)
     n = 24//scale
-    sc.update(id="trunk",ruleset="napoleonic-v6",hex_km=scale,width=n+5,height=1,
+    sc.update(id="trunk",ruleset=edition,hex_km=scale,width=n+5,height=1,
               tiles=[dict(q=q,r=0,terrain="ford" if q==n//2 else "plain") for q in range(n+5)],
               roads=[[[q,0],[q+1,0]] for q in range(n+4)],max_turns=10,
               supply=dict(blue=[[0,0]],red=[[n+4,0]],range_km=reach),

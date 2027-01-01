@@ -5,10 +5,10 @@ from tests.test_campaign import dated, resolve
 from wargame import engine as e, supply
 
 
-def junction(scale, reach=30):
+def junction(scale, reach=30, edition="napoleonic-v3"):
     sc = dated()
     n = 24 // scale
-    sc.update(ruleset="napoleonic-v3",hex_km=scale,width=n+1,height=n+1,
+    sc.update(ruleset=edition,hex_km=scale,width=n+1,height=n+1,
               objectives=[dict(q=n,r=n,name="Town",points=10)],
               supply=dict(blue=[[0,0]],red=[[n,n]],range_km=reach),
               tiles=[],roads=[])

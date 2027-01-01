@@ -2,7 +2,7 @@
 import copy
 from math import isfinite
 
-from . import bridges, campaign, engine as rules, logistics, travel
+from . import bridges, campaign, engine as rules, logistics, traffic, travel
 
 
 def initialise(game):
@@ -17,8 +17,9 @@ def initialise(game):
             or any(type(cfg[k]) not in (int,float) or not isfinite(cfg[k]) or cfg[k]<=0
                    for k in ("range_km","dispatch"))):
         raise rules.RuleError("Field depots need physical travel, freight and positive stock, handling, range and dispatch.")
+    queue = {"queue":0} if "road_use" in sc else {}
     game["depots"] = {side:dict(at=None, phase="base", loads=cfg["loads"], used=0, lost=0,
-                                 path=[], progress=0, delay=False, pending=None) for side in rules.SIDES}
+                                 path=[], progress=0, delay=False, pending=None, **queue) for side in rules.SIDES}
 
 
 def handling(sc):
@@ -139,6 +140,9 @@ def validate(game, tiles, roads):
                 or abs(d["loads"]+d["used"]+d["lost"]-start["loads"])>1e-7):
             raise rules.RuleError("Field depot stock does not balance.")
         phase = d["phase"]
+        queue = d.get("queue",0)
+        if type(queue) is not int or queue<0 or (queue and (phase!="moving" or d["delay"])):
+            raise rules.RuleError("Invalid wagon traffic delay.")
         if (phase not in ("base","packing","moving","unloading","open","lost","empty")
                 or type(d["delay"]) is not bool or (phase=="lost")!=bool(d["lost"])
                 or (phase in ("empty","lost"))!=bool(d["loads"]==0)
@@ -220,8 +224,12 @@ def note(game, side, text):
 def advance(game, side, blocked, occupied, tiles, roads):
     """After combat, check the current site first. A cut behind the train is harmless."""
     d = game["depots"][side]
+    queued = d.get("queue",0)
+    if queued:
+        d["queue"] = 0
     order = d["pending"]
     if order:
+        queued = 0
         d.update(at=order["source"], path=order["path"], progress=0, delay=False, pending=None,
                  phase="packing" if d["phase"]!="moving" else "moving" if order["path"] else "unloading")
         note(game,side,"Field reserve ordered to %d,%d." % tuple(order["target"]))
@@ -243,10 +251,20 @@ def advance(game, side, blocked, occupied, tiles, roads):
     if wait or phase=="open":
         return
     work = rules.edge_cost(tiles,roads,here,step) if moving else handling(game["scenario"])
-    d["progress"] += .5 if campaign.night(game) else 1
-    if d["progress"]+travel.EPSILON < work:
+    pace = .5 if campaign.night(game) else 1
+    if d["progress"]+pace+travel.EPSILON < work:
+        d["progress"] += pace
         return
     if moving:
+        if traffic.wagon_waits(game,side,here,step,tiles,roads):
+            if not queued:
+                note(game,side,"Wagons waiting behind friendly traffic at %d,%d." % step)
+            d["queue"] = queued+1
+            return
+        if queued:
+            note(game,side,"Wagons resumed after %d minutes in the queue." %
+                 (queued*game["scenario"]["tick_minutes"]))
+        d["progress"] += pace
         d["at"] = d["path"].pop(0)
         d["progress"] = max(0,round(d["progress"]-work,8))
         if d["path"]:
@@ -259,7 +277,7 @@ def advance(game, side, blocked, occupied, tiles, roads):
         d["phase"] = "moving" if d["path"] else "unloading"
 
 
-def issue(network, side, units, blocked, rates, spare, *, spend):
+def issue(network, side, units, blocked, rates, spare, local, *, spend):
     """Fill consumption gaps only. The last mile shares remaining transport."""
     game,sc = network.game,network.scenario
     d = game["depots"][side]
@@ -281,7 +299,7 @@ def issue(network, side, units, blocked, rates, spare, *, spend):
         route = logistics.resources(unit,tree,network.roads,network.crossings,sc)
         for k in route:
             if k not in capacity:
-                capacity[k] = spare.get(k,network.local.get(k,sc["logistics"]["capacity"][k[0]]))
+                capacity[k] = spare.get(k,local.get(k,sc["logistics"]["capacity"][k[0]]))
         weight = logistics.load_weight(sc,unit)
         route[stock] = weights[uid] = weight
         routes[uid],requests[uid] = route,gap

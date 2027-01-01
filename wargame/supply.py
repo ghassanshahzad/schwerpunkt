@@ -2,7 +2,7 @@
 import heapq
 from math import isfinite
 
-from . import bridges, depots, logistics, engine as rules
+from . import bridges, depots, logistics, traffic, engine as rules
 
 
 def validate(config, tiles, hex_km=None):
@@ -126,12 +126,19 @@ class Network:
                         min(cfg["refill"], (100-u.get("supply",100))/hours),
                         logistics.expected_activity(u) if activities is None
                         else activities.get(u["id"],"rest")) for u in own)
-        key = side, blocked, demand
+        occupied = traffic.resources(self.game,side,self.roads,self.crossings,current=spend)
+        local = self.local
+        if occupied:
+            local = local.copy()
+            for resource,share in occupied.items():
+                normal = local.get(resource,cfg["capacity"][resource[0]])
+                local[resource] = normal*(1-share)
+        key = side, blocked, demand, frozenset(occupied.items())
         if key not in self.dispatch:
             spare = {}
             rates,trees = logistics.allocate(
                 sc, own, self._tree(side,blocked), self.roads, self.crossings, activities,
-                alternative=lambda avoid: self._tree(side,blocked,avoid),local=self.local,spare=spare)
+                alternative=lambda avoid: self._tree(side,blocked,avoid),local=local,spare=spare)
             self.dispatch[key] = rates,trees,spare
         rates,trees,spare = self.dispatch[key]
         if sc.get("stores") or "field_depot" in sc:
@@ -139,7 +146,7 @@ class Network:
         if sc.get("stores"):
             logistics.draw_stores(self.game,side,own,rates,spend=spend)
         if "field_depot" in sc:
-            depots.issue(self,side,own,blocked,rates,spare,spend=spend)
+            depots.issue(self,side,own,blocked,rates,spare,local,spend=spend)
         return rates,trees
 
     def annotate(self, side, units, contacts, closed=()):

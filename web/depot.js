@@ -55,8 +55,8 @@ const fieldDepot = (() => {
     $("depot-bar").hidden = !shown;
     canvas.classList.toggle("wagon-plot",editing());
     if (!d) return;
-    button.textContent = "Field depot · " + (d.pending ? "ordered" : d.delay ? "halted" : d.loads ? loads(d.loads) : d.phase);
-    button.classList.toggle("delay",d.delay || d.phase === "lost");
+    button.textContent = "Field depot · " + (d.pending ? "ordered" : d.queue ? "queue" : d.delay ? "halted" : d.loads ? loads(d.loads) : d.phase);
+    button.classList.toggle("delay",d.delay || !!d.queue || d.phase === "lost");
     button.title = phase(d) + position(d) + " · " + loads(d.used) + " issued · " + loads(d.lost) +
       " lost. " + (canEdit() && d.loads ? "Select to stage or relocate wagons." : "Inspect field reserve.");
     if (!shown) return;
@@ -75,7 +75,7 @@ const fieldDepot = (() => {
     $("depot-send").hidden = !editing() || !draft;
     $("depot-send").textContent = d.pending ? "Replace order" : d.at ? "Relocate" : "Send wagons";
     const summary = $("depot-plan");
-    summary.classList.toggle("delay", error || d.delay);
+    summary.classList.toggle("delay", error || d.delay || !!d.queue);
     const line = [];
     if (message) line.push(message);
     if (plan) {
@@ -84,6 +84,7 @@ const fieldDepot = (() => {
     } else if (d.minutes != null) {
       line.push("To " + at(target(d)) + " · opens " + opening(d.minutes) + " if clear");
     }
+    if (d.queue) line.push("Waiting behind friendly traffic · " + d.queue*state.scenario.tick_minutes + " min");
     if (d.delay) line.push("Interrupted. Screen the road, repair it or replot.");
     if (!d.loads) line.push(loads(d.used) + " issued · " + loads(d.lost) + " lost");
     if (editing() && !draft && !message) line.push("Click a site" +
@@ -146,6 +147,20 @@ const fieldDepot = (() => {
     if (here(enemy?.at)) notes.push(enemy.open ? "Enemy field depot" : "Enemy wagons");
     if (here((draft?.result || d?.pending)?.target)) notes.push("Proposed field depot");
     return notes;
+  }
+  function drawTraffic() {
+    // Short bars across a road identify lingering column traffic.
+    for (const row of state.road_traffic || []) {
+      const a = locate(...row.start), b = locate(...row.end);
+      ctx.save();
+      ctx.translate((a.x+b.x)/2,(a.y+b.y)/2);
+      ctx.rotate(Math.atan2(b.y-a.y,b.x-a.x));
+      ctx.fillStyle = "#603c21";
+      ctx.fillRect(-6,-9,12,18);
+      ctx.fillStyle = "#ebcb8b";
+      for (const x of [-4,1]) ctx.fillRect(x,-7,3,14);
+      ctx.restore();
+    }
   }
   function drawRoute() {
     if (!state.depot || !overlay()) return;
@@ -247,5 +262,5 @@ const fieldDepot = (() => {
       draw();
     };
   }
-  return {bind,refresh,plotting:editing,close,escape,choose,drawRoute,drawSites,overlay,hint};
+  return {bind,refresh,plotting:editing,close,escape,choose,drawTraffic,drawRoute,drawSites,overlay,hint};
 })();

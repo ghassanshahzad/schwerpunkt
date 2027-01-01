@@ -1,30 +1,16 @@
 """Optional campaign march rules. Only friendly columns share a road queue."""
 from math import ceil
 
-from . import campaign, travel, engine as rules
+from . import campaign, traffic, travel, engine as rules
 
 
-def validate(game, roads):
+def validate(game, roads, tiles):
     sc = game["scenario"]
     if (type(sc.get("endurance", False)) is not bool
             or (sc.get("endurance") and sc["tick_minutes"] != 30)):
         raise rules.RuleError("Endurance needs half-hour intervals.")
-    gap = sc.get("column_ticks", 0)
-    if type(gap) is not int or gap < 0:
-        raise rules.RuleError("Invalid column interval.")
-    records = game.get("traffic", [])
-    if not isinstance(records, list):
-        raise rules.RuleError("Invalid road traffic.")
-    seen = set()
-    for record in records:
-        if not isinstance(record, list) or len(record) != 4:
-            raise rules.RuleError("Invalid traffic record.")
-        side, a, b, ticks = record
-        a, b = rules.point(a), rules.point(b)
-        if (side not in rules.SIDES or frozenset((a, b)) not in roads
-                or (side, a, b) in seen or type(ticks) is not int or not 0 < ticks < gap):
-            raise rules.RuleError("Invalid road interval.")
-        seen.add((side, a, b))
+    traffic.validate(game,tiles,roads)
+    gap = sc.get("column_ticks",0)
     maximum = max(travel.costs(sc).values()) + 2 * (sc["travel"]["fatigue_minutes_per_km"] *
               sc["hex_km"] / sc["tick_minutes"] if "travel" in sc else 1)
     for unit in game["units"].values():
@@ -45,15 +31,14 @@ def validate(game, roads):
             raise rules.RuleError("Invalid column wait.")
 
 
-def edge(unit, dest, roads):
+def edge(game, unit, dest, tiles, roads):
     order = unit["order"]
-    if (not rules.regular(unit) or (order["type"] in ("attack", "probe") and len(order["path"]) == 1)
-            or frozenset((rules.pos(unit), dest)) not in roads):
+    if not rules.regular(unit) or (order["type"] in ("attack", "probe") and len(order["path"]) == 1):
         return None
-    return unit["side"], rules.pos(unit), dest
+    return traffic.lane(game["scenario"],unit["side"],rules.pos(unit),dest,tiles,roads)
 
 
-def release(game, roads, arrivals):
+def release(game, tiles, roads, arrivals):
     """Admit the longest-waiting column, then break ties by formation ID.
 
     Run before contact. Actual advances alone reserve the route for future
@@ -61,13 +46,12 @@ def release(game, roads, arrivals):
     """
     if game["scenario"].get("column_ticks", 0) < 2:
         return
-    busy = {(side, tuple(a), tuple(b)) for side, a, b, _ in game.get("traffic", [])}
-    game["traffic"] = [[side, a, b, left - 1] for side, a, b, left in game.get("traffic", []) if left > 1]
+    busy = traffic.start_interval(game,tiles,roads)
     for dest, incoming in arrivals.items():
         incoming.sort(key=lambda u: (-u["order"].get("column_wait", 0), u["id"]))
         admitted = []
         for unit in incoming:
-            key = edge(unit, dest, roads)
+            key = edge(game, unit, dest, tiles, roads)
             if key and key in busy:
                 order = unit["order"]
                 if not order.get("column_wait"):
@@ -81,13 +65,13 @@ def release(game, roads, arrivals):
         arrivals[dest] = admitted
 
 
-def moved(game, unit, dest, roads):
+def moved(game, unit, dest, tiles, roads):
     gap = game["scenario"].get("column_ticks", 0)
     if gap < 2:
         return
-    key = edge(unit, dest, roads)
+    key = edge(game, unit, dest, tiles, roads)
     if key:
-        game["traffic"].append([unit["side"], list(rules.pos(unit)), list(dest), gap - 1])
+        traffic.book(game,unit["side"],rules.pos(unit),dest,"division")
     unit["order"].pop("column_wait", None)
 
 def check_pace(game, unit, kind, forced):
