@@ -573,6 +573,11 @@ The delay is fixed when you issue the order. A continuing march pays once.
 Hold, Defend and breaking contact remain immediate. Withdrawal movement
 after disengagement still pays transmission and recovery time.
 
+**Changing direction in v7** cancels the old march as soon as you
+issue its replacement. A distant division waits in place while the
+new order travels. Run `python3 -m tests.command_trials` for the
+[dusk reversal comparison](ROADMAP.md#milestone-ii--command-and-intelligence).
+
 ### Corps planning
 
 Select one friendly corps HQ, then **Plan corps orders**. Choose a scenario

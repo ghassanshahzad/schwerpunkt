@@ -73,9 +73,25 @@ changing command timing or movement.
 
 ## Milestone II · command and intelligence
 
-Start with the same change of plan near and far from headquarters.
-Measure where a division goes while the new instruction travels, when
-it takes effect and whether the report arrives in time to intervene.
+The [dusk reversal trial](tests/command_trials.py) establishes the v7
+baseline. A division has completed two of three units of effort toward
+hex 8. An enemy column attacks along the road toward the town at 6.
+The division can continue east or turn back to defend the town.
+The HQ either followed to 7 or stayed at 0. Each row reports the
+first change of hex after dusk, measured in the side's replay.
+
+| Order | HQ | Delay | First change |
+|---|---|---:|---|
+| Continue | Either | 0 | 60 min to hex 8 |
+| Return | Near | 0 | 180 min to hex 6 |
+| Return | Far | 30 min | 210 min to hex 6 |
+| Return, longer delay fixture | Far | 90 min | 270 min to hex 6 |
+
+In the last case delivery takes longer than completing the next step.
+Under v7 the division stops immediately anyway. The next rules profile
+should let it reach hex 8 before receipt and reconsider the return route
+from the new position. Record where the message arrived and when the
+commander learned of the change. The 90-minute delay is a test setting.
 Preserve the older rules for existing saves. Test contact, a broken
 route, a second change of plan and save/load partway through delivery.
 
