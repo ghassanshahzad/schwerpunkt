@@ -255,3 +255,22 @@ The route preview includes those delays as if alerted now. Group previews
 compare the same simultaneous transport demand as normal marches. While
 waiting the real stock calculation charges rest. On arrival the formation
 begins preparing its destination on the next quiet interval.
+
+### River operations and deadlines
+
+`river_ops.banks` removes ford tiles, flood-fills passable land and
+groups one-hex crossings by the components they connect. A bridge on
+a river that can be walked around is left to ordinary pathfinding.
+`refresh_plans` records an optional private passage, including previous
+distance, friendly progress and consecutive stalled turns. Recomputing
+the same turn must not count another stall. Save validation checks the
+record. Observations never include the other commander's plan.
+
+`local_orders` allocates mobile troops after contact, mandatory
+garrisons, pursuit and recovery. `dispatches.columns` uses the public
+sequence of posts, while `river_ops.assignments` handles the remaining
+troops. Both use friendly route previews and reported bridge damage.
+A retained route is represented by a null assignment so a new command
+delay does not restart each turn. The two trial runners accept
+`--baseline-ai` to bypass the additional assignments on the same ruleset.
+The switch is for comparisons and has no effect on manual orders.

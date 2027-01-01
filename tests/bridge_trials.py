@@ -66,11 +66,12 @@ def scenario(profile=None):
 
 
 def run(case):
-    plan,variant,seed,profile = case
+    plan,variant,seed,profile,adapt = case
     g = e.new_game(scenario(profile),seed,doctrines={"blue":plan} if plan in STYLES else {})
     hist = []
     while g["phase"]!="ended":
-        blue = e.local_orders(g,"blue") if plan in STYLES else player(g,"blue","raid")
+        passage = g["plans"]["blue"].get("passage") if plan in STYLES and adapt else None
+        blue = e.local_orders(g,"blue",adapt=adapt) if plan in STYLES else player(g,"blue","raid")
         if plan=="race" and g["turn"]==1:
             for o in blue:
                 if o["unit_id"]=="F-Kle":
@@ -85,11 +86,12 @@ def run(case):
         interceptions = [ev["hex"] for f in g["replay"]["red"][1:] for ev in f["events"]
                          if "contested the crossing from its bank" in ev["message"]]
         releases = [ev["tick"] for f in g["replay"]["red"][1:] for ev in f["events"] if ev.get("reserve_release")]
-        hist.append(dict(releases=releases,interceptions=interceptions,don=g["control"].get("17,6"),west=WEST in locations,
+        moves = {o["unit_id"]:[o["type"],o.get("target"),o.get("attack_tick")] for o in blue}
+        hist.append(dict(passage=passage,orders=moves,releases=releases,interceptions=interceptions,don=g["control"].get("17,6"),west=WEST in locations,
                          east=EAST in locations,deep=any(p[1]>=12 for p in locations),
                          crossings=[p for p in (WEST,MID,(17,7),EAST,(3,10)) if p in locations],
                          positions={k:e.pos(u) for k,u in g["units"].items() if e.regular(u) and e.alive(u)}))
-    return dict(plan=plan,variant=variant,seed=seed,ruleset=g["scenario"]["ruleset"],hist=hist,trains=sum(g["deliveries"]),
+    return dict(adapt=adapt,plan=plan,variant=variant,seed=seed,ruleset=g["scenario"]["ruleset"],hist=hist,trains=sum(g["deliveries"]),
                 margin=round(g["result"]["red"]["total"]-g["result"]["blue"]["total"],1))
 
 
@@ -138,6 +140,7 @@ def main():
     parser.add_argument("--workers",type=int,default=6)
     parser.add_argument("--plans",nargs="+",choices=(*STYLES,"raid","race"),default=(*STYLES,"raid","race"))
     parser.add_argument("--ruleset")
+    parser.add_argument("--baseline-ai",action="store_true",help="Disable river adaptation for matched comparisons")
     parser.add_argument("--seeds",type=int,default=4)
     parser.add_argument("--first-seed",type=int,default=1805)
     args = parser.parse_args()
@@ -148,12 +151,12 @@ def main():
         for path in args.report:
             with open(path) as source:
                 rows.extend(json.loads(line) for line in source)
-        if len({r.get("ruleset") for r in rows}) > 1:
-            parser.error("Compare one edition at a time.")
+        if len({(r.get("ruleset"),r.get("adapt",False)) for r in rows}) != 1:
+            parser.error("Report one nonempty edition and AI mode at a time.")
         return report(rows)
     if args.bypass:
         return bypass(args.ruleset)
-    cases = [(p,v,s,args.ruleset) for s in range(args.first_seed,args.first_seed+args.seeds)
+    cases = [(p,v,s,args.ruleset,not args.baseline_ai) for s in range(args.first_seed,args.first_seed+args.seeds)
              for v in args.variants for p in args.plans]
     with ProcessPoolExecutor(args.workers,mp_context=multiprocessing.get_context("spawn")) as pool:
         for row in pool.map(run,cases):

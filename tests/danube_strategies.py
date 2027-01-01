@@ -87,7 +87,8 @@ def player(game, side, variant):
 
 
 def trial(case):
-    blue,red,seed,profile = case
+    blue,red,seed,profile = case[:4]
+    adapt = case[4] if len(case)>4 else True
     sc = json.loads((ROOT/"scenarios/danube.json").read_text(encoding="utf-8"))
     if profile:
         sc["ruleset"] = profile
@@ -96,7 +97,7 @@ def trial(case):
     history = []
     while g["phase"] != "ended":
         for side,plan in zip(e.SIDES,(blue,red)):
-            orders = e.local_orders(g,side) if plan in STYLES else player(g,side,plan)
+            orders = e.local_orders(g,side,adapt=adapt) if plan in STYLES else player(g,side,plan)
             e.submit_orders(g,side,orders)
             e.commit(g,side)
         e.resolve_turn(g)
@@ -115,7 +116,7 @@ def trial(case):
         row["raid"] = any(u["kind"]=="cavalry" and e.pos(u)==MUN and e.alive(u)
                           for f in g["replay"]["blue"][1:] for u in f["units"])
         history.append(row)
-    return dict(blue=blue,red=red,seed=seed,ruleset=sc["ruleset"],history=history,score=g["result"],
+    return dict(blue=blue,red=red,seed=seed,adapt=adapt,ruleset=sc["ruleset"],history=history,score=g["result"],
                 margin=round(g["result"]["blue"]["total"]-g["result"]["red"]["total"],1))
 
 
@@ -152,12 +153,14 @@ def main():
     parser.add_argument("--ruleset", help="Compare an earlier installed edition on the same map")
     parser.add_argument("--first-seed",type=int,default=1805)
     parser.add_argument("--workers",type=int,default=6)
+    parser.add_argument("--baseline-ai",action="store_true",help="Use the older operational order selection")
+    parser.add_argument("--austrian-ai-only",action="store_true",help="Test both French scripts against each AI defence")
     args = parser.parse_args()
     if args.report:
         with args.output.open() as source:
             rows = [json.loads(line) for line in source if line.strip()]
-        if len({row.get("ruleset") for row in rows}) != 1:
-            parser.error("Report one nonempty edition at a time.")
+        if len({(row.get("ruleset"),row.get("adapt",False)) for row in rows}) != 1:
+            parser.error("Report one nonempty edition and AI mode at a time.")
         print(*summary(rows),sep="\n")
         return
     if args.seeds < 1 or args.workers < 1:
@@ -165,7 +168,9 @@ def main():
     pairs = [("raid","defence"),("no-raid","defence"),("raid","no-cuts"),("raid","screen")]
     for style in STYLES:
         pairs.extend([("raid",style),("no-raid",style),(style,"defence"),(style,"no-cuts")])
-    cases = [(b,r,s,args.ruleset) for s in range(args.first_seed,args.first_seed+args.seeds) for b,r in pairs]
+    if args.austrian_ai_only:
+        pairs = [(b,r) for b,r in pairs if r in STYLES]
+    cases = [(b,r,s,args.ruleset,not args.baseline_ai) for s in range(args.first_seed,args.first_seed+args.seeds) for b,r in pairs]
     with args.output.open("x") as out, ProcessPoolExecutor(args.workers, mp_context=multiprocessing.get_context("spawn")) as pool:
         rows = []
         for row in pool.map(trial,cases):

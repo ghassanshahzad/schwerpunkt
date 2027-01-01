@@ -9,7 +9,7 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import breakout, bridges, campaign, endings, guards, logistics, march, operations, planning, pursuit, rally, reserves, rulesets, supply, travel
+from . import breakout, bridges, campaign, dispatches, endings, guards, logistics, march, operations, planning, pursuit, rally, reserves, river_ops, rulesets, supply, travel
 
 SIDES = ("blue", "red")
 KINDS = {"infantry", "cavalry", "army", "corps"}
@@ -1213,9 +1213,10 @@ def refresh_plans(g, doctrines=None):
             view["scenario"]["relief"] = supply.next_mission(g["scenario"]["relief"], g["turn"])
             operations.weigh_depots(view)
         plans[side] = operations.advance_plan(view, previous, style)
+        river_ops.plan_passage(g,view,plans[side],previous)
 
 
-def local_orders(g,side):
+def local_orders(g,side,*,adapt=True):
     """Plan from friendly observations and public terrain using normal orders."""
     obs = observation(g, side)
     plan = g.get("plans", {}).get(side)
@@ -1326,6 +1327,13 @@ def local_orders(g,side):
                     obstacles.add(tuple(order["target"]))
                 result.append(order)
                 mobile.remove(unit)
+    if adapt:
+        station = dispatches.columns(g,obs,plan,mobile,obstacles,claimed)
+        result.extend(o for o in station.values() if o)
+        mobile = [u for u in mobile if u["id"] not in station]
+        passage = river_ops.assignments(g,obs,plan,mobile,obstacles,claimed)
+        result.extend(o for o in passage.values() if o)
+        mobile = [u for u in mobile if u["id"] not in passage]
     minutes = obs["scenario"]["tick_minutes"]
     horizon = obs["scenario"]["turn_hours"] * 60
     for goal in goals:
@@ -1576,6 +1584,10 @@ def validate_state(g):
         for side, plan in g.get("plans", {}).items():
             if side not in SIDES or plan["doctrine"] not in operations.DOCTRINES:
                 raise RuleError("Invalid operational plan.")
+            if "passage" in plan:
+                if type(plan.get("turn")) is not int or not 1 <= plan["turn"] <= g["turn"]:
+                    raise RuleError("Invalid river operation date.")
+                river_ops.validate(plan["passage"],tiles)
             if plan["focus"] is not None:
                 if point(plan["focus"]) not in tiles or type(plan["since"]) is not int:
                     raise RuleError("Invalid operational focus.")

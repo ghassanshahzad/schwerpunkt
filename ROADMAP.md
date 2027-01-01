@@ -69,3 +69,12 @@ Command ranges, observation radii and stacking remain in map units.
 The engine assumes two armies, infantry and cavalry combat formations,
 army and corps HQs and a half-hour campaign clock. Expanding beyond these
 assumptions needs further engine work.
+
+## Cross-cutting playtests
+
+The crossing guard and standing reserve trials exercise parts of stages
+2 and 3 early. The operational opponent now tests alternate river routes
+and pressure on scheduled departures. See [the paired trials](DANUBE-TRIALS.md).
+These experiments leave the logistics acceptance tests above open. In
+particular, finite stores at a starting position do not yet model moving
+stocks to a new field depot.

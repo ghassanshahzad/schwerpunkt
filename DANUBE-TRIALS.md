@@ -1,6 +1,6 @@
 # The Turning Movement · paired playtests across rulesets
 
-Run `python3 -m tests.danube_strategies /tmp/danube.jsonl --ruleset napoleonic-v1` with a new output path.
+Run `python3 -m tests.danube_strategies /tmp/danube.jsonl --ruleset napoleonic-v1 --baseline-ai` with a new output path.
 Seeds 1805–1810, six per pairing. Orders approximate two player accounts.
 Headquarters follow the staff planner. Both sides use ordinary pace.
 The scripts reuse sightings and friendly reports. A human can change plans more freely.
@@ -58,7 +58,7 @@ physical timing in isolation, before capacity limits.
 
 ## Physical travel and transport limits · v3
 
-Run `python3 -m tests.danube_strategies /tmp/transport.jsonl --ruleset napoleonic-v3`.
+Run `python3 -m tests.danube_strategies /tmp/transport.jsonl --ruleset napoleonic-v3 --baseline-ai`.
 Pass the same file with `--report` to regenerate this table without playing again.
 The percentages use all living combat formation-hours as denominator.
 Short means still connected but receiving less than current consumption.
@@ -93,7 +93,7 @@ second geography before tuning loads, victory points or starting forces.
 Baseline with napoleonic-v3. The player confirmed the intended Donauwörth
 post is **the bridge at 17,7**. Use the line variant for that comparison.
 
-Run the 72 games with `python3 -m tests.bridge_trials --ruleset napoleonic-v3 > /tmp/bridges.jsonl`.
+Run the 72 games with `python3 -m tests.bridge_trials --ruleset napoleonic-v3 --baseline-ai > /tmp/bridges.jsonl`.
 Read the output with `python3 -m tests.bridge_trials --report /tmp/bridges.jsonl`.
 Run `python3 -m tests.bridge_trials --ruleset napoleonic-v3 --bypass` for the isolated Günzburg move.
 
@@ -126,7 +126,7 @@ win rate. Recheck against a human save before changing scenario balance.
 
 ## Guard comparison · v4
 
-Use `python3 -m tests.bridge_trials --variants line bank --ruleset napoleonic-v4`
+Use `python3 -m tests.bridge_trials --variants line bank --ruleset napoleonic-v4 --baseline-ai`
 and the same four seeds. Both openings send Ferdinand and Klenau to
 the Donauwörth **span**. Only Hohenzollern's orders change.
 
@@ -142,7 +142,7 @@ French counterplans won all four seeds apiece against either defence.
 
 ## Eastern cavalry screen · v5
 
-Use `--ruleset napoleonic-v5 --variants watch screen` with the bridge
+Use `--ruleset napoleonic-v5 --variants watch screen --baseline-ai` with the bridge
 trial. The two scripts hold the Donauwörth span and send Ferdinand to
 20,7 after Klenau prepares there. From 20,7, watch places him in reserve
 for Neuburg on approach. Screen checks for the same sightings at the
@@ -159,3 +159,37 @@ release after the first interval of a turn. Both scripted French plans
 won all eight games apiece across the two defences. In those openings
 the screen never triggered. Results combine readiness, deployment and
 route choices. They do not isolate an inherent advantage to reserves.
+
+## French river and departure planning · v5
+
+Keep terrain, scores, deployments and rules constant. Compare the two
+sets of AI orders with the same seeds, four doctrines and scripts.
+
+```sh
+python3 -m tests.bridge_trials --variants line watch screen --plans forward depth interior offensive --baseline-ai > /tmp/old.jsonl
+python3 -m tests.bridge_trials --variants line watch screen --plans forward depth interior offensive > /tmp/new.jsonl
+python3 -m tests.bridge_trials --report /tmp/old.jsonl
+python3 -m tests.bridge_trials --report /tmp/new.jsonl
+```
+
+| Seeds 1805–1808 | Austrian wins before | After | Mean Austrian lead before | After | Mean trains after |
+|---|---:|---:|---:|---:|---:|
+| line | 6/16 | 3/16 | −10.9 | −11.3 | 3.44 |
+| watch | 10/16 | 6/16 | +12.3 | −1.7 | 3.62 |
+| screen | 10/16 | 5/16 | +7.3 | −3.5 | 3.56 |
+
+Simply looking for another crossing often drew both assault divisions
+away from a departure. Keeping a pair available for the next station
+and sending horse ahead mattered. A third formation can threaten a
+likely road when spare. The new watch results split sharply by doctrine.
+Austria won 3/4 against forward and 3/4 against interior, with no wins
+against depth or offensive. Every new game saw French entry at Neuburg.
+This is a vulnerability to test with a human commander who can respond
+earlier and adapt. It does not establish that one opening always wins.
+
+For a separate check use `--variants line watch --first-seed 1820 --seeds 3`
+in place of the three variants. Against line, Austrian wins went from
+3/12 to 0/12 and mean lead from −10.5 to −16.4. Against watch, wins went
+from 6/12 to 4/12 and lead from +11.4 to −5.8. These are scripted results
+on one map. The independent river fixture also tests a mirrored approach,
+hidden defenders, a walkable flank, a contested assault and a stalled axis.

@@ -467,3 +467,19 @@ or cohesion recovery. Mobilisation takes one half-hour in the v5 trial.
 Ordinary command, route, supply, contact and stacking rules still apply.
 A response is a one-way march followed by Defend. Redeployment requires
 a fresh decision.
+
+### Attacking a river line
+
+The opponent can choose a passage when reported resistance covers a
+river with several crossings between the same banks. A column should
+keep moving through an open crossing, concentrate on a defended one and
+reconsider after two turns without progress. A spare infantry formation
+may probe a second post. Different commanders accept different levels
+of exposure to reported opposition. The planner never sees through fog.
+
+An approaching departure can be more urgent than turning a flank. The
+army opposing a moving schedule first considers a mounted raid, a pair
+within reach of the next departure and, for direct commanders with
+enough troops, a position along the likely supply approach. The estimates
+are provisional and use public geography. A different route or an escort
+can defeat the attempt. No extra movement or combat bonuses apply.

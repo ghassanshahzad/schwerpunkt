@@ -59,9 +59,14 @@ if missed. The six flags are worth 46 VP at the end. Preservation
 is worth up to 30 per army. There are no off-map exits. Corps have
 a three-hex reach, armies five. Each broken HQ link costs 90 minutes
 on new movement orders. See [the opening guide](DANUBE.md) for a
-paired playtest, assumptions and sources. The French eastern opening
-won all eight scripted trials on seeds 1805–1806. Testing an Austrian
-defence of the eastern crossings is the priority for this prototype.
+paired playtest, assumptions and sources.
+
+An army facing a defended river can now choose another crossing, send
+a pair through and probe a second post. If the advance stalls for two
+turns the commander reassesses the route. Expect the French to threaten
+later stations while another group contests the next departure. Covering
+Neuburg with Ferdinand remains useful even if Donauwörth is quiet.
+See [the trial results](DANUBE-TRIALS.md) for the orders and limitations.
 
 ## Ulm · October 1805
 
