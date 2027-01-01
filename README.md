@@ -821,3 +821,7 @@ A profile may inherit another with `extends` or supply its own defaults.
 A child replaces a whole table when it specifies one. The scenario has
 the final say. See [period data](IMPLEMENTATION.md#period-data) and
 [versioned saves](IMPLEMENTATION.md#versioned-saves) for the authoring rules.
+
+The [bridge defence trials](DANUBE-TRIALS.md#austrian-bridge-defence-after-the-introduction-of-local-stores)
+compare a garrison in Günzburg with one directly on the crossing.
+Run `python3 -m tests.bridge_trials --bypass` for the isolated movement test.

@@ -87,3 +87,39 @@ more time below half stock. Check whether the risk materialises before
 or after the decisive objectives change hands. Six seeds per pairing
 and fixed scripts cannot establish a dominant human strategy. Test a
 second geography before tuning loads, victory points or starting forces.
+
+## Austrian bridge defence after the introduction of local stores
+
+Baseline with napoleonic-v3. The player confirmed the intended Donauwörth
+post is **the bridge at 17,7**. Use the line variant for that comparison.
+
+Run the 72 games with `python3 -m tests.bridge_trials > /tmp/bridges.jsonl`.
+Read the output with `python3 -m tests.bridge_trials --report /tmp/bridges.jsonl`.
+Run `python3 -m tests.bridge_trials --bypass` for the isolated Günzburg move.
+
+Seeds 1805–1808. Hold Ulm with Kerpen and Loudon, send Gyulay to the
+Dillingen span and Gottesheim to Augsburg, then Munich on T10. Dig in at
+each post. No demolition. Ferdinand forces on T1. He becomes a reserve
+only when Klenau has four hours of preparation on the assigned post.
+He responds to visible concentrations and eastern incursions. The script
+keeps trying to take an assigned post if repelled. This can be costly.
+It cannot reproduce the player's timing or judgement.
+
+| Austrian orders | Wins vs AI | Mean Austrian lead | French entries at Günzburg bridge | At Neuburg bridge |
+|---|---:|---:|---:|---:|
+| bridge · Hohenzollern on span, contest Donauwörth town | 8/16 | −7.0 | 2/16 | 6/16 |
+| town · Hohenzollern in town, contest Donauwörth town | 6/16 | −18.5 | 16/16 | 1/16 |
+| line · defend both spans | 6/16 | −12.2 | 1/16 | 15/16 |
+
+Entries count games with a living French combat unit on the span at
+any replay interval. They include brief occupations. Deep counts games
+with such a unit reaching row 12 or beyond. The AI row aggregates four
+doctrines. The other two French plans use the earlier raid script, with
+race diverting the starting cavalry to Donauwörth on T1. Each beat all
+three Austrian scripts in all four seeds. Raid conceded Donauwörth town
+on T1 against bridge and town. The AI held it at the end of T1 in all
+48 games, which is consistent with Austria holding the span to its south.
+
+For bridge, Austria won 4/4 each against depth and offensive and 0/4
+each against forward and interior. Four seeds cannot establish a general
+win rate. Recheck against a human save before changing scenario balance.
