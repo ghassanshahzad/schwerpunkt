@@ -533,3 +533,13 @@ unseen opponent will move. The local opponent uses the same estimate,
 may decline to move a working depot and can act on a sighted opportunity
 to overrun enemy stores. Neither commander gains sight from the train.
 These decision thresholds are prototype choices.
+
+### Changing a march
+
+Under v8 a column continues spending effort and drawing supplies on
+the old route while a delayed change travels. The new order starts
+after the delivery interval. Redirecting a column can therefore cost
+a return march. The longer delay in the dusk test is a deliberate
+stress case. This first version abstracts the courier's journey as
+time per broken link. Standing orders, local posture changes and
+contact response keep the existing rules.

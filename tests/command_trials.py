@@ -21,8 +21,10 @@ def approach(forward):
     return g
 
 
-def trial(forward,reverse,delay_ticks=None):
+def trial(forward,reverse,delay_ticks=None,*,couriers=False):
     g = approach(forward)
+    if couriers:
+        g["scenario"]["couriers"] = True
     if delay_ticks is not None:
         g["scenario"]["command_delay_ticks"] = delay_ticks
     unit = g["units"]["B-D1"]
@@ -31,7 +33,7 @@ def trial(forward,reverse,delay_ticks=None):
     before = unit["q"],unit["order"]["progress"]
     if reverse:
         e.submit_orders(g,"blue",[order])
-    delay = unit["order"].get("command_wait",0)
+    delay = unit.get("courier",unit)["order"].get("command_wait",0)
     # The same threat approaches the town in all four runs.
     e.submit_orders(g,"red",[march("R-D1",6,"attack")])
     resolve(g)
@@ -47,3 +49,4 @@ if __name__=="__main__":
         for reverse in (False,True):
             print(trial(forward,reverse))
     print(trial(False,True,delay_ticks=3))
+    print(trial(False,True,delay_ticks=3,couriers=True))

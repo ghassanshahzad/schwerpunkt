@@ -573,6 +573,20 @@ The delay is fixed when you issue the order. A continuing march pays once.
 Hold, Defend and breaking contact remain immediate. Withdrawal movement
 after disengagement still pays transmission and recovery time.
 
+**Orders in transit.** On both new Ulm games, try turning a distant
+marching column back while its lead elements are about to enter a hex.
+The current route continues during transmission. The preview shows
+where the courier should catch up given clear passage. After submission,
+the selected formation shows both instructions and the time remaining.
+Replay records where the order arrived. The column rejoins the plotted
+route at its new location or returns to the original junction to follow
+your waypoints. Contact or retreat cancels the replacement.
+
+This applies to delayed changes between March, Attack, Probe and Exit
+routes. A second change replaces the message. Hold and Defend still
+take effect locally. A standing formation waits for movement orders
+as before. These are provisional rules.
+
 **Changing direction in v7** cancels the old march as soon as you
 issue its replacement. A distant division waits in place while the
 new order travels. Run `python3 -m tests.command_trials` for the
@@ -910,7 +924,7 @@ resume movement, compared with three after an orderly or forced retreat.
 
 ## Rulesets
 
-Both Ulm scenarios share [Napoleonic defaults](rulesets/napoleonic-v7.json).
+Both Ulm scenarios share [Napoleonic defaults](rulesets/napoleonic-v8.json).
 They cover turn length, endurance, rally, column spacing, cavalry road travel,
 command and control. The Turning Movement overrides HQ reach and command delay.
 The three fictional operations keep their original parameters as controls.
@@ -952,6 +966,7 @@ See [authoring local capacity](IMPLEMENTATION.md#local-capacity).
 | [napoleonic-v5](rulesets/napoleonic-v5.json) | Adds standing reserve orders |
 | [napoleonic-v6](rulesets/napoleonic-v6.json) | Adds a movable field depot for each army |
 | [napoleonic-v7](rulesets/napoleonic-v7.json) | Shares roads and crossings between divisions, wagons and routine freight |
+| [napoleonic-v8](rulesets/napoleonic-v8.json) | Keeps a column marching while a new route travels through the command chain |
 
 New games use the edition named by their map. A matching older save
 keeps its original edition. Restart the local server after changing

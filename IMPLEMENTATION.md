@@ -363,3 +363,17 @@ browser and file opponents. `local_orders` alone remains available for
 formation-only trials. Only an observed open depot without a nearby guard
 can draw a spare column away on a short raid. This assignment yields to
 urgent defence, resupply and breakout tasks.
+
+### Replacement routes
+
+With `couriers`, keep the executable order in `unit.order` and a delayed
+route change in `unit.courier`. The latter contains the origin and the
+validated order including its countdown. Process after movement and
+before combat. Check for contact before delivery. A departed unit drops
+its message. A local order clears the change. Only the issuing side sees
+the instruction and receipt. Revalidate the saved route from its origin.
+
+Preview returns `path` for resubmission and optionally `movement` for
+drawing the combined march plus `receipt` for the estimated junction.
+Recalculate from the actual counter on delivery. Reuse the normal
+route finder and the owner's bridge reports. Preserve explicit waypoints.

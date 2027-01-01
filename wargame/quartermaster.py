@@ -14,7 +14,7 @@ def projected(game, view, orders):
     for u in view["units"]:
         if not rules.alive(u) or not rules.regular(u):
             continue
-        order = changes.get(u["id"],u["order"])
+        order = changes.get(u["id"],u.get("courier",u)["order"])
         if (u["engaged"] or u.get("condition")
                 or order["type"] not in ("march","attack","probe","retreat","exit")):
             troops.append(u)
@@ -24,7 +24,8 @@ def projected(game, view, orders):
         if u["id"] in changes:
             _,order = rules.validate_order(game,view["side"],order)
         wait = max(0,u["cooldown"]-1)+order.get("command_wait",0)
-        ticks,end,*_ = rules.march.estimate(game,u,order,tiles,roads,wait)
+        start,route,_ = rules.couriers.forecast(game,u,order,tiles,roads)
+        ticks,end,*_ = rules.march.estimate(game,start,route,tiles,roads,wait)
         if order["type"]=="exit" and ticks*minutes<=horizon:
             continue
         unit = u.copy()

@@ -365,6 +365,12 @@ function renderDetail(){
       u.fatigue >= 60 ? " · Fatigue slows the next step." : ""), missing || u.fatigue >= 60 ? "delay" : "muted"));
   }
   if (u.order.command_wait) panel.append(node("div", "Awaiting orders · " + u.order.command_wait * state.scenario.tick_minutes + " min"));
+  if (u.courier) {
+    const next = u.courier.order;
+    panel.append(node("div", "Courier · " + title(next.type) + " to " + next.target.join(",") +
+      " in " + next.command_wait * state.scenario.tick_minutes + " min · " +
+      title(u.order.type) + " continues until receipt.", "delay"));
+  }
   metric(panel,"Strength",u.strength,u.max_strength);metric(panel,"Cohesion",u.cohesion);metric(panel,"Morale",u.morale);
   metric(panel, "Fatigue", u.fatigue ?? 0);
   if (u.supply != null) {
@@ -927,7 +933,7 @@ function draw(){
       }
       ctx.restore();
     }
-    const path=draftRoutes?.get(u.id)?.path ?? preview?.get(u.id)?.path ?? u.order.path;if(path.length){
+    const path=draftRoutes?.get(u.id)?.path ?? preview?.get(u.id)?.movement ?? preview?.get(u.id)?.path ?? u.order.path;if(path.length){
       ctx.beginPath();ctx.moveTo(p.x,p.y);for(const step of path){const q=locate(...step);ctx.lineTo(q.x,q.y)}ctx.strokeStyle=SIDE_COL[u.side];ctx.lineWidth=3;ctx.setLineDash(watch ? [2,5] : [7,4]);ctx.stroke();ctx.setLineDash([]);
       const target=locate(...path[path.length-1]);ctx.beginPath();ctx.arc(target.x,target.y,9,0,2*Math.PI);ctx.strokeStyle=SIDE_COL[u.side];ctx.lineWidth=2;ctx.stroke();
     }
@@ -1319,6 +1325,8 @@ async function plan(tile, plotExit = false) {
           reasons.push(u.name + " · full stack at " + step.join(",") + ". Arrival assumes it clears. Shift-click a different waypoint to detour.");
         }
         if (u.command_delay) reasons.push(u.name + " · HQ delay " + u.command_delay * tick + " min included.");
+        const receipt = preview.get(u.id).receipt;
+        if (receipt) reasons.push("Current orders continue to estimated receipt at " + receipt.join(",") + ". Contact cancels the change.");
         if (u.cooldown > 1) reasons.push(u.name + " · recovery adds " + (u.cooldown - 1) * tick + " min.");
       }
       $("constraints").textContent = reasons.join(" ");

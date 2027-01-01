@@ -88,8 +88,8 @@ first change of hex after dusk, measured in the side's replay.
 | Return, longer delay fixture | Far | 90 min | 270 min to hex 6 |
 
 In the last case delivery takes longer than completing the next step.
-Under v7 the division stops immediately anyway. The next rules profile
-should let it reach hex 8 before receipt and reconsider the return route
+Under v7 the division stops immediately anyway. The v8 profile
+lets it reach hex 8 before receipt and recalculate the return route
 from the new position. Record where the message arrived and when the
 commander learned of the change. The 90-minute delay is a test setting.
 Preserve the older rules for existing saves. Test contact, a broken

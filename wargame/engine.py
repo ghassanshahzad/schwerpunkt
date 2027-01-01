@@ -9,7 +9,7 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import breakout, bridges, campaign, depots, dispatches, endings, guards, logistics, march, operations, planning, pursuit, quartermaster, rally, reserves, river_ops, rulesets, supply, traffic, travel
+from . import breakout, bridges, campaign, couriers, depots, dispatches, endings, guards, logistics, march, operations, planning, pursuit, quartermaster, rally, reserves, river_ops, rulesets, supply, traffic, travel
 
 SIDES = ("blue", "red")
 KINDS = {"infantry", "cavalry", "army", "corps"}
@@ -280,7 +280,8 @@ def validate_order(g,side,data):
             raise RuleError("A formation in contact cannot schedule an attack.")
         tiles, roads = maps(g)
         wait = max(0, u["cooldown"] - 1) + delay
-        elapsed, *_ = march.estimate(g, u, order, tiles, roads, wait)
+        start,route,_ = couriers.forecast(g,u,order,tiles,roads)
+        elapsed, *_ = march.estimate(g, start, route, tiles, roads, wait)
         if elapsed > data["attack_tick"]:
             raise RuleError(f'{u["name"]} cannot reach the target by that time.')
         order["attack_tick"] = data["attack_tick"]
@@ -294,7 +295,8 @@ def preview_route(g, side, data):
     wait = max(0, unit["cooldown"] - 1) + order.get("command_wait", 0)
     if order["type"] == "reserve":
         wait += g["scenario"]["reserve_ticks"] + transmission_ticks(g,command_links(g,unit))
-    ticks, end, delays, forecast = march.estimate(g, unit, order, tiles, roads, wait,
+    start,route,message = couriers.forecast(g,unit,order,tiles,roads)
+    ticks, end, delays, forecast = march.estimate(g, start, route, tiles, roads, wait,
                                                  explain_pace=data.get("compare_pace",False))
     elapsed = ticks * minutes
     repairs = bridges.repairs(g, side)
@@ -303,15 +305,15 @@ def preview_route(g, side, data):
                   else g["scenario"]["bridges"]["cut_ticks"])
         elapsed = campaign.elapsed(g, effort, wait) * minutes
     if forecast and data.get("compare_pace") and not order.get("forced"):
-        faster = dict(order, forced=True)
-        time, destination, _, effects = march.estimate(g, unit, faster, tiles, roads, wait)
+        faster = dict(route, forced=True)
+        time, destination, _, effects = march.estimate(g, start, faster, tiles, roads, wait)
         forecast["forced_estimate"] = dict(minutes=time * minutes, end=destination, **effects)
     if order["type"] == "reserve":
         forecast["alerts"] = {w:reserves.alert(g,side,tuple(order["target"]),w) for w in reserves.WATCHES}
         forecast["alert"] = forecast["alerts"][order["watch"]]
         forecast["response_minutes"] = wait * minutes
     full = full_stacks(g, unit)
-    return {"path": order["path"], "minutes": elapsed, "end": end, **forecast,
+    return {"path": order["path"], "minutes": elapsed, "end": end, **forecast, **message,
             **({"repairs": delays} if delays else {}),
             "blocked": [step for step in order["path"] if tuple(step) in full]}
 
@@ -336,6 +338,8 @@ def submit_orders(g,side,orders,*, turn=None,depot=...):
         g["depots"][side]["pending"] = None if depot is None else depots.preview(g,side,depot)
     for uid, order in validated.items():
         unit = g["units"][uid]
+        if couriers.send(g,unit,order):
+            continue
         if unit["order"]["type"] == "defend":
             unit["saved_preparation"] = unit["order"]["prepared_minutes"]
         if order["type"] == "defend":
@@ -985,6 +989,8 @@ def resolve_turn(g):
                 rest_or_prepare(g, u)
                 rally.recover(g, u)
         resolve_movement(g, activities)
+        if g["scenario"].get("couriers"):
+            couriers.deliver(g)
         for unit in g["units"].values():
             order = unit["order"]
             if order.get("attack_tick") == t:
@@ -1090,7 +1096,7 @@ def observation(g,side):
     return {**battlefield(g,side), "version":VERSION, "side":side,
             "replay_turn":g["replay"][side][0]["turn"] if g.get("replay", {}).get(side) else None,
             "phase":g["phase"],"committed":dict(g["committed"]),
-            "scenario":{k:copy.deepcopy(sc[k]) for k in ("ruleset","id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end","rally","column_ticks","endurance","logistics","crossing_guard","reserve_ticks","field_depot","road_use") if k in sc},
+            "scenario":{k:copy.deepcopy(sc[k]) for k in ("ruleset","id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end","rally","column_ticks","endurance","logistics","crossing_guard","reserve_ticks","field_depot","road_use","couriers") if k in sc},
             "battles":[{k:copy.deepcopy(v) for k,v in entry.items() if k!="sides"}
                        for entry in g["events"] if side in entry["sides"] and entry["kind"] in ("combat", "battle")][-300:],
             "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],
@@ -1528,6 +1534,8 @@ def validate_state(g):
             raise RuleError("Cavalry road time must be 2 or 3 ticks.")
         endings.validate(g)
         campaign.validate(g)
+        if type(g["scenario"].get("couriers",False)) is not bool:
+            raise RuleError("Invalid courier setting.")
         breakout.validate(g, tiles)
         bridges.validate(g, tiles)
         seen=set()
@@ -1540,6 +1548,7 @@ def validate_state(g):
             o=u["order"]
             if o["type"] not in DO | {"exit","pursue","reserve"} | bridges.ORDERS or o["stance"] not in STANCES or not isinstance(o["path"],list):raise RuleError("Invalid saved order.")
             rally.validate(g,u)
+            couriers.validate(g,u,tiles,roads)
             reserves.validate(g,u)
             saved = u.get("saved_preparation", 0)
             if type(saved) not in (int, float) or not 0 <= saved <= 240:
