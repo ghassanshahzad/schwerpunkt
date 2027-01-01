@@ -93,7 +93,7 @@ def moved(game, unit, dest, roads):
 def check_pace(game, unit, kind, forced):
     if type(forced) is not bool or (forced and (
             not game["scenario"].get("endurance") or not rules.regular(unit)
-            or kind not in ("march", "attack", "probe", "withdraw", "exit"))):
+            or kind not in ("reserve", "march", "attack", "probe", "withdraw", "exit"))):
         raise rules.RuleError("A forced march requires a combat formation and a movement order.")
 
 

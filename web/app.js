@@ -55,6 +55,11 @@ function guidance() {
       (state.scenario.logistics ? "   /   Amber · limited capacity" : "") + range;
   }
   if (engaged.length) return engaged.map(u => u.name).join(", ") + " · In contact. Timed attacks require disengagement first.";
+  if (units.length === 1 && units[0].order.type === "reserve") {
+    const u = units[0];
+    return u.name + " · Reserve for " + u.order.target.join(",") + (u.reserve_alert
+      ? " · Alert now · " + u.reserve_alert : " · Waiting for reports. Hold cancels the order.");
+  }
   if (units.some(u => u.cohesion < 25)) return "Attack allowed. Cohesion below 25 after losses forces retreat. Hold to recover outside combat.";
   if (units.length > 1) return units.length + " selected · A shared attack time works from one hex. Flanking needs different approaches.";
   return "Ctrl-click to group · Shift-click a waypoint · Right-click the destination";
@@ -77,6 +82,7 @@ function issueGroup(orders) {
   return mutate("/api/import", {packet}, "Orders issued to " + orders.length + " formation(s).");
 }
 const meanings = {
+  reserve: "Wait here. When alerted, march to the chosen post and defend. The march continues if the enemy withdraws.",
   exit: "Leave the map permanently after clearing the exit road. Only surviving strength scores. Choose March to stay on the road.",
   march: "Follow the route. Fight if intercepted.",
   attack: "Gain 12% combat power. Choose a shared arrival time or attack as soon as ready.",
@@ -206,7 +212,7 @@ function bridgeActions(panel, unit) {
   if (!config || !state.crossings) return;
   const order = unit.order;
   const task = ["demolish", "repair"].includes(order.type);
-  const next = task ? order.target : order.path[0];
+  const next = task ? order.target : order.type === "reserve" ? null : order.path[0];
   const site = next && state.crossings.find(b => key(b.q,b.r) === next.join(","));
   if (site && (site.remaining || task)) {
     let status = bridgeStatus(site);
@@ -367,6 +373,13 @@ function renderDetail(){
     }
   }
   const o=u.order;
+  if (o.type === "reserve") {
+    const text = u.engaged ? "Pinned" : u.reserve_alert ? "Alert · " + u.reserve_alert : "Standing by";
+    const minutes = (state.scenario.reserve_ticks + u.command_delay) * state.scenario.tick_minutes;
+    panel.append(node("div", text + " · " + (o.watch === "approach" ? "within one hex" : "at post") +
+      " · " + minutes + " min to move out at current HQ range", u.reserve_alert ? "delay" : "muted"));
+  }
+  if (o.relieving) panel.append(node("div", "Reserve released · defend on arrival", "estimate"));
   if (o.type === "defend") {
     panel.append(node("div", "Prepared defence +" + o.prepared_minutes / 12 + "% of 20%"));
   }
@@ -390,6 +403,11 @@ function renderDetail(){
   const includesHQ = formations().some(v => v.kind === "army" || v.kind === "corps");
   const broken = formations().filter(v => v.condition);
   for (const el of $("order-type").options) {
+    if (el.value === "reserve") {
+      el.hidden = !state.scenario.reserve_ticks;
+      el.disabled = el.hidden || includesHQ || !!broken.length || formations().some(v => v.engaged || v.cooldown);
+      continue;
+    }
     el.disabled = (includesHQ && ["attack","probe","defend"].includes(el.value)) ||
       broken.some(v => el.value !== "hold" && !(el.value === "withdraw" && v.condition === "disordered"));
   }
@@ -885,8 +903,24 @@ function draw(){
       }
       ctx.restore();
     }
+    const watch = preview?.get(u.id)?.watch || (!preview && !draftRoutes && u.order.watch);
+    if (watch) {
+      const [q,r] = preview?.get(u.id)?.post || u.order.target;
+      const zone = watch === "approach" ? [[0,0],[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]] : [[0,0]];
+      ctx.save();
+      ctx.strokeStyle = "#344e68";
+      for (const [a,b] of zone) {
+        if (!tiles.has(key(q+a,r+b))) continue;
+        const point = locate(q+a,r+b);
+        hexPath(point.x,point.y,S-3);
+        ctx.lineWidth = a || b ? 1.5 : 3;
+        ctx.setLineDash(a || b ? [4,3] : []);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     const path=draftRoutes?.get(u.id)?.path ?? preview?.get(u.id)?.path ?? u.order.path;if(path.length){
-      ctx.beginPath();ctx.moveTo(p.x,p.y);for(const step of path){const q=locate(...step);ctx.lineTo(q.x,q.y)}ctx.strokeStyle=SIDE_COL[u.side];ctx.lineWidth=3;ctx.setLineDash([7,4]);ctx.stroke();ctx.setLineDash([]);
+      ctx.beginPath();ctx.moveTo(p.x,p.y);for(const step of path){const q=locate(...step);ctx.lineTo(q.x,q.y)}ctx.strokeStyle=SIDE_COL[u.side];ctx.lineWidth=3;ctx.setLineDash(watch ? [2,5] : [7,4]);ctx.stroke();ctx.setLineDash([]);
       const target=locate(...path[path.length-1]);ctx.beginPath();ctx.arc(target.x,target.y,9,0,2*Math.PI);ctx.strokeStyle=SIDE_COL[u.side];ctx.lineWidth=2;ctx.stroke();
     }
   }
@@ -1102,10 +1136,6 @@ menu.onclose = () => {
   renderDetail();
   draw();
 };
-$("intent").onchange = () => {
-  $("timing").hidden = $("intent").value !== "attack";
-  $("meaning").textContent = meanings[$("intent").value];
-};
 function columnWarning(routes) {
   const gap = state.scenario.column_ticks;
   if (!gap) return "";
@@ -1113,6 +1143,7 @@ function columnWarning(routes) {
   const used = new Map();
   for (const u of state.units) {
     if (!u.strength || ["army","corps"].includes(u.kind)) continue;
+    if (!routes.has(u.id) && u.order.type === "reserve") continue;
     const path = routes.get(u.id)?.path || u.order.path;
     let last = [u.q, u.r];
     for (const next of path) {
@@ -1151,35 +1182,68 @@ async function plan(tile, plotExit = false) {
     if (alreadyThere.length && !canExit) {
       throw Error(alreadyThere.map(u => u.name).join(", ") + " already at destination. Remove from group or choose another hex.");
     }
-    const normal = await json("/api/preview-group", {
+    const canReserve = !alreadyThere.length && state.scenario.reserve_ticks &&
+      units.every(u => !u.condition && !u.engaged && !u.cooldown && !["army","corps"].includes(u.kind));
+    const request = reserve => json("/api/preview-group", {
       side: state.side, orders: units.map(u => ({
-        unit_id: u.id, type: alreadyThere.includes(u) ? "exit" : u.condition ? "withdraw" : "march",
+        unit_id: u.id, type: reserve ? "reserve" : alreadyThere.includes(u) ? "exit" : u.condition ? "withdraw" : "march",
         target, via: alreadyThere.includes(u) ? undefined : via || undefined
       }))
     });
+    const [movement, response] = await Promise.all([request(false),canReserve ? request(true) : null]);
     if (state !== current || waypoint !== via || !canEdit() || selection !== [...group].join() || menu.open) return;
     const pace = $("march-pace");
-    $("pace-choice").hidden = !normal.some(r => r.forced_estimate) || units.some(u => ["army","corps"].includes(u.kind));
+    $("pace-choice").hidden = !movement.some(r => r.forced_estimate) || units.some(u => ["army","corps"].includes(u.kind));
     pace.value = "ordinary";
-    function renderPlan(intentChoice) {
+    const intent = $("intent");
+    intent.replaceChildren();
+    for (const option of $("order-type").options) {
+      if (!alreadyThere.length && !option.disabled && !["hold","defend"].includes(option.value)) intent.add(new Option(option.text, option.value));
+    }
+    if (canExit) intent.add(new Option("Exit map", "exit"));
+    intent.value = plotExit || alreadyThere.length ? "exit" : units.some(u=>u.condition) ? "withdraw" : stationary() ? "march" : $("order-type").value;
+    const watch = $("watch");
+    watch.value = unit.order.watch || "contact";
+    function renderPlan() {
+      const reserve = intent.value === "reserve";
+      const normal = reserve ? response : movement;
+      $("timing").hidden = intent.value !== "attack";
+      $("reserve-choice").hidden = !reserve;
+      $("meaning").textContent = meanings[intent.value];
       const forced = pace.value === "forced";
       const routes = forced ? normal.map(r => ({...r, ...r.forced_estimate})) : normal;
-      preview = new Map(units.map((u, i) => [u.id, routes[i]]));
+      preview = new Map(units.map((u, i) => [u.id, reserve ? {...routes[i], watch:watch.value, post:target} : routes[i]]));
       $("destination").textContent = units.length + " formation(s) → " + (exitRoad ? exitRoad.name + " " : "") + target.join(",");
-      $("estimate").replaceChildren(node("div", "Earliest arrival · clear passage"));
+      $("estimate").replaceChildren(node("div", reserve ? "If alerted now · clear passage" : "Earliest arrival · clear passage"));
+      if (reserve) {
+        const alert = normal[0].alerts[watch.value];
+        if (!visible.has(key(...target))) {
+          $("estimate").append(node("p","Post out of sight. The reserve needs a report to respond. Consider sending a screen.", "delay"));
+        }
+        const minutes = state.scenario.reserve_ticks * state.scenario.tick_minutes;
+        $("estimate").append(node("p", (alert ? "Alert now · " + alert + ". " : "No trigger reported. ") +
+          "Friendly combat or enemy at post" + (watch.value === "approach" ? ", including enemy sightings one hex away" : "") +
+          ". Includes " + minutes + " min mobilisation and current HQ delays. Later alerts may shift travel into darkness.", alert ? "delay" : "muted"));
+      }
       if (state.clock?.night) $("estimate").append(node("p","Night · Half pace and shorter sight. Estimate includes dawn.", "delay"));
       if (!$("pace-choice").hidden) $("estimate").append(node("p", forced
-        ? "Faster overland. Double fatigue and 1% straggling per hour. Stragglers miss combat and stay behind on exit."
+        ? "Double fatigue and 1% straggling per hour. Stragglers miss combat and stay behind on exit."
         : "Pace slows at 60 and 85 fatigue. From 60, 1% straggle each hour. Hold in supply to regroup.", forced ? "delay" : "muted"));
       if (state.rules.control_delay_ticks) {
         const minutes = state.rules.control_delay_ticks * state.scenario.tick_minutes;
         $("estimate").append(node("p", "Moving between two hexes controlled by the same enemy division adds " + minutes + " min. Withdraw is exempt.", "muted"));
       }
-      for (const u of units) {
+      for (const [i,u] of units.entries()) {
         const route = preview.get(u.id);
         const eta = u.engaged ? "in contact" : route.minutes / 60 + " h · turn end " + route.end.join(",");
         const effort = route.fatigue == null || u.engaged ? "" : " · fatigue " + Math.round(route.fatigue) + " · " + route.straggling + "% behind";
         $("estimate").append(node("div", u.name + " · " + eta + effort));
+        if (!u.engaged && forced && normal[i].forced_estimate) {
+          const saved = normal[i].minutes - route.minutes;
+          const message = saved > 0 ? saved + " min saved" : saved < 0
+            ? "Slower by " + -saved + " min" : "No earlier arrival";
+          $("estimate").append(node("div", message + " compared with ordinary pace.", saved > 0 ? "muted" : "delay"));
+        }
       }
       supplyOutlook(units, routes, forced);
       const timing = $("attack-time");
@@ -1207,7 +1271,7 @@ async function plan(tile, plotExit = false) {
       for (const u of units) {
         if (["army","corps"].includes(u.kind)) reasons.push(u.name + " is an HQ. Remove it to attack.");
         else if (u.engaged) reasons.push(u.name + " must break contact before scheduling an attack.");
-        else if (preview.get(u.id).minutes > last * tick) reasons.push(u.name + " cannot arrive this turn. As ready continues next turn.");
+        else if (!reserve && preview.get(u.id).minutes > last * tick) reasons.push(u.name + " cannot arrive this turn. As ready continues next turn.");
         for (const site of preview.get(u.id).repairs || []) {
           const action = ["army","corps"].includes(u.kind) ? "HQ must wait for troops to repair" : "Estimate includes reported repairs at";
           reasons.push(u.name + " · " + action + " " + site.join(",") + ".");
@@ -1219,15 +1283,6 @@ async function plan(tile, plotExit = false) {
         if (u.cooldown > 1) reasons.push(u.name + " · recovery adds " + (u.cooldown - 1) * tick + " min.");
       }
       $("constraints").textContent = reasons.join(" ");
-      const intent = $("intent");
-      intent.replaceChildren();
-      for (const option of $("order-type").options) {
-        if (!alreadyThere.length && !option.disabled && !["hold","defend"].includes(option.value)) intent.add(new Option(option.text, option.value));
-      }
-      if (canExit) intent.add(new Option("Exit map", "exit"));
-      intent.value = plotExit || alreadyThere.length ? "exit" : units.some(u=>u.condition) ? "withdraw" : stationary() ? "march" : $("order-type").value;
-      if (intentChoice) intent.value = intentChoice;
-      intent.onchange();
       $("stances").replaceChildren();
       for (const stance of state.rules.stances) {
         const button = node("button", title(stance));
@@ -1236,6 +1291,7 @@ async function plan(tile, plotExit = false) {
           menu.close();
           issueGroup(units.map(u => {
             const order = {unit_id: u.id, type: intent.value, target, stance, path: preview.get(u.id).path};
+            if (reserve) order.watch = watch.value;
             if (forced && order.path.length) order.forced = true;
             if (intent.value === "attack" && timing.value) order.attack_tick = Number(timing.value);
             return order;
@@ -1243,14 +1299,14 @@ async function plan(tile, plotExit = false) {
         };
         $("stances").append(button);
       }
-      $("approaches").hidden = forced || !!alreadyThere.length || units.length !== 2 || units.some(u => !regular(u) || u.engaged || u.condition);
+      $("approaches").hidden = reserve || forced || !!alreadyThere.length || units.length !== 2 || units.some(u => !regular(u) || u.engaged || u.condition);
       $("approaches").onclick = () => {
         menu.close();
         openDraft({target, units:units.map(u => u.id)});
       };
       const relief = $("relief");
       relief.replaceChildren();
-      if (!forced && units.length === 1 && regular(unit) && !unit.engaged && !via &&
+      if (!reserve && !forced && units.length === 1 && regular(unit) && !unit.engaged && !via &&
           routes[0].path.length === 1 && present) {
         const partners = state.units.filter(u => regular(u) && u.q === tile.q && u.r === tile.r &&
           !u.engaged && ["hold","defend"].includes(u.order.type));
@@ -1273,7 +1329,7 @@ async function plan(tile, plotExit = false) {
       }
       draw();
     }
-    pace.onchange = () => renderPlan($("intent").value);
+    intent.onchange = watch.onchange = pace.onchange = renderPlan;
     renderPlan();
     menu.showModal();
   } catch (error) {
@@ -1685,7 +1741,7 @@ function journalEntries(frames, index) {
   }
   for (const event of frame.events) {
     let summary = event.message;
-    let highlight = ["intelligence", "combat", "supply"].includes(event.kind);
+    let highlight = !!event.reserve_release || ["intelligence", "combat", "supply"].includes(event.kind);
     let kind = event.kind;
     if (kind === "battle") {
       const prior = previous.events.find(e => e.kind === "battle" && e.engagement === event.engagement);

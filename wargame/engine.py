@@ -9,7 +9,7 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import breakout, bridges, campaign, endings, guards, logistics, march, operations, planning, pursuit, rally, rulesets, supply, travel
+from . import breakout, bridges, campaign, endings, guards, logistics, march, operations, planning, pursuit, rally, reserves, rulesets, supply, travel
 
 SIDES = ("blue", "red")
 KINDS = {"infantry", "cavalry", "army", "corps"}
@@ -215,12 +215,16 @@ def validate_order(g,side,data):
         raise RuleError(f"Unavailable friendly unit: {uid!r}")
     typ=data.get("type")
     stance=data.get("stance","balanced")
-    if not isinstance(typ,str) or typ not in DO | {"exit","pursue"} | bridges.ORDERS:
+    if not isinstance(typ,str) or typ not in DO | {"exit","pursue","reserve"} | bridges.ORDERS:
         raise RuleError("Unknown order type.")
     if not isinstance(stance,str) or stance not in STANCES:
         raise RuleError("Unknown stance.")
     if not regular(u) and typ in {"attack","probe","defend"}:
         raise RuleError("HQs cannot attack, probe or prepare defences.")
+    if typ == "reserve":
+        reserves.check(g,u,data)
+    elif "watch" in data:
+        raise RuleError("Only reserves watch a post.")
     check_attack_time(g, data)
     rally.check_order(g,u,typ)
     march.check_pace(g, u, typ, data.get("forced", False))
@@ -264,6 +268,9 @@ def validate_order(g,side,data):
     order = {"type":typ,"stance":stance,"target":list(dest),"path":path,"progress":0}
     if data.get("forced"):
         order["forced"] = True
+    if typ == "reserve":
+        order["watch"] = data.get("watch","contact")
+        return uid, order
     delay = transmission_ticks(g, command_links(g, u))
     if delay:
         order["command_wait"] = delay
@@ -284,6 +291,8 @@ def preview_route(g, side, data):
     tiles, roads = maps(g)
     minutes = g["scenario"]["tick_minutes"]
     wait = max(0, unit["cooldown"] - 1) + order.get("command_wait", 0)
+    if order["type"] == "reserve":
+        wait += g["scenario"]["reserve_ticks"] + transmission_ticks(g,command_links(g,unit))
     ticks, end, delays, forecast = march.estimate(g, unit, order, tiles, roads, wait)
     elapsed = ticks * minutes
     repairs = bridges.repairs(g, side)
@@ -295,6 +304,10 @@ def preview_route(g, side, data):
         faster = dict(order, forced=True)
         time, destination, _, effects = march.estimate(g, unit, faster, tiles, roads, wait)
         forecast["forced_estimate"] = dict(minutes=time * minutes, end=destination, **effects)
+    if order["type"] == "reserve":
+        forecast["alerts"] = {w:reserves.alert(g,side,tuple(order["target"]),w) for w in reserves.WATCHES}
+        forecast["alert"] = forecast["alerts"][order["watch"]]
+        forecast["response_minutes"] = wait * minutes
     full = full_stacks(g, unit)
     return {"path": order["path"], "minutes": elapsed, "end": end, **forecast,
             **({"repairs": delays} if delays else {}),
@@ -505,6 +518,8 @@ def resolve_movement(g, activities=None):
     for uid in sorted(g["units"]):
         u=g["units"][uid];o=u["order"]
         if not alive(u) or engagement_of(g,uid) or u["cooldown"]:continue
+        if o["type"] == "reserve":
+            continue
         if o.get("command_wait"):
             o["command_wait"] -= 1
             if not o["command_wait"]:
@@ -604,6 +619,9 @@ def resolve_movement(g, activities=None):
                     leaving.append(u)
                 else:
                     event(g, [u["side"]], f'{u["name"]} reached the exit road.', "orders", t)
+            elif not o["path"] and o.get("relieving"):
+                u["order"] = dict(hold(),type="defend",stance=o["stance"],prepared_minutes=0)
+                event(g,[u["side"]],f'{u["name"]} reached its reserve post and began defending.',"orders",t)
             elif not o["path"]:
                 u["order"]=hold()
                 event(g,[u["side"]],f'{u["name"]} reached its destination.',"orders",t)
@@ -627,6 +645,8 @@ def rest_or_prepare(g, unit):
         march.recover(unit)
         unit["cohesion"] = min(100, round(unit["cohesion"] + .55 * recovery, 2))
         unit["morale"] = min(100, round(unit["morale"] + .12 * recovery, 2))
+    elif order["type"] == "reserve":
+        change_fatigue(g,unit,-.5 * recovery)
     elif order["type"] == "defend":
         change_fatigue(g, unit, -.5 * recovery)
         if order["prepared_minutes"] < 240:
@@ -948,6 +968,8 @@ def resolve_turn(g):
     for t in range(1,ticks+1):
         g["tick"]=t
         activities = {}
+        if "reserve_ticks" in g["scenario"]:
+            reserves.release(g)
         for u in g["units"].values():
             if not alive(u):continue
             if u["cooldown"]:u["cooldown"]-=1
@@ -1008,8 +1030,9 @@ def battlefield(g,side,network=None):
         detail["command_delay"] = transmission_ticks(g, links)
         e=engagement_of(g,u["id"])
         detail.update(guards.report(g,u,tiles,e))
+        detail.update(reserves.report(g,u))
         detail["engaged"]=bool(e);detail["engagement_hex"]=e["hex"][:] if e else None
-        if u["order"]["path"]:
+        if u["order"]["path"] and u["order"]["type"] != "reserve":
             order = u["order"]
             target = tuple(order["path"][0])
             cost = edge_cost(tiles, roads, pos(u), target, road_ticks(g, u))
@@ -1058,7 +1081,7 @@ def observation(g,side):
     return {**battlefield(g,side), "version":VERSION, "side":side,
             "replay_turn":g["replay"][side][0]["turn"] if g.get("replay", {}).get(side) else None,
             "phase":g["phase"],"committed":dict(g["committed"]),
-            "scenario":{k:copy.deepcopy(sc[k]) for k in ("ruleset","id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end","rally","column_ticks","endurance","logistics","crossing_guard") if k in sc},
+            "scenario":{k:copy.deepcopy(sc[k]) for k in ("ruleset","id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end","rally","column_ticks","endurance","logistics","crossing_guard","reserve_ticks") if k in sc},
             "battles":[{k:copy.deepcopy(v) for k,v in entry.items() if k!="sides"}
                        for entry in g["events"] if side in entry["sides"] and entry["kind"] in ("combat", "battle")][-300:],
             "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],
@@ -1073,7 +1096,8 @@ def observation(g,side):
                      **({"rally":"Disordered troops may Hold or Withdraw. Routed and shattered troops must Hold. Shattered troops need support. Free cavalry can use pursue beside a fight."} if rally.enabled(g) else {}),
                      **({"bridges":"Adjacent infantry may demolish or repair, targeting the bridge without moving. Marching combat formations repair on approach. Only reported damage enters estimates."} if "bridges" in sc else {}),
                      **({"exit":"Target an exit with a combat formation out of contact. Replacing its order resets passage. Successful departure is permanent."} if breakout.available(sc, side) else {}),
-                     "order_types":sorted(DO | ({"pursue"} if rally.enabled(g) else set()) | ({"exit"} if breakout.available(sc, side) else set()) | (bridges.ORDERS if "bridges" in sc else set())),"stances":sorted(STANCES),"terrain_travel_ticks":{k:v for k,v in costs.items() if k in COST},
+                     **({"reserve":"Watch target until friendly contact or enemy there. watch=approach includes adjacent reported enemies. On release march to target and defend."} if "reserve_ticks" in sc else {}),
+                     "order_types":sorted(DO | ({"reserve"} if "reserve_ticks" in sc else set()) | ({"pursue"} if rally.enabled(g) else set()) | ({"exit"} if breakout.available(sc, side) else set()) | (bridges.ORDERS if "bridges" in sc else set())),"stances":sorted(STANCES),"terrain_travel_ticks":{k:v for k,v in costs.items() if k in COST},
                      **({"supply_range_km":supply.road_range_km(g)} if "supply" in sc and "hex_km" in sc else {}),
                      "road_ticks":costs["road"],"mounted_ticks":costs["mounted"],"stack_limit_divisions":STACK_LIMIT,
                      "path":"Optional adjacent hex list ending at target; omitted = pathfinding. Hold and Defend have no target. Defend builds up to +20% over four hours. Hold recovers fatigue faster. Omitted units retain their existing orders."}}
@@ -1428,6 +1452,9 @@ def validate_state(g):
         if g["version"]!=VERSION or g["phase"] not in ("planning","resolving","ended"):raise RuleError("Unsupported save.")
         if not isinstance(g["turn"],int) or g["turn"]<1:raise RuleError("Invalid turn.")
         if set(g["committed"])!=set(SIDES) or any(type(v) is not bool for v in g["committed"].values()):raise RuleError("Invalid commit state.")
+        response = g["scenario"].get("reserve_ticks",1)
+        if type(response) is not int or response < 1:
+            raise RuleError("Reserve mobilisation requires a positive number of ticks.")
         guards.validate(g["scenario"])
         travel.validate(g["scenario"])
         logistics.validate(g["scenario"])
@@ -1474,8 +1501,9 @@ def validate_state(g):
                 if not isinstance(u[field],(int,float)) or not 0<=u[field]<=10000:raise RuleError("Invalid unit metric.")
             if u["strength"]>u["max_strength"] or any(u[k]>100 for k in ("cohesion","morale","experience")):raise RuleError("Invalid unit bounds.")
             o=u["order"]
-            if o["type"] not in DO | {"exit","pursue"} | bridges.ORDERS or o["stance"] not in STANCES or not isinstance(o["path"],list):raise RuleError("Invalid saved order.")
+            if o["type"] not in DO | {"exit","pursue","reserve"} | bridges.ORDERS or o["stance"] not in STANCES or not isinstance(o["path"],list):raise RuleError("Invalid saved order.")
             rally.validate(g,u)
+            reserves.validate(g,u)
             saved = u.get("saved_preparation", 0)
             if type(saved) not in (int, float) or not 0 <= saved <= 240:
                 raise RuleError("Invalid saved preparation.")

@@ -63,7 +63,7 @@ def expected_activity(unit):
     if unit.get("engaged"):
         return "battle"
     order = unit["order"]
-    if order["path"]:
+    if order["path"] and order["type"] != "reserve":
         return "forced" if order.get("forced") else "march"
     if (order["type"] in ("repair","demolish")
             or (order["type"] == "defend" and order["prepared_minutes"] < 240)):

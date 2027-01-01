@@ -139,3 +139,23 @@ In the isolated bypass test the column now meets resistance at hour 3
 in both defended cases. Previously it skirted the town in 8 hours.
 A guard can delay passage but can still be defeated. Both scripted
 French counterplans won all four seeds apiece against either defence.
+
+## Eastern cavalry screen · v5
+
+Use `--ruleset napoleonic-v5 --variants watch screen` with the bridge
+trial. The two scripts hold the Donauwörth span and send Ferdinand to
+20,7 after Klenau prepares there. From 20,7, watch places him in reserve
+for Neuburg on approach. Screen checks for the same sightings at the
+next planning boundary and sends an ordinary attack order. The response
+also differs on arrival, as the reserve begins defending automatically.
+
+| Austrian plan | Austrian wins vs AI | Mean Austrian lead | Mean trains | French units reached row 12 |
+|---|---:|---:|---:|---:|
+| watch | 10/16 | +12.3 | 4.31 | 12/16 |
+| screen | 10/16 | +7.3 | 4.25 | 14/16 |
+
+All 16 watch games against AI saw at least one release. Seven saw a
+release after the first interval of a turn. Both scripted French plans
+won all eight games apiece across the two defences. In those openings
+the screen never triggered. Results combine readiness, deployment and
+route choices. They do not isolate an inherent advantage to reserves.

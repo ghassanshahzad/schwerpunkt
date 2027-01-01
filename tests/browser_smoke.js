@@ -195,6 +195,25 @@
     assert(ledger().querySelectorAll(".depot-line button").length === 3, "three depot deadlines");
     ledger().querySelectorAll(".depot-line button")[2].click();
     fitMap();
+    selectUnit("A-Fer");
+    await plan(tiles.get("17,7"));
+    assert(getComputedStyle($("reserve-choice")).display === "none", "march hides reserve triggers");
+    $("march-pace").value="forced";
+    $("march-pace").onchange();
+    assert($("estimate").innerText.includes("No earlier arrival"),"forcing cannot speed up Ferdinand here");
+    $("march-pace").value="ordinary";
+    $("march-pace").onchange();
+    const beforeReserve = preview.get("A-Fer").minutes;
+    $("intent").value = "reserve";
+    $("intent").onchange();
+    assert(!$("reserve-choice").hidden && $("timing").hidden, "reserve triggers");
+    assert(preview.get("A-Fer").minutes === beforeReserve + 30, "count mobilisation once");
+    $("watch").value = "approach";
+    $("watch").onchange();
+    assert(preview.get("A-Fer").watch === "approach", "reserve radius preview");
+    $("stances").querySelector("button").click();
+    for(let i=0;i<100 && busy;i++) await new Promise(r=>setTimeout(r,25));
+    assert(selectedUnit().order.watch === "approach" && $("unit-detail").innerText.includes("Standing by"),"reserve issued");
     selectUnit("A-Gyu");
     assert($("guard-info").innerText.includes("Günzburg"), "guard names the nearby crossing");
     await issueGroup([{unit_id:"A-Gyu",type:"defend"}]);
@@ -231,6 +250,8 @@
     assert($("unit-detail").innerText.includes("Last interval"), "actual freight receipt");
     selectUnit("A-Gyu");
     assert($("guard-info").innerText.includes("Ready"), "prepared garrison covers the ford");
+    selectUnit("A-Fer");
+    assert(selectedUnit().order.type === "reserve" && selectedUnit().q === 14, "reserve stays put");
     stats.depots = state.deliveries;
     await fetch("/check/"+encodeURIComponent("PASS "+JSON.stringify(stats)));
   }catch(e){await fetch("/check/"+encodeURIComponent("FAIL "+e.message+" "+e.stack))}

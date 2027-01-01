@@ -73,8 +73,8 @@ dialog label {display:flex;align-items:center;justify-content:space-between}
   .topbar,footer {flex:none}
   .map-toolbar,.legend {flex-wrap:wrap}
 }
-#timing[hidden], #pace-choice[hidden] {display:none}
-#timing {margin-top:8px}
+#timing[hidden], #pace-choice[hidden], #reserve-choice[hidden] {display:none}
+#timing, #reserve-choice {margin-top:8px}
 #dispatch {width:min(760px,95vw);margin:auto;max-height:85dvh;overflow:auto}
 #dispatch form {float:right}
 #dispatch h2,#dispatch h3 {margin:8px 0;color:var(--accent)}

@@ -334,6 +334,40 @@ and restores cohesion and morale. Defend removes 0.5 fatigue. Active travel
 adds 1 fatigue and fighting adds 3. Every 10 fatigue reduces combat power
 by 3%. Inspect a counter or open the battle report to see the effects.
 
+## Committing a reserve
+
+In either new Ulm game, select a free combat formation, right-click the post
+it should reinforce and choose **Reserve**. Ctrl-click to assign several
+formations. Choose a trigger, pace and stance. You can use a waypoint.
+
+* **Contact at post** reacts to friendly combat there, a garrison under
+  attack, or an enemy combat formation sighted on the post.
+* **Enemy within one hex** also reacts to current enemy sightings around it.
+  The highlighted perimeter shows this wider watch. A feint can draw the
+  reserve away. Sight of an HQ or fleeing troops cannot trigger a response.
+
+The reserve waits at its original hex and recovers fatigue slowly. It does
+not dig in. An alert commits it to a march along your plotted route. Allow
+30 minutes to mobilise plus HQ delay at release. The preview assumes an
+immediate alert. If your intended post is out of sight consider sending
+a screen. The reserve has no special ability to detect the enemy.
+
+A formation in contact must break free before responding. After release
+the order persists even if the enemy retires. Arrival switches the unit to
+Defend. Replacing the order, including with Hold, cancels the assignment.
+Look for release notices among journal highlights.
+
+For example, with Klenau guarding the Donauwörth span, move Ferdinand
+to 20,7 to screen the approach to Neuburg. On the next planning boundary
+you can issue the following order.
+
+```json
+{"unit_id":"A-Fer","type":"reserve","target":[22,6],"watch":"approach"}
+```
+
+Omit `watch` for the narrower `contact` trigger. The usual `via`, `path`,
+`stance` and `forced` options apply. Attack timing is unavailable.
+
 ## Reading enemy strength
 
 **Enemy contacts** in Operations lists each sighting with a contact number,
@@ -783,7 +817,7 @@ resume movement, compared with three after an orderly or forced retreat.
 
 ## Rulesets
 
-Both Ulm scenarios share [Napoleonic defaults](rulesets/napoleonic-v4.json).
+Both Ulm scenarios share [Napoleonic defaults](rulesets/napoleonic-v5.json).
 They cover turn length, endurance, rally, column spacing, cavalry road travel,
 command and control. The Turning Movement overrides HQ reach and command delay.
 The three fictional operations keep their original parameters as controls.
@@ -822,6 +856,7 @@ See [authoring local capacity](IMPLEMENTATION.md#local-capacity).
 | [napoleonic-v2](rulesets/napoleonic-v2.json) | Adds physical movement rates |
 | [napoleonic-v3](rulesets/napoleonic-v3.json) | Adds shared transport and activity-based consumption |
 | [napoleonic-v4](rulesets/napoleonic-v4.json) | Adds crossing guards |
+| [napoleonic-v5](rulesets/napoleonic-v5.json) | Adds standing reserve orders |
 
 New games use the edition named by their map. A matching older save
 keeps its original edition. Restart the local server after changing

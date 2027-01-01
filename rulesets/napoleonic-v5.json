@@ -1,0 +1,4 @@
+{
+  "extends": "napoleonic-v4",
+  "reserve_ticks": 1
+}

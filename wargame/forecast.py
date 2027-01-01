@@ -8,7 +8,7 @@ def group(game, side, orders):
     routes = []
     selected = {}
     for order in orders:
-        if not isinstance(order,dict) or order.get("type") not in ("march","attack","probe","withdraw","exit"):
+        if not isinstance(order,dict) or order.get("type") not in ("reserve","march","attack","probe","withdraw","exit"):
             raise rules.RuleError("Choose movement orders to compare.")
         route = rules.preview_route(game,side,dict(order,compare_pace=True,forced=False))
         uid = order["unit_id"]

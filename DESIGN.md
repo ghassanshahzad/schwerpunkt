@@ -455,3 +455,15 @@ benefits away from home. A direct attack on its own hex takes priority.
 An occupied crossing must be defended by its occupants. This preserves
 a choice between guarding a town, occupying a crossing and pinning the
 bank guard before the columns attempt passage.
+
+### Standing reserve orders
+
+A commander can commit a formation in advance to reinforce one post.
+The wider observation trigger trades earlier movement for exposure to
+feints. Either trigger requires an actual report. No reserve observes
+through fog or reads enemy orders. A pinned reserve cannot respond.
+Alert troops recover fatigue at the Defend rate, without preparation
+or cohesion recovery. Mobilisation takes one half-hour in the v5 trial.
+Ordinary command, route, supply, contact and stacking rules still apply.
+A response is a one-way march followed by Defend. Redeployment requires
+a fresh decision.

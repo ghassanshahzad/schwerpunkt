@@ -17,7 +17,7 @@ def defence(g, variant):
     t = view["turn"]
     goals = {"Lou":ULM,"Ker":ULM,"Hoh":GUN if variant in ("town","bank") else WEST,
              "Gyu":MID,"Kle":DON,"Fer":DON,"Got":AUG if t<=9 else MUN}
-    post = (17,7) if variant in ("line","bank") else DON
+    post = (17,7) if variant in ("line","bank","watch","screen") else DON
     goals["Kle"] = goals["Fer"] = post
     kle = own.get("A-Kle")
     if kle and e.pos(kle)==post and kle["order"].get("prepared_minutes",0)>=240:
@@ -28,10 +28,23 @@ def defence(g, variant):
         elif pressure[reserve]<2:
             reserve = EAST if pressure[EAST] else (16,8)
         goals["Fer"] = reserve
+        # Match the cavalry screen in both experiments. Only the release
+        # decision changes, at the planning boundary or on a new sighting.
+        if variant in ("watch","screen"):
+            goals["Fer"] = (20,7)
     for uid,u in own.items():
         if not e.regular(u) or u.get("condition"):
             continue
         dest = goals[uid[2:]]
+        if (uid=="A-Fer" and dest==(20,7) and not u["engaged"]):
+            threatened = any(e.distance(p,EAST)<=1 for p in seen)
+            if u["order"].get("relieving"):
+                continue
+            if e.pos(u)==dest and not u["cooldown"] and variant=="watch":
+                orders.append(dict(unit_id=uid,type="reserve",watch="approach",target=list(EAST)))
+                continue
+            if threatened or e.pos(u)==EAST:
+                dest = EAST
         if e.pos(u)==dest:
             order = dict(type="defend")
         elif u["engaged"]:
@@ -71,7 +84,8 @@ def run(case):
         locations = {e.pos(u) for f in frames for u in f["units"] if e.regular(u) and e.alive(u)}
         interceptions = [ev["hex"] for f in g["replay"]["red"][1:] for ev in f["events"]
                          if "contested the crossing from its bank" in ev["message"]]
-        hist.append(dict(interceptions=interceptions,don=g["control"].get("17,6"),west=WEST in locations,
+        releases = [ev["tick"] for f in g["replay"]["red"][1:] for ev in f["events"] if ev.get("reserve_release")]
+        hist.append(dict(releases=releases,interceptions=interceptions,don=g["control"].get("17,6"),west=WEST in locations,
                          east=EAST in locations,deep=any(p[1]>=12 for p in locations),
                          crossings=[p for p in (WEST,MID,(17,7),EAST,(3,10)) if p in locations],
                          positions={k:e.pos(u) for k,u in g["units"].items() if e.regular(u) and e.alive(u)}))
@@ -82,7 +96,7 @@ def run(case):
 def report(rows):
     """Read JSON lines from a completed or partial run."""
     print("Austria France Games AT-wins Draws AT-lead Trains West East Deep AT-Don-T1")
-    for variant in ("bridge","town","line","bank","ordinary"):
+    for variant in ("bridge","town","line","bank","ordinary","watch","screen"):
         for plan in ("AI",*STYLES,"raid","race"):
             cases = [r for r in rows if r["variant"]==variant and
                      (r["plan"] in STYLES if plan=="AI" else r["plan"]==plan)]
@@ -119,7 +133,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report",nargs="+",type=str)
     parser.add_argument("--bypass",action="store_true")
-    parser.add_argument("--variants",nargs="+",choices=("bridge","town","line","bank","ordinary"),
+    parser.add_argument("--variants",nargs="+",choices=("bridge","town","line","bank","ordinary","watch","screen"),
                         default=["bridge","town","line"])
     parser.add_argument("--workers",type=int,default=6)
     parser.add_argument("--plans",nargs="+",choices=(*STYLES,"raid","race"),default=(*STYLES,"raid","race"))

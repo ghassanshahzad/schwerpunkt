@@ -241,3 +241,17 @@ ties by crossing coordinate, highest cohesion, lowest fatigue and ID.
 Use one guard per contact. Keep its ID in the private engagement and
 expose only friendly readiness. Resolve ordinary fighting, supply,
 probe disengagement and losses. No remote occupation or transfer of control.
+
+### Reserves
+
+A positive integer `reserve_ticks` enables `reserve` in `rules.order_types`.
+The order holds a validated route, trigger and zero progress. Reported
+contacts and engagements involving own troops are evaluated at the start
+of each interval, based on the last observation. No detection is inferred
+from an enemy order, a supply failure or a stale contact. Release changes
+the order to a normal march with `relieving`, records the owning side's
+event, and adds mobilisation to current HQ delay. Response may span turns.
+The route preview includes those delays as if alerted now. Group previews
+compare the same simultaneous transport demand as normal marches. While
+waiting the real stock calculation charges rest. On arrival the formation
+begins preparing its destination on the next quiet interval.
