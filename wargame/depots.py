@@ -38,6 +38,28 @@ def duration(game, train, source, path, tiles, roads):
     return campaign.elapsed(game,work,elapsed) * game["scenario"]["tick_minutes"]
 
 
+def reported_obstacles(game, side):
+    from .supply import Network
+    friendly = {rules.pos(u) for u in game["units"].values() if u["side"]==side
+                and rules.alive(u) and rules.rally.projects(u)}
+    enemy = {rules.pos(c) for c in game["contacts"][side].values()
+             if c["current"] and rules.regular(c) and not c.get("retreating")}
+    return Network.obstacles(friendly,enemy,bridges.repairs(game,side))
+
+
+def coverage(network, side, blocked, target):
+    tree = network._tree(side,blocked,field=tuple(target))
+    return [list(p) for p in sorted(tree)]
+
+
+def survey(game, side, order):
+    """Forecast a change without reserving loads or transport."""
+    from .supply import Network
+    plan = preview(game,side,order)
+    area = coverage(Network(game),side,reported_obstacles(game,side),plan["target"])
+    return dict(plan,coverage=area)
+
+
 def preview(game, side, order):
     """Use reports only. The army can choose a source on its first dispatch."""
     if "depots" not in game or side not in rules.SIDES:
@@ -61,12 +83,7 @@ def preview(game, side, order):
             raise rules.RuleError("Choose an available friendly source.")
         starts = [list(source)]
     via = [rules.point(order["via"])] if "via" in order else []
-    from .supply import Network
-    friendly = {rules.pos(u) for u in game["units"].values() if u["side"]==side
-                and rules.alive(u) and rules.rally.projects(u)}
-    enemy = {rules.pos(c) for c in game["contacts"][side].values()
-             if c["current"] and rules.regular(c) and not c.get("retreating")}
-    blocked = Network.obstacles(friendly,enemy,bridges.repairs(game,side))
+    blocked = reported_obstacles(game,side)
     choices = []
     for start in starts:
         p = tuple(start)
@@ -158,10 +175,38 @@ def validate(game, tiles, roads):
                 raise rules.RuleError("Invalid field depot instruction.")
 
 
-def report(game, side, visible):
+def remaining(game, d, network):
+    """Assume passage is clear from this interval forward."""
+    tick = game["tick"] if game["phase"]=="resolving" else 0
+    sc = game["scenario"]
+    elapsed = tick
+    work = handling(sc)
+    if d["phase"]=="packing":
+        elapsed,_ = travel.timetable(game,work-d["progress"],elapsed,0)
+    progress = d["progress"] if d["phase"]=="moving" else 0
+    p = tuple(d["at"])
+    for step in d["path"]:
+        dest = tuple(step)
+        effort = rules.edge_cost(network.tiles,network.roads,p,dest)
+        elapsed,progress = travel.timetable(game,effort,elapsed,progress)
+        p = dest
+    left = work-d["progress"] if d["phase"]=="unloading" else work
+    done,_ = travel.timetable(game,left,elapsed,0)
+    return (done-tick)*sc["tick_minutes"]
+
+
+def report(game, side, visible, network, blocked):
     if "depots" not in game:
         return {}
     data = {"depot":copy.deepcopy(game["depots"][side])}
+    d = data["depot"]
+    if d["pending"]:
+        d["coverage"] = coverage(network,side,blocked,d["pending"]["target"])
+    elif d["at"] and d["loads"]:
+        target = d["path"][-1] if d["path"] else d["at"]
+        d["coverage"] = coverage(network,side,blocked,target)
+    if d["phase"] in ("moving","unloading","packing"):
+        d["minutes"] = remaining(game,d,network)
     other = game["depots"][rules.enemy(side)]
     if other["at"] and other["loads"] and tuple(other["at"]) in visible:
         data["enemy_depot"] = dict(at=list(other["at"]), open=other["phase"]=="open")
@@ -218,7 +263,7 @@ def issue(network, side, units, blocked, rates, spare, *, spend):
     """Fill consumption gaps only. The last mile shares remaining transport."""
     game,sc = network.game,network.scenario
     d = game["depots"][side]
-    if d["phase"]!="open":
+    if d["phase"]!="open" or d["pending"]:
         return
     cfg = sc["field_depot"]
     source = tuple(d["at"])

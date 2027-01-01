@@ -189,6 +189,7 @@ class TransferTests(unittest.TestCase):
             e.import_orders(g,"blue",dict(packet,orders=[order,order]))
         self.assertEqual(g,original)
         view = session.action("/api/import",dict(side="blue",packet=packet))
+        self.assertEqual(view["depot"]["coverage"],result.pop("coverage"))
         self.assertEqual(view["depot"]["pending"],result)
         self.assertEqual(e.observation(session.game,"red"),e.observation(original,"red"))
         self.assertEqual(view["units"][0]["order"]["type"],"defend")
@@ -348,3 +349,42 @@ class MatchedDepotTrials(unittest.TestCase):
         resolve(g)
         resolve(g)
         self.assertEqual(depot(g)["phase"],"open")
+
+
+class DepotSessionTests(unittest.TestCase):
+    def test_v5_save_keeps_old_supply_and_orders(self):
+        for name in ("ulm","danube"):
+            path = ROOT/"scenarios"/(name+".json")
+            old = json.loads(path.read_text())
+            old["ruleset"]="napoleonic-v5"
+            g = e.new_game(old)
+            session = Session(path)
+            self.assertIn("depot",e.observation(session.game,"red"))
+            view = session.action("/api/load",dict(side="red",save=g))
+            self.assertNotIn("depot",view)
+            self.assertNotIn("field_depot",view["scenario"])
+            with self.assertRaises(e.RuleError):
+                session.action("/api/preview-depot",dict(side="red",depot=stage(2)))
+            resolve(session.game)
+            self.assertNotIn("depot",session.game["replay"]["red"][-1])
+
+    def test_save_load_during_transfer_and_no_future_sightings(self):
+        session = Session(ROOT/"scenarios"/"danube.json",seed=1805)
+        packet = dict(turn=1,side="red",orders=[],depot=dict(type="stage",target=[14,13],source=[18,18]))
+        session.action("/api/import",dict(side="red",packet=packet))
+        g = session.game
+        resolve(g)
+        saved = json.loads(json.dumps(g))
+        view = session.action("/api/load",dict(side="red",save=saved))
+        self.assertEqual(view["depot"]["phase"],"moving")
+        self.assertEqual(view["depot"]["minutes"],1050)
+        self.assertIn([14,13],view["depot"]["coverage"])
+        for game in (g,saved):
+            resolve(game)
+            resolve(game)
+            frames = game["replay"]["red"]
+            self.assertEqual(frames[0]["depot"]["minutes"],330)
+            self.assertEqual(frames[10]["depot"]["minutes"],30)
+            self.assertEqual(frames[11]["depot"]["phase"],"open")
+            self.assertFalse(any("enemy_depot" in f for f in game["replay"]["blue"]))
+        self.assertEqual(g,saved)

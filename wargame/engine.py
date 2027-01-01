@@ -1057,13 +1057,16 @@ def battlefield(g,side,network=None):
         else:
             item["last_owner"] = g.get("observed_control", {}).get(side, {}).get(objective_key(o))
         objectives.append(item)
+    depot_info = {}
     if "supply" in sc:
-        (network or supply.Network(g)).annotate(side, own, g["contacts"][side].values(), bridges.repairs(g, side))
+        network = network or supply.Network(g)
+        blocked = network.annotate(side, own, g["contacts"][side].values(), bridges.repairs(g, side))
+        depot_info = depots.report(g,side,vis,network,blocked)
     mission = sc.get("relief")
     receipts = {}
     if mission and (mission["side"] == side or g["phase"] == "ended"):
         receipts["deliveries"] = list(g["deliveries"])
-    return {**depots.report(g,side,vis), **campaign.report(g, side), **bridges.reports(g, side, vis), **breakout.report(g, side), **receipts, "turn":g["turn"], "tick":g["tick"], "objectives":objectives, "units":own,
+    return {**depot_info, **campaign.report(g, side), **bridges.reports(g, side, vis), **breakout.report(g, side), **receipts, "turn":g["turn"], "tick":g["tick"], "objectives":objectives, "units":own,
             "contacts":contact_reports(g, side),
             "visible_hexes":[list(p) for p in sorted(vis)]}
 

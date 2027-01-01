@@ -509,6 +509,5 @@ An open field depot covers current consumption after permanent dispatch
 and fixed stores. Its short local routes use residual transport and actual
 interdiction. It grants no sight, control, passage, escort, resupply bonus
 or mission credit. Both commanders can see enemy wagons or a depot within
-normal sight. Only the owner sees the load balance and orders. Witnessing a
-wagon reveals its location alone. The v6 rates are provisional
+normal sight. Only the owner sees the load balance and orders. The v6 rates are provisional
 and the reserve is an abstraction of committed transport and goods.

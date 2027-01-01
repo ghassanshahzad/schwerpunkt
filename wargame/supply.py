@@ -171,6 +171,7 @@ class Network:
                 p = tree[p]
                 path.append(list(p))
             unit["supply_route"] = path
+        return blocked
 
     def deliver(self, game, *, initial=False, activities=None):
         positions = {side: set() for side in rules.SIDES}

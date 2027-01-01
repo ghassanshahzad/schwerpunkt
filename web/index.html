@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Schwerpunkt · Crossroads</title>
   <link rel="stylesheet" href="/style.css">
+  <script defer src="/depot.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body>
@@ -45,7 +46,7 @@
     <section class="map-panel">
       <div class="map-toolbar">
         <div class="map-title"><span>THEATRE MAP</span><small id="scale-label">5 km / hex</small></div>
-        <div class="map-controls"><button id="replay" disabled>Replay</button><button id="links" aria-pressed="false" title="Show friendly command links. Dashed lines mean delayed orders.">HQ links</button><button id="supply" aria-pressed="false" title="Show depots and estimated routes for selected formations. Red rings mark interrupted deliveries.">Supply</button><button id="toggle-fog" aria-pressed="true">Fog on</button><button id="toggle-grid" aria-pressed="false">Coords off</button><button id="zoom-out" aria-label="Zoom out">−</button><button id="zoom-in" aria-label="Zoom in">+</button><button id="fit">Fit</button></div>
+        <div class="map-controls"><button id="replay" disabled>Replay</button><button id="links" aria-pressed="false" title="Show friendly command links. Dashed lines mean delayed orders.">HQ links</button><button id="supply" aria-pressed="false" title="Show depots and estimated routes for selected formations. Red rings mark interrupted deliveries.">Supply</button><button id="wagons" aria-pressed="false" aria-controls="depot-bar" hidden>Field depot</button><button id="toggle-fog" aria-pressed="true">Fog on</button><button id="toggle-grid" aria-pressed="false">Coords off</button><button id="zoom-out" aria-label="Zoom out">−</button><button id="zoom-in" aria-label="Zoom in">+</button><button id="fit">Fit</button></div>
       </div>
       <div id="transport" hidden>
         <button id="back" aria-label="Previous interval">◀</button>
@@ -57,6 +58,18 @@
         <select id="speed" aria-label="Playback speed"><option value="1600">½×</option><option value="800" selected>1×</option><option value="400">2×</option><option value="200">4×</option></select>
       </div>
       <div id="map-wrap"><canvas id="map" aria-label="Interactive hex map"></canvas><div id="map-tip" role="status">Click a formation · drag to pan · scroll to zoom</div><div id="hex-tip" class="hex-tip"></div></div>
+      <section id="depot-bar" aria-label="Field depot" hidden>
+        <div class="wagon-line">
+          <strong id="depot-state"></strong>
+          <select id="depot-source" aria-label="Dispatch from"></select>
+          <button id="depot-locate" title="Centre the map on the wagons">Locate</button>
+          <button id="depot-clear">Cancel change</button>
+          <button id="depot-send" class="primary">Send wagons</button>
+          <button id="depot-close">Close</button>
+        </div>
+        <div id="depot-plan" role="status"></div>
+        <div id="depot-note"></div>
+      </section>
       <div id="guidance" role="status"></div>
       <div class="legend"><span><i class="swatch plain"></i>Plain</span><span><i class="swatch forest"></i>Forest</span><span><i class="swatch hill"></i>Hills</span><span><i class="swatch river"></i>River</span><span><i class="swatch town"></i>Town</span><span><i class="swatch road"></i>Road</span><span><i class="swatch contact"></i>Reported contact</span></div>
     </section>

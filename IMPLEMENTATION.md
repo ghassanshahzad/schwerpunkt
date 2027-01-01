@@ -310,3 +310,11 @@ arm. Round-trip distance affects dispatch effort only. Preview, planning,
 replay and reinforcement link checks never spend loads. Opening a cache
 does not set `in_supply`. Require remaining plus used plus lost to equal
 the initial balance in every save.
+
+The v6 profile is enabled on both Ulm maps. The browser uses the same
+packet interface as external commanders. The server adds a projected
+coverage area to depot previews. An active field depot also reports
+coverage for its present or intended site and time still needed assuming
+clear passage. Use the current frame's light and remaining step work in
+replay. Clear sighting fields when replacing a live view with a past
+frame. The UI never reconstructs unseen depot positions.

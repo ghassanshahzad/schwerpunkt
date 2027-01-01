@@ -12,7 +12,7 @@ from urllib.parse import urlparse, parse_qs
 from . import engine, forecast, operations, planning, supply
 
 ROOT = Path(__file__).resolve().parent.parent
-STATIC = {"/":("index.html","text/html; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8")}
+STATIC = {"/":("index.html","text/html; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/depot.js":("depot.js","text/javascript; charset=utf-8")}
 
 class Session:
     def __init__(self,scenario=None, *, seed=None, doctrine=None, vary=False):
@@ -56,7 +56,7 @@ class Session:
             return engine.corps_plan(self.game, side, payload.get("hq"), payload.get("target"),
                                      payload.get("mission"))
         if path == "/api/preview-depot":
-            return engine.depots.preview(self.game,side,payload.get("depot"))
+            return engine.depots.survey(self.game,side,payload.get("depot"))
         if path == "/api/preview-group":
             return forecast.group(self.game, side, payload.get("orders"))
         if path == "/api/preview":

@@ -200,7 +200,24 @@ infantry, give separate orders. See [the bridge test](DANUBE.md#the-donauwörth-
 
 ### Field depots
 
-The optional v6 profile gives each army one reserve of **120 loads**.
+New games on both Ulm maps give each army one reserve of **120 loads**.
+Earlier saves keep their original rules. Select **Field depot** on the map
+toolbar. Click a hex for an estimate. Shift-click a waypoint first to
+go around a threatened road. When available, the base selector can
+override the fastest reported route. The dashed line shows the planned
+march. Shading shows the ground the depot could serve given current
+reports. The numbers count formations there now. Check the opening
+turn, then choose **Send wagons**. This leaves formation orders alone.
+
+**Cancel change** removes a pending instruction before resolution. Close
+or Escape dismisses a preview. **Locate** centres the wagons. After
+departure use **Relocate** to replot. Replotting loses partial progress
+on the current step. Choose the current hex in transit to unload there.
+The supply overlay shows permanent sources as **D**, wagons as **W**
+and open field depots as **F**. You can inspect the same information
+at each replay interval. A sighting of enemy wagons gives their position
+alone. Their orders and remaining loads stay private.
+
 Choose a position behind the troops before the road becomes dangerous.
 Wagons spend 90 daylight minutes packing, move at ordinary foot speed
 and spend another 90 minutes unloading. All three take twice as long
@@ -862,7 +879,7 @@ resume movement, compared with three after an orderly or forced retreat.
 
 ## Rulesets
 
-Both Ulm scenarios share [Napoleonic defaults](rulesets/napoleonic-v5.json).
+Both Ulm scenarios share [Napoleonic defaults](rulesets/napoleonic-v6.json).
 They cover turn length, endurance, rally, column spacing, cavalry road travel,
 command and control. The Turning Movement overrides HQ reach and command delay.
 The three fictional operations keep their original parameters as controls.
@@ -902,6 +919,7 @@ See [authoring local capacity](IMPLEMENTATION.md#local-capacity).
 | [napoleonic-v3](rulesets/napoleonic-v3.json) | Adds shared transport and activity-based consumption |
 | [napoleonic-v4](rulesets/napoleonic-v4.json) | Adds crossing guards |
 | [napoleonic-v5](rulesets/napoleonic-v5.json) | Adds standing reserve orders |
+| [napoleonic-v6](rulesets/napoleonic-v6.json) | Adds a movable field depot for each army |
 
 New games use the edition named by their map. A matching older save
 keeps its original edition. Restart the local server after changing

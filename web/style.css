@@ -151,3 +151,13 @@ dialog label {display:flex;align-items:center;justify-content:space-between}
 .breakout button {white-space:normal}
 .freight-forecast {margin-top:6px;border-top:1px solid currentColor;padding-top:4px;font-variant-numeric:tabular-nums}
 .freight-forecast summary {cursor:pointer}
+
+/* Army wagons share the map's command strip with the normal order hints. */
+#depot-bar:not([hidden]) {background:var(--bg); color:var(--text); padding:6px 10px; line-height:1.45; font-size:11px}
+#depot-bar:not([hidden]) ~ #guidance, #depot-bar:not([hidden]) ~ .legend {display:none}
+.wagon-line {display:flex; align-items:center; gap:4px; flex-wrap:wrap; margin-bottom:4px}
+.wagon-line strong {font-weight:600; color:var(--accent); margin-right:auto}
+.wagon-line button, .wagon-line select {padding:4px 6px; font-size:11px}
+#depot-note {color:var(--muted)}
+#depot-plan.delay, #wagons.delay {color:#ebcb8b}
+#map.wagon-plot {cursor:crosshair}

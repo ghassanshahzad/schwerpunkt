@@ -51,7 +51,7 @@ function guidance() {
   if ($("supply").getAttribute("aria-pressed") === "true" && state.scenario.supply) {
     const reach = state.rules.supply_range_km;
     const range = reach == null ? "" : "   /   " + +reach.toFixed(1) + " km by road, less over rough ground.";
-    return "D · depot   /   Teal · estimated route   /   Red · cut off" +
+    return (state.depot ? "D · base  /  W · wagons  /  F · field depot" : "D · depot") + "   /   Teal · estimated route   /   Red · cut off" +
       (state.scenario.logistics ? "   /   Amber · limited capacity" : "") + range;
   }
   if (engaged.length) return engaged.map(u => u.name).join(", ") + " · In contact. Timed attacks require disengagement first.";
@@ -107,6 +107,7 @@ function refresh(){
   for(const o of $("side").options)o.textContent=state.scenario.sides[o.value].name;
   $("brief").textContent=state.scenario.sides[state.side].brief;
   $("supply").hidden = !state.scenario.supply;
+  fieldDepot.refresh();
   $("army-count").textContent=`${state.units.filter(u=>u.strength>0).length} counters`;
   tiles=new Map(state.scenario.tiles.map(t=>[key(t.q,t.r),t]));
   visible=new Set(state.visible_hexes.map(p=>key(...p)));
@@ -171,6 +172,7 @@ function renderUnits(){
   roots.forEach(u=>tree(u,0));us.filter(u=>!added.has(u.id)).forEach(u=>add(u,0));
 }
 function selectUnit(id,center=false,extend=false){
+  fieldDepot.close();
   waypoint = null;
   if (!extend) group.clear();
   if (group.has(id) && group.size > 1) group.delete(id);
@@ -264,9 +266,10 @@ function supplyOutlook(units, routes, forced) {
     " in battle", deficit(pace) ? "delay" : "muted"));
   for (const row of rows) {
     const move = row[pace];
-    const limit = !move.linked ? "No reported route" : freightLimit(move.limit || row.battle.limit);
+    const limit = !move.linked ? "Main line cut" : freightLimit(move.limit || row.battle.limit);
+    const field = move.field || row.battle.field ? " · Includes field issue" : "";
     box.append(node("div", row.unit.name + " at " + row.end.join(",") + " · " +
-      title(pace) + " " + net(move) + " · Battle " + net(row.battle) + (limit ? " · " + limit : "")));
+      title(pace) + " " + net(move) + " · Battle " + net(row.battle) + field + (limit ? " · " + limit : "")));
   }
   box.append(node("p", "Change in carried stock per hour if these formations all march or all fight at their projected stops. Others keep current positions and orders. Uses current reports, ignoring traffic, future repairs and enemy moves.", "muted"));
   $("estimate").append(box);
@@ -283,6 +286,7 @@ function freightDetail(panel, u, impact) {
     panel.append(node("div", "Last interval · " + title(last.activity) + " · " +
       number(last.received) + " in / " + number(last.used) + " used per hour", "muted"));
   }
+  if (last?.field) panel.append(node("div", "From field depot · " + number(last.field) + "/h last interval", "muted"));
   if (u.local_stores != null) {
     panel.append(node("div", "Local stores · " + number(u.local_stores) + " loads shared here" +
       (last?.local ? " · supplied " + number(last.local) + "/h last interval" : "") +
@@ -293,6 +297,7 @@ function freightDetail(panel, u, impact) {
   const rate = estimate.received - estimate.used;
   block.append(node("div", "Estimate here · " + title(estimate.activity) + " · " +
     change(estimate) + "/h", rate < 0 ? "delay" : "muted"));
+  if (estimate.field) block.append(node("div", "Includes " + number(estimate.field) + "/h from field depot"));
   if (estimate.local) block.append(node("div", "Includes " + number(estimate.local) + "/h from local stores"));
   if (estimate.limit) {
     block.append(node("div", freightLimit(estimate.limit) +
@@ -419,7 +424,7 @@ function renderDetail(){
   $("plot").textContent=plotting?"Cancel plotting":stationary()?"Issue " + $("order-type").value + " order":"Plot destination";
   canvas.classList.toggle("plotting",plotting);
   $("order-hint").textContent=plotting?"Click the destination hex. The engine finds a route.":meanings[$("order-type").value];
-  $("map-tip").textContent=replay ? "T" + state.turn + " · " + turnTime(state.tick) + " · " + state.events.length + " reports" : plotting?`Plotting ${title($("order-type").value)} for ${u.name}`:"Ctrl-click to group · right-click for orders";
+  $("map-tip").textContent=fieldDepot.plotting() ? "Field depot · click a site or Shift-click a waypoint" : replay ? "T" + state.turn + " · " + turnTime(state.tick) + " · " + state.events.length + " reports" : plotting?`Plotting ${title($("order-type").value)} for ${u.name}`:"Ctrl-click to group · right-click for orders";
 }
 function renderOperations(){
   $("intel").textContent = "Enemy contacts · " + state.contacts.filter(c => c.current).length;
@@ -633,6 +638,7 @@ async function mutate(path,payload,message){
 }
 async function switchSide(){
   if(busy)return;const next=$("side").value;
+  fieldDepot.close();
   busy=true;plotting=false;selected=null;
   hover = null;
   $("hex-tip").style.display = "none";
@@ -653,7 +659,7 @@ function fitMap(){
 }
 function drawSupply() {
   const config = state.scenario.supply;
-  if (!config || $("supply").getAttribute("aria-pressed") !== "true") return;
+  if (!config || !fieldDepot.overlay()) return;
   ctx.save();
   for (const unit of state.units) {
     if (unit.strength <= 0 || unit.supply == null) continue;
@@ -663,7 +669,7 @@ function drawSupply() {
       ctx.strokeStyle = "#922e31";
       ctx.lineWidth = 3;
       ctx.stroke();
-    } else if (group.has(unit.id) && unit.supply_route) {
+    } else if (!fieldDepot.plotting() && group.has(unit.id) && unit.supply_route) {
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
       for (const step of unit.supply_route) {
@@ -882,6 +888,7 @@ function draw(){
     }
   }
   drawSupply();
+  fieldDepot.drawRoute();
   if (waypoint) {
     const p = locate(...waypoint);
     hexPath(p.x,p.y,S-5);
@@ -889,7 +896,7 @@ function draw(){
     ctx.lineWidth = 3;
     ctx.stroke();
   }
-  const plotUnits = draftRoutes ? state.units.filter(u => draftRoutes.has(u.id)) : formations();
+  const plotUnits = fieldDepot.plotting() ? [] : draftRoutes ? state.units.filter(u => draftRoutes.has(u.id)) : formations();
   for (const u of plotUnits) {const p=locate(u.q,u.r);hexPath(p.x,p.y,S-2);ctx.strokeStyle="#2d4f66";ctx.lineWidth=2.5;ctx.stroke();
     if (u.guard && u.order.type === "defend" && !draftRoutes && !preview) {
       ctx.save();
@@ -995,6 +1002,7 @@ function draw(){
     if(top.engaged){ctx.fillStyle="#e9a77b";ctx.beginPath();ctx.arc(x+1,y+1,4,0,2*Math.PI);ctx.fill()}
     ctx.restore();
   }
+  fieldDepot.drawSites();
   if(hover){const p=locate(hover.q,hover.r);hexPath(p.x,p.y,S-1);ctx.strokeStyle=plotting?"#f2df9c":"#f0e6c3";ctx.lineWidth=1.7;ctx.stroke()}
 }
 function hexAt(clientX,clientY){
@@ -1074,10 +1082,11 @@ function showHover(t){
   const text=[`Hex ${t.q},${t.r} · ${terrain}`,...own.map(u=>u.name),...cs.map(c=>`${c.kind} · ${contactStrength(c)} · ${contactStatus(c)}`)];
   const count = own.filter(u => !["army","corps"].includes(u.kind)).length;
   if (own.length) text.splice(1, 0, "Stack " + count + "/" + state.rules.stack_limit_divisions + (count >= state.rules.stack_limit_divisions ? " · full" : ""));
-  text.push(...transportAt(t));
+  text.push(...transportAt(t), ...fieldDepot.hint(t));
   tip.textContent=text.join(" | ");tip.style.display="block";draw();
 }
 async function hexClick(t, extend, via=false){
+  if (fieldDepot.plotting()) return fieldDepot.choose(t,via);
   if (via && t && canEdit() && selectedUnit()) {
     if (!(t.terrain in state.rules.terrain_travel_ticks)) return setStatus("Choose a passable waypoint.",true);
     waypoint = [t.q,t.r];
@@ -1347,7 +1356,9 @@ async function plan(tile, plotExit = false) {
 }
 canvas.addEventListener("contextmenu", event => {
   event.preventDefault();
-  plan(hexAt(event.clientX, event.clientY));
+  const tile = hexAt(event.clientX, event.clientY);
+  if (fieldDepot.plotting()) return fieldDepot.choose(tile,event.shiftKey);
+  plan(tile);
 });
 $("side").onchange=switchSide;
 $("order-type").onchange=()=>{plotting=false;renderDetail()};
@@ -1359,6 +1370,7 @@ function issuePosition(type) {
   issueGroup(formations().map(u => ({unit_id:u.id, type, stance:$("stance").value})));
 }
 $("plot").onclick = () => {
+  fieldDepot.close();
   if (!canEdit() || !selectedUnit()) return;
   if (stationary()) return issuePosition($("order-type").value);
   plotting = !plotting;
@@ -1418,6 +1430,7 @@ $("import").onclick=()=>$("order-file").click();$("load").onclick=()=>$("save-fi
 $("order-file").onchange=async e=>{const file=e.target.files[0];e.target.value="";if(!file)return;try{await mutate("/api/import",{packet:JSON.parse(await file.text())},"External orders imported.")}catch(err){setStatus(err.message,true)}};
 $("save-file").onchange=async e=>{const file=e.target.files[0];e.target.value="";if(!file)return;try{await mutate("/api/load",{save:JSON.parse(await file.text())},"Save loaded.")}catch(err){setStatus(err.message,true)}};
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&plotting){plotting=false;renderDetail()}});
+fieldDepot.bind();
 (async()=>{try{state=await json("/api/view?side=blue");refresh();setStatus("Ready. Select a division and plot a destination.")}catch(e){setStatus("Unable to connect: "+e.message,true)}})();
 
 function renderDispatch() {
@@ -1515,7 +1528,7 @@ function pauseReplay() {
 }
 function showFrame(index) {
   const frame = replay.frames[index];
-  state = {...replay.live, deliveries:undefined, evacuation:undefined, crossings:undefined, ...frame, phase:"replay", battles:[], result:null, outcome:null};
+  state = {...replay.live, depot:undefined, enemy_depot:undefined, deliveries:undefined, evacuation:undefined, crossings:undefined, ...frame, phase:"replay", battles:[], result:null, outcome:null};
   $("timeline").value = index;
   $("clock").textContent = turnTime(index);
   $("back").disabled = index === 0;
@@ -1605,6 +1618,7 @@ async function loadReplay(auto) {
   beginReplay(frames, auto);
 }
 function beginReplay(frames, auto) {
+  fieldDepot.close();
   replay = {live:state, frames, selected, group:new Set(group), camera:{...camera}, auto, previousSpeed:$("speed").value};
   if (auto) $("speed").value = "200";
   $("transport").hidden = false;
@@ -1635,6 +1649,7 @@ $("speed").onchange = () => {
   if (playback) { pauseReplay(); playReplay(); }
 };
 document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && fieldDepot.escape()) return;
   if (event.key === "Escape" && waypoint && !menu.open) {
     waypoint = null;
     $("guidance").textContent = guidance();

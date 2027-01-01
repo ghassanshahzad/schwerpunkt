@@ -4,6 +4,7 @@
   try {
     for(let i=0;i<100 && !state;i++) await new Promise(r=>setTimeout(r,25));
     assert(state && !busy, $("status").textContent);
+    assert($("wagons").hidden,"earlier operations have no field depot");
     selectUnit("B-D5");
     $("supply").click();
     assert($("supply").getAttribute("aria-pressed")==="true","supply overlay");
@@ -191,6 +192,36 @@
     $("game-side").value = "red";
     await $("game-start").onclick();
     const ledger = () => document.querySelector(".delivery");
+    assert(!$("wagons").hidden && state.depot.loads===120,"army reserve available");
+    const initialOrders = JSON.stringify(state.units.map(u=>u.order));
+    $("wagons").click();
+    assert(fieldDepot.plotting() && !$("depot-bar").hidden,"field order strip");
+    await hexClick(tiles.get("17,7"));
+    assert($("depot-send").hidden && $("depot-plan").classList.contains("delay"),"refuse staging on bridge");
+    await hexClick(tiles.get("14,13"));
+    assert(!$("depot-send").hidden && $("depot-plan").textContent.includes("T3"),"day and night wagon estimate");
+    assert($("depot-note").textContent.includes("Shaded reach"),"coverage preview");
+    assert(canvas.clientHeight > 240 && document.body.scrollHeight<=innerHeight,"depot bar map space");
+    await $("depot-send").onclick();
+    assert(state.depot.pending.target.join(",")==="14,13","field instruction recorded");
+    assert(initialOrders===JSON.stringify(state.units.map(u=>u.order)),"field order leaves counter orders intact");
+    $("wagons").click();
+    await $("depot-clear").onclick();
+    assert(!state.depot.pending,"cancel depot change");
+    $("wagons").click();
+    $("depot-source").value="18,18";
+    await hexClick(tiles.get("14,15"),false,true);
+    await hexClick(tiles.get("14,13"));
+    await $("depot-send").onclick();
+    assert(state.depot.pending.source.join(",")==="18,18" &&
+           state.depot.pending.path.some(p=>p.join(",")==="14,15"),"source and waypoint");
+    $("wagons").click();
+    await hexClick(tiles.get("21,16"));
+    $("side").value="blue";
+    await switchSide();
+    assert($("depot-bar").hidden && !state.depot.pending && !state.enemy_depot,"no enemy draft or itinerary");
+    $("side").value="red";
+    await switchSide();
     assert(state.scenario.id === "danube" && !state.evacuation, "wide map");
     assert(ledger().querySelectorAll(".depot-line button").length === 3, "three depot deadlines");
     ledger().querySelectorAll(".depot-line button")[2].click();
@@ -248,6 +279,18 @@
       await mutate("/api/commit",{});
       exitReplay();
     }
+    assert(state.depot.phase==="open" && state.depot.at.join(",")==="14,13","field depot arrived");
+    await loadReplay(false);
+    // A live sighting must never appear in an earlier empty frame.
+    replay.live.enemy_depot = {at:[1,1],open:true};
+    showFrame(0);
+    assert(!state.enemy_depot,"no later depot sighting in replay");
+    delete replay.live.enemy_depot;
+    assert(state.depot.phase!=="open" && state.depot.minutes>0,"replay keeps the earlier depot state");
+    $("wagons").click();
+    assert(!fieldDepot.plotting() && $("depot-send").hidden,"no depot orders during replay");
+    $("depot-close").click();
+    exitReplay();
     assert(ledger().innerText.includes("T3 Sent") && !ledger().innerText.includes("T7 Sent"),"moving checkpoint");
     assert(document.body.scrollHeight<=innerHeight && document.body.scrollWidth<=innerWidth,"wide map page overflow");
     selectUnit("A-Lou");
