@@ -1281,6 +1281,7 @@ def local_orders(g,side,*,adapt=True):
                                 observed_owner=None)
                 goals.append(gap_goal)
                 open_goals.append(gap_goal)
+    schedule = dispatches.defence_schedule(obs,plan) if adapt else []
     mobile = []
     # Leave the less mobile division in place when a road objective is stacked.
     for u in sorted(units, key=lambda unit: (unit["cohesion"] - unit["fatigue"], unit["id"])):
@@ -1310,7 +1311,7 @@ def local_orders(g,side,*,adapt=True):
             if here in protect and u["order"].get("prepared_minutes") and u["cohesion"] >= 35:
                 tired = False
             result.append({"unit_id":uid, "type":"hold" if tired else "defend"})
-        elif uid == plan["reserve"] and here not in held and not final_turn:
+        elif uid == plan["reserve"] and here not in held and not final_turn and not schedule:
             result.append(operations.reserve_order(g, obs, u, plan))
         elif tired and not final_turn:
             result.append({"unit_id":uid, "type":"hold"})
@@ -1328,7 +1329,8 @@ def local_orders(g,side,*,adapt=True):
                 result.append(order)
                 mobile.remove(unit)
     if adapt:
-        station = dispatches.columns(g,obs,plan,mobile,obstacles,claimed)
+        station = (dispatches.protect(g,obs,plan,schedule,mobile,obstacles,claimed) if schedule else
+                   dispatches.columns(g,obs,plan,mobile,obstacles,claimed))
         result.extend(o for o in station.values() if o)
         mobile = [u for u in mobile if u["id"] not in station]
         passage = river_ops.assignments(g,obs,plan,mobile,obstacles,claimed)

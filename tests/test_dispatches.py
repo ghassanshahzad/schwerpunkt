@@ -3,13 +3,13 @@ from collections import Counter
 import copy
 import unittest
 
-from tests.test_danube import danube
+from tests.bridge_trials import scenario
 from wargame import dispatches, engine as e
 
 
 class DispatchTests(unittest.TestCase):
     def setUp(self):
-        self.g = e.new_game(danube(),1805,doctrines={"blue":"forward"})
+        self.g = e.new_game(scenario(),1805,doctrines={"blue":"forward"})
         self.view = e.observation(self.g,"blue")
         self.troops = [u for u in self.view["units"] if e.regular(u)]
         self.plan = self.g["plans"]["blue"]
@@ -63,3 +63,59 @@ class DispatchTests(unittest.TestCase):
         e.update_intelligence(other,report=False)
         self.assertEqual(self.view,e.observation(other,"blue"))
         self.assertEqual(e.local_orders(self.g,"blue"),e.local_orders(other,"blue"))
+
+
+class StationDefenceTests(unittest.TestCase):
+    def game(self, doctrine="interior", edition="napoleonic-v5"):
+        return e.new_game(scenario(edition),1805,doctrines={"red":doctrine})
+
+    def test_cover_next_stations_without_emptying_the_current_one(self):
+        g = self.game()
+        orders = e.local_orders(g,"red")
+        self.assertEqual(len(orders),len({o["unit_id"] for o in orders}))
+        by_id = {o["unit_id"]:o for o in orders}
+        self.assertEqual(by_id["A-Lou"]["type"],"defend")
+        self.assertEqual(by_id["A-Kle"]["type"],"defend")
+        self.assertEqual(sum(o.get("target")==[3,9] for o in orders),1)
+        self.assertEqual(sum(o.get("target")==[21,16] for o in orders),1)
+        self.assertEqual(by_id["A-Fer"]["type"],"reserve")
+        self.assertEqual(by_id["A-Fer"]["target"],[14,13])
+        self.assertEqual(by_id["A-Fer"]["watch"],"approach")
+        e.submit_orders(g,"red",orders)
+        self.assertFalse(any(o["unit_id"]=="A-Fer" for o in e.local_orders(g,"red")))
+
+    def test_deep_cover_can_spend_horse_early(self):
+        g = self.game("depth")
+        orders = e.local_orders(g,"red")
+        rear = [o["unit_id"] for o in orders if o.get("target")==[21,16]]
+        self.assertIn("A-Fer",rear)
+        self.assertLessEqual(len(rear),e.STACK_LIMIT)
+        e.submit_orders(g,"red",orders)
+
+    def test_earlier_editions_send_ordinary_orders(self):
+        g = self.game(edition="napoleonic-v3")
+        orders = e.local_orders(g,"red")
+        self.assertFalse(any(o["type"]=="reserve" for o in orders))
+        e.submit_orders(g,"red",orders)
+
+    def test_hidden_raid_does_not_reveal_where_to_respond(self):
+        g = self.game()
+        other = copy.deepcopy(g)
+        e.submit_orders(other,"blue",[dict(unit_id="F-Kle",type="attack",target=[21,16])])
+        self.assertEqual(e.observation(g,"red"),e.observation(other,"red"))
+        self.assertEqual(e.local_orders(g,"red"),e.local_orders(other,"red"))
+
+    def test_deadlines_only_affect_the_receiving_army(self):
+        g = self.game()
+        for side in e.SIDES:
+            view = e.observation(g,side)
+            plan = g["plans"][side]
+            view["turn"] = 6
+            places = dispatches.defence_schedule(view,plan)
+            self.assertEqual(places,[(7,(14,13)),(9,(14,13)),(11,(21,16)),(13,(21,16))]
+                             if side=="red" else [])
+            view["turn"] = 14
+            self.assertEqual(dispatches.defence_schedule(view,plan),[])
+            view["turn"] = 1
+            view["scenario"]["relief"].pop("posts")
+            self.assertEqual(dispatches.defence_schedule(view,plan),[])

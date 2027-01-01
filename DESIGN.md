@@ -483,3 +483,14 @@ within reach of the next departure and, for direct commanders with
 enough troops, a position along the likely supply approach. The estimates
 are provisional and use public geography. A different route or an escort
 can defeat the attempt. No extra movement or combat bonuses apply.
+
+### Defending successive stations
+
+The receiving army has to choose between combat power now and security
+later. It can reinforce a station facing repeated departures, cover each
+later site and back up the next garrison. A nearby support formation can
+watch for an approach if the station is occupied and the rules allow
+standing reserves. A reported enemy at the site calls for an attack.
+A commander favouring depth can dispatch cavalry early and commit a
+second formation to the rear. The time required to move between sites
+makes this a gamble. These priorities are experimental AI behaviour.

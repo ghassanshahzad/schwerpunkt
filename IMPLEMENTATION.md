@@ -274,3 +274,12 @@ A retained route is represented by a null assignment so a new command
 delay does not restart each turn. The two trial runners accept
 `--baseline-ai` to bypass the additional assignments on the same ruleset.
 The switch is for comparisons and has no effect on manual orders.
+
+The receiving army uses `dispatches.defence_schedule` to exclude elapsed
+checks. A live sequence temporarily replaces ordinary reserve staging.
+`protect` assigns only available mobile units and counts existing claims
+against stacking. It budgets enough time to arrive by at least one check
+at that station using the ordinary march forecast. A reserve within one
+turn of a quiet, occupied future post watches on approach when supported
+by the ruleset. Earlier editions march. Static relief targets, breakout
+and emergency resupply remain with the existing planners.

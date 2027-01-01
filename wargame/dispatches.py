@@ -1,5 +1,19 @@
-"""Operational orders for an army trying to interrupt scheduled departures."""
+"""Operational orders for guarding or interrupting scheduled departures."""
 from . import engine as rules, operations
+
+
+def available(units):
+    return [u for u in units if u["cohesion"]>=45 and u["fatigue"]<75 and not u["cooldown"]
+            and u.get("supply",100)>=30]
+
+
+def reported(view):
+    return {rules.pos(c) for c in view["contacts"] if c["current"] and rules.regular(c)
+            and not c.get("retreating")}
+
+
+def departures(mission, turn):
+    return [(t,tuple(p)) for t,p in zip(mission["turns"],mission["posts"]) if t>=turn]
 
 
 def columns(game, view, plan, units, obstacles, claimed):
@@ -13,18 +27,16 @@ def columns(game, view, plan, units, obstacles, claimed):
             or plan["phase"]=="resupply" or "breakout" in view["scenario"]):
         return {}
     turn = view["turn"]
-    remaining = [(t,tuple(p)) for t,p in zip(mission["turns"],mission["posts"]) if t>=turn]
+    remaining = departures(mission,turn)
     if not remaining:
         return {}
     side = view["side"]
     deadline,post = remaining[0]
     later = list(dict.fromkeys(p for _,p in remaining if p!=post))
     style = plan["doctrine"]
-    hostile = {rules.pos(c) for c in view["contacts"] if c["current"] and rules.regular(c)
-               and not c.get("retreating")}
+    hostile = reported(view)
     held = {rules.pos(o) for o in view["objectives"] if operations.believed_owner(o)==side}
-    ready = [u for u in units if u["cohesion"]>=45 and u["fatigue"]<75 and not u["cooldown"]
-             and u.get("supply",100)>=30]
+    ready = available(units)
     horizon = view["scenario"]["turn_hours"]*60
     tick = view["scenario"]["tick_minutes"]
     out = {}
@@ -163,3 +175,79 @@ def interdict(game, view, post, troops, obstacles, window):
             if best is None or key<best[0]:
                 best = key,(unit,p,route)
     return best[1] if best else None
+
+
+def defence_schedule(view, plan):
+    """Find the receiving army's public deadlines still in play."""
+    mission = view["scenario"].get("relief",{})
+    if ("posts" not in mission or mission["side"]!=view["side"]
+            or plan["phase"]=="resupply" or "breakout" in view["scenario"]):
+        return []
+    return departures(mission,view["turn"])
+
+
+def protect(game, view, plan, schedule, units, obstacles, claimed):
+    """Post infantry ahead of departures and hold a mobile local reserve."""
+    out = {}
+    if not schedule:
+        return out
+    side = view["side"]
+    ready = available(units)
+    horizon = view["scenario"]["turn_hours"]*60
+    reports = reported(view)
+    posts = list(dict.fromkeys(p for t,p in schedule))
+    style = plan["doctrine"]
+    held = {rules.pos(u) for u in view["units"] if rules.regular(u) and rules.alive(u)}
+
+    def assign(post, backup=False):
+        if claimed[post] >= (rules.STACK_LIMIT if backup else 1):
+            return
+        due = [t for t,p in schedule if p==post]
+        under_attack = any(rules.distance(post,p)<=1 for p in reports)
+        candidates = []
+        for u in ready:
+            uid = u["id"]
+            if uid in out:
+                continue
+            here = rules.pos(u)
+            if here==post:
+                out[uid] = dict(type="defend",unit_id=uid)
+                claimed[post] += 1
+                return
+            try:
+                route = rules.pathfind(game,here,post,avoid=obstacles,unit=u)
+            except rules.RuleError:
+                continue
+            goal = list(post)
+            typ = "attack" if post in reports else "march"
+            packet = dict(unit_id=uid,type=typ,target=goal,path=route)
+            estimate = rules.preview_route(game,side,packet)["minutes"]
+            if estimate > (due[-1]-view["turn"]+1)*horizon:
+                continue
+            waiting = (backup and post in held and not under_attack and post!=posts[0]
+                       and "reserve_ticks" in view["scenario"] and estimate<horizon)
+            if waiting and not u["order"].get("relieving"):
+                packet.update(type="reserve",watch="approach")
+            same = u["order"]["type"]==packet["type"] and u["order"]["path"]==route
+            # Keep a march in progress. Give slower infantry time to reach
+            # the rear before spending the more flexible mounted reserve.
+            priority = estimate - (2*horizon if same else 0)
+            if (u["kind"]=="cavalry" and not under_attack and not backup
+                    and style in ("interior","forward")):
+                priority += min(5,due[0]-view["turn"])*horizon
+            candidates.append((priority,uid,None if same else packet))
+        if candidates:
+            _,uid,order = min(candidates)
+            out[uid] = order
+            claimed[post] += 1
+
+    assign(posts[0])
+    if sum(p==posts[0] for t,p in schedule)>1 or any(rules.distance(posts[0],p)<=2 for p in reports):
+        assign(posts[0],True)
+    for post in posts[1:]:
+        assign(post)
+    if len(posts)>1:
+        assign(posts[1],True)
+    if len(posts)>2 and style=="depth":
+        assign(posts[-1],True)
+    return out

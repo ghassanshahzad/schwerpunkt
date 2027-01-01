@@ -193,3 +193,31 @@ in place of the three variants. Against line, Austrian wins went from
 from 6/12 to 4/12 and lead from +11.4 to −5.8. These are scripted results
 on one map. The independent river fixture also tests a mirrored approach,
 hidden defenders, a walkable flank, a contested assault and a stalled axis.
+
+## Austrian station defence · v5
+
+Use a fresh output path for each set of orders.
+
+```sh
+python3 -m tests.danube_strategies /tmp/defence-old.jsonl --austrian-ai-only --seeds 4 --baseline-ai
+python3 -m tests.danube_strategies /tmp/defence-new.jsonl --austrian-ai-only --seeds 4
+```
+
+| French cavalry destination · 1805–1808 | French wins before | After | Mean French lead before | After | Trains before | After |
+|---|---:|---:|---:|---:|---:|---:|
+| Munich via Neuburg | 16/16 | 10/16 | +59.9 | −1.8 | 0.81 | 3.81 |
+| Augsburg via Donauwörth | 16/16 | 8/16 | +60.3 | +7.1 | 0.81 | 2.94 |
+
+The first script won more often than it lost, yet the Austrian victories
+were large enough to outweigh those wins. Against defence in depth,
+France lost all four Munich raids and won three Augsburg attacks.
+Against the offensive commander, France won all four Munich raids and
+one Augsburg attack. The French orders in each pairing were unchanged.
+Early cavalry protection at the last station comes at a cost elsewhere.
+
+The separate check with `--first-seed 1820 --seeds 3` gave France 12/12
+wins with each script before the change, then 8/12 with each. The mean
+French lead fell from +61.5 to +2.4 via Neuburg and from +65.2 to +14.9
+via Donauwörth. Defence in depth beat all three raids and lost all three
+concentrations on Augsburg. This pattern warrants testing against players
+who can change their plans once they spot the opposing cavalry.

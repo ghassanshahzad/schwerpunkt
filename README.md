@@ -66,7 +66,11 @@ a pair through and probe a second post. If the advance stalls for two
 turns the commander reassesses the route. Expect the French to threaten
 later stations while another group contests the next departure. Covering
 Neuburg with Ferdinand remains useful even if Donauwörth is quiet.
-See [the trial results](DANUBE-TRIALS.md) for the orders and limitations.
+Austria can post a second division at the active station, send troops
+ahead and leave a reserve under orders to cover the next station. A
+commander favouring defence in depth may commit cavalry early to guard
+the rear. Concentrating on Augsburg can then be more effective than
+raiding Munich. See [the trials](DANUBE-TRIALS.md) for the matchups.
 
 ## Ulm · October 1805
 
