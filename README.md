@@ -219,6 +219,19 @@ march. Shading shows the ground the depot could serve given current
 reports. The numbers count formations there now. Check the opening
 turn, then choose **Send wagons**. This leaves formation orders alone.
 
+Try **Suggest site** after plotting your divisions. The quartermaster
+checks where supplies would run short if the projected line fought
+simultaneously. The suggested loads per hour are potential issues under
+that assumption. A march can use considerably less. Check the road and
+your screen before sending. The suggestion is a draft and you can click
+another hex. When a convoy stalls, the same button can suggest a detour
+around a reported obstruction. A pending order stays yours to revise.
+
+The local opponent uses the same reports and may divert a spare nearby
+formation to seize a visible, unguarded depot. A screen can keep wagons
+moving, but they have no defence of their own. In a breakout the adviser
+avoids the exit hex itself and discounts troops due to leave this turn.
+
 **Cancel change** removes a pending instruction before resolution. Close
 or Escape dismisses a preview. **Locate** centres the wagons. After
 departure use **Relocate** to replot. Replotting loses partial progress
@@ -245,6 +258,9 @@ roads matter. It cannot refill carried stores, restore communications
 or send a victory train. Once you spend a load it is gone. Moving the
 depot again takes it out of service until it reopens.
 
+Run `python3 -m wargame.headless depot-advice private-save.json blue`
+to print a suggestion or `null` without editing the save. The file
+commands `baseline` and `simulate` can now send wagons themselves.
 For a headless order add `"depot":{"type":"stage","target":[14,13]}`
 to a current order packet for the Danube opening. Use an empty `orders`
 list to leave every formation alone. Optional `source` chooses a friendly

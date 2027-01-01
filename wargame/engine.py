@@ -9,7 +9,7 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import breakout, bridges, campaign, depots, dispatches, endings, guards, logistics, march, operations, planning, pursuit, rally, reserves, river_ops, rulesets, supply, traffic, travel
+from . import breakout, bridges, campaign, depots, dispatches, endings, guards, logistics, march, operations, planning, pursuit, quartermaster, rally, reserves, river_ops, rulesets, supply, traffic, travel
 
 SIDES = ("blue", "red")
 KINDS = {"infantry", "cavalry", "army", "corps"}
@@ -1226,6 +1226,16 @@ def refresh_plans(g, doctrines=None):
         river_ops.plan_passage(g,view,plans[side],previous)
 
 
+def local_packet(g, side, *, adapt=True):
+    """Complete opponent packet, including a separately validated army instruction."""
+    orders = local_orders(g,side,adapt=adapt)
+    packet = dict(turn=g["turn"],side=side,orders=orders)
+    advice = quartermaster.advise(g,side,orders) if adapt else None
+    if advice:
+        packet["depot"] = advice["order"]
+    return packet
+
+
 def local_orders(g,side,*,adapt=True):
     """Plan from friendly observations and public terrain using normal orders."""
     obs = observation(g, side)
@@ -1343,6 +1353,12 @@ def local_orders(g,side,*,adapt=True):
                    dispatches.columns(g,obs,plan,mobile,obstacles,claimed))
         result.extend(o for o in station.values() if o)
         mobile = [u for u in mobile if u["id"] not in station]
+        if not protect and plan["phase"]!="resupply" and "breakout" not in obs["scenario"]:
+            raid = quartermaster.raid(g,obs,mobile,obstacles,claimed)
+            if raid:
+                result.append(raid)
+                claimed[tuple(raid["target"])] += 1
+                mobile = [u for u in mobile if u["id"]!=raid["unit_id"]]
         passage = river_ops.assignments(g,obs,plan,mobile,obstacles,claimed)
         result.extend(o for o in passage.values() if o)
         mobile = [u for u in mobile if u["id"] not in passage]

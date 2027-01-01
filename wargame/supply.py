@@ -118,7 +118,9 @@ class Network:
         self.cache[key] = previous
         return previous
 
-    def plan(self, side, own, blocked, activities=None, *, spend=False):
+    def plan(self, side, own, blocked, activities=None, *, spend=False, site=...):
+        if spend and site is not ...:
+            raise rules.RuleError("A projected depot cannot spend loads.")
         sc = self.scenario
         cfg = sc["logistics"]
         hours = sc["tick_minutes"]/60
@@ -146,7 +148,7 @@ class Network:
         if sc.get("stores"):
             logistics.draw_stores(self.game,side,own,rates,spend=spend)
         if "field_depot" in sc:
-            depots.issue(self,side,own,blocked,rates,spare,local,spend=spend)
+            depots.issue(self,side,own,blocked,rates,spare,local,spend=spend,site=site)
         return rates,trees
 
     def annotate(self, side, units, contacts, closed=()):

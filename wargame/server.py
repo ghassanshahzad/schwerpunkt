@@ -55,6 +55,8 @@ class Session:
         if path == "/api/corps-plan":
             return engine.corps_plan(self.game, side, payload.get("hq"), payload.get("target"),
                                      payload.get("mission"))
+        if path == "/api/depot-advice":
+            return engine.quartermaster.advise(self.game,side)
         if path == "/api/preview-depot":
             return engine.depots.survey(self.game,side,payload.get("depot"))
         if path == "/api/preview-group":
@@ -78,7 +80,7 @@ class Session:
         elif path=="/api/local-opponent":
             s=engine.enemy(side)
             if not g["committed"][s]:
-                engine.submit_orders(g,s,engine.local_orders(g,s))
+                engine.import_orders(g,s,engine.local_packet(g,s))
                 engine.commit(g,s)
             if not g["committed"][side]:engine.commit(g,side)
         elif path=="/api/reset":

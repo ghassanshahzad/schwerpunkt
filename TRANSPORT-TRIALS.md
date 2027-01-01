@@ -66,3 +66,39 @@ with a link but less incoming stock than current consumption went from
 Stock below half occupied 1.31% and 0.60% respectively under v7. France
 won 26 games under v6 and 24 under v7. The two seeds per pairing are
 a regression check. The main effect is local to crowded routes.
+
+## Local commanders with and without field orders
+
+Run each command with a new file. Both sides use v7. For each map and
+seed, pair four command styles against the next style in rotation. Keep
+the same map, styles and seed while switching field orders off or on.
+Movement, fighting and decisions can diverge after the first change.
+
+```sh
+python3 -m tests.field_trials /tmp/field-orders.jsonl
+python3 -m tests.field_trials /tmp/field-check.jsonl --first-seed 1820
+python3 -m tests.field_trials --report /tmp/field-check.jsonl
+```
+
+Each batch contains 32 games. Pool time across living combat formations
+of both armies. Short means incoming supplies fell below consumption,
+including formations cut off from permanent supply. Low means carried
+stock below 50. Count both after each half-hour. Overruns are out of
+16 trains when field orders are enabled. Loads issued and lost are
+per army, out of 120 each.
+
+| Seeds | Map | Short, off → on | Low, off → on | Overrun | Issued | Lost |
+|---|---|---:|---:|---:|---:|---:|
+| 1805–06 | Danube | 24.47% → 21.29% | 2.16% → 2.06% | 2 | 22.16 | 12.85 |
+| 1805–06 | Ulm breakout | 30.56% → 28.66% | 15.74% → 14.94% | 8 | 17.64 | 44.12 |
+| 1820–21 | Danube | 24.66% → 21.64% | 2.32% → 2.22% | 1 | 20.18 | 7.47 |
+| 1820–21 | Ulm breakout | 28.38% → 26.66% | 12.68% → 11.88% | 7 | 21.89 | 40.11 |
+
+The second batch used fresh seeds after the adviser was fixed. Both
+show fewer short hours, with a smaller difference in low stock. In
+the first batch all eight Austrian trains were overrun in the breakout,
+six after issuing supplies. A train cannot follow a division off map.
+A battle-demand estimate can send stores to a road held only briefly.
+This remains a weakness when the front is moving quickly. These paired
+runs test general behaviour on two operations. They establish neither
+historical consumption rates nor a winning opening.

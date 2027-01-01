@@ -196,6 +196,10 @@
     const initialOrders = JSON.stringify(state.units.map(u=>u.order));
     $("wagons").click();
     assert(fieldDepot.plotting() && !$("depot-bar").hidden,"field order strip");
+    await $("depot-suggest").onclick();
+    assert($("depot-plan").textContent.includes("projected positions") &&
+           !$("depot-send").hidden && !state.depot.pending, "quartermaster suggests without ordering");
+    assert(!((await json("/api/view?side=red")).depot.pending),"server holds no draft");
     await hexClick(tiles.get("17,7"));
     assert($("depot-send").hidden && $("depot-plan").classList.contains("delay"),"refuse staging on bridge");
     await hexClick(tiles.get("14,13"));

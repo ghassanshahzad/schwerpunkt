@@ -277,14 +277,18 @@ def advance(game, side, blocked, occupied, tiles, roads):
         d["phase"] = "moving" if d["path"] else "unloading"
 
 
-def issue(network, side, units, blocked, rates, spare, local, *, spend):
+def issue(network, side, units, blocked, rates, spare, local, *, spend, site=...):
     """Fill consumption gaps only. The last mile shares remaining transport."""
     game,sc = network.game,network.scenario
     d = game["depots"][side]
-    if d["phase"]!="open" or d["pending"]:
+    if site is ...:
+        if d["phase"]!="open" or d["pending"]:
+            return
+        site = d["at"]
+    if site is None or not d["loads"]:
         return
     cfg = sc["field_depot"]
-    source = tuple(d["at"])
+    source = tuple(site)
     tree = network._tree(side,blocked,field=source)
     hours = sc["tick_minutes"]/60
     requests,routes,weights = {},{},{}

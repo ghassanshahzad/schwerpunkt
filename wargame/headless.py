@@ -21,6 +21,9 @@ def main():
     a=commands.add_parser("submit");a.add_argument("save");a.add_argument("side",choices=e.SIDES);a.add_argument("orders")
     c=commands.add_parser("commit");c.add_argument("save");c.add_argument("side",choices=e.SIDES)
     b=commands.add_parser("baseline");b.add_argument("save");b.add_argument("side",choices=e.SIDES)
+    advice=commands.add_parser("depot-advice",help="Print a suggested field order without changing the save.")
+    advice.add_argument("save")
+    advice.add_argument("side",choices=e.SIDES)
     end=commands.add_parser("concede");end.add_argument("save");end.add_argument("side",choices=e.SIDES)
     sim=commands.add_parser("simulate");sim.add_argument("save");sim.add_argument("--turns",type=int,default=1)
     args=p.parse_args()
@@ -33,6 +36,9 @@ def main():
             write(args.save, g)
         else:
             g=read(args.save);e.validate_state(g)
+            if args.cmd=="depot-advice":
+                print(json.dumps(e.quartermaster.advise(g,args.side),indent=2,allow_nan=False))
+                return
             if args.cmd=="observe":
                 if Path(args.output).resolve()==Path(args.save).resolve():raise e.RuleError("Observation cannot overwrite the private save.")
                 write(args.output,e.observation(g,args.side));print(f"Exported {args.side} turn {g['turn']} intelligence to {args.output}");return
@@ -42,13 +48,16 @@ def main():
                 e.commit(g,args.side)
                 if all(g["committed"].values()):e.resolve_turn(g)
             elif args.cmd=="baseline":
-                e.submit_orders(g,args.side,e.local_orders(g,args.side));e.commit(g,args.side)
+                e.import_orders(g,args.side,e.local_packet(g,args.side))
+                e.commit(g,args.side)
                 if all(g["committed"].values()):e.resolve_turn(g)
             elif args.cmd=="simulate":
                 for _ in range(max(0,args.turns)):
                     if g["phase"]=="ended":break
                     for side in e.SIDES:
-                        if not g["committed"][side]:e.submit_orders(g,side,e.local_orders(g,side));e.commit(g,side)
+                        if not g["committed"][side]:
+                            e.import_orders(g,side,e.local_packet(g,side))
+                            e.commit(g,side)
                     e.resolve_turn(g)
             write(args.save,g)
         print(f"{args.save}: turn {g['turn']}, phase {g['phase']}")

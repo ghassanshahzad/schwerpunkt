@@ -336,3 +336,30 @@ affected resources and fractions in the dispatch cache key. Use residual
 capacities for distribution from a field depot. Actual issue includes
 the present interval. Prospective reports and replay show intervals
 remaining after it. Never expose the other army's queue records.
+
+### Quartermaster and field orders
+
+`quartermaster.advise` is a read-only query. The player uses the current
+friendly orders. The local commander passes proposed orders before sealing
+the turn. A continuing march uses its remaining path and wait directly.
+The estimate takes the intended destination within two turns, otherwise
+the first turn's stop. Stop short of a reported enemy. For a withdrawal
+off map, use only the first turn's halt and exclude departures within it.
+
+Rebuild the freight tree with current contacts, projected friendly screens
+and reported repairs. Pass `site=None` to `Network.plan` to isolate ordinary
+dispatch and fixed stores. Pass a hex to try the actual local allocator at
+that site. Both modes reject spending. Omitting the argument uses the live
+depot. Rank potential battle issues along the roads back from shortages,
+accounting for opening time and exposure. Skip exits, reject an unscreened
+site near contact and require a material improvement before relocating.
+Use the normal wagon preview to test a detour after a reported blockage.
+
+`POST /api/depot-advice` takes a side and returns null or a proposal with
+an order and reason. Shortfall proposals include formations and loads per
+hour. The client still needs to preview and submit a chosen order.
+`engine.local_packet` combines formation and optional depot orders for the
+browser and file opponents. `local_orders` alone remains available for
+formation-only trials. Only an observed open depot without a nearby guard
+can draw a spare column away on a short raid. This assignment yields to
+urgent defence, resupply and breakout tasks.

@@ -71,6 +71,7 @@ const fieldDepot = (() => {
     $("depot-state").textContent = phase(d) + position(d) + " · " + loads(d.loads) + "/" + cfg.loads + " loads";
     $("depot-source").hidden = !editing() || d.at != null || state.scenario.supply[state.side].length < 2;
     $("depot-clear").hidden = !editing() || !d.pending;
+    $("depot-suggest").hidden = !editing() || !!d.pending || (!["open","base"].includes(d.phase) && !d.delay);
     $("depot-locate").hidden = !d.at && !plan;
     $("depot-send").hidden = !editing() || !draft;
     $("depot-send").textContent = d.pending ? "Replace order" : d.at ? "Relocate" : "Send wagons";
@@ -127,6 +128,35 @@ const fieldDepot = (() => {
         error = true;
         message = ex.message;
       }
+    }
+    refresh();
+    draw();
+  }
+  async function suggest() {
+    if (!editing() || state.depot.pending) return;
+    reset();
+    const token = sequence, view = state;
+    message = "Checking projected shortages…";
+    refresh();
+    draw();
+    try {
+      const offer = await json("/api/depot-advice", {side:view.side});
+      if (token !== sequence || state !== view || !editing()) return;
+      if (!offer) {
+        message = "No better site found on reported roads. You can still choose a hex.";
+      } else {
+        const result = await json("/api/preview-depot", {side:view.side,depot:offer.order});
+        if (token !== sequence || state !== view || !editing()) return;
+        draft = {order:offer.order,result};
+        if (!view.depot.at) $("depot-source").value = at(result.source);
+        message = offer.reason === "detour" ? "Alternate road around reported obstruction" :
+          "Battle demand at projected positions · " + offer.loads_per_hour +
+          " loads/h to " + offer.formations + (offer.formations === 1 ? " formation" : " formations");
+      }
+    } catch (ex) {
+      if (token !== sequence || state !== view) return;
+      message = ex.message;
+      error = true;
     }
     refresh();
     draw();
@@ -245,6 +275,7 @@ const fieldDepot = (() => {
   function bind() {
     $("wagons").onclick = show;
     $("depot-close").onclick = close;
+    $("depot-suggest").onclick = suggest;
     $("depot-send").onclick = () => submit(false);
     $("depot-clear").onclick = () => submit(true);
     $("depot-source").onchange = () => {

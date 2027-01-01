@@ -522,3 +522,14 @@ Preserve reciprocal movement on ordinary roads, exemptions for HQs and
 the final deployment of attacks and probes. The model abstracts a moving
 column by its tail at each entered hex. These playtest assumptions do not
 model a continuous physical column or a historical wagon count.
+
+### Field supply decisions
+
+A commander can ask the staff where the projected line would struggle
+in a simultaneous battle. Keep this estimate conditional. It should
+help choose an axis, leaving the player to weigh actual contact, timing
+and the danger of losing the reserve. The staff cannot know where an
+unseen opponent will move. The local opponent uses the same estimate,
+may decline to move a working depot and can act on a sighted opportunity
+to overrun enemy stores. Neither commander gains sight from the train.
+These decision thresholds are prototype choices.

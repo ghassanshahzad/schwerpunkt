@@ -46,7 +46,7 @@ and compare paired orders across seeds. A win rate alone cannot establish
 historical plausibility. Avoid changing deployments to compensate for an engine
 defect. Defer tactical battles, grand strategy and detailed economic simulation.
 
-## Milestone I · in progress
+## Milestone I · movement and logistics implemented
 
 Implemented and tested across two map scales
 
@@ -61,8 +61,23 @@ Implemented and tested across two map scales
 * Temporary road use by marching divisions and wagons. River entrances
   queue across approaches. Cargo and routine freight share existing limits.
 
-Next, exercise staging and interdiction with the operational opponent.
-Test the value of a second route when a convoy is delayed or at risk.
+* Optional site advice, detours around reported obstructions, and orders
+  for the local opponent to stage and raid. See the [paired campaign
+  results](TRANSPORT-TRIALS.md). A retreating army can still leave its
+  reserve behind when the front moves. Revisit escort and withdrawal
+  decisions during operational AI work.
+
+This completes the first set of acceptance checks. Rates and staff
+choices remain provisional. Keep the matched map and route tests when
+changing command timing or movement.
+
+## Milestone II · command and intelligence
+
+Start with the same change of plan near and far from headquarters.
+Measure where a division goes while the new instruction travels, when
+it takes effect and whether the report arrives in time to intervene.
+Preserve the older rules for existing saves. Test contact, a broken
+route, a second change of plan and save/load partway through delivery.
 
 Command ranges, observation radii and stacking remain in map units.
 The engine assumes two armies, infantry and cavalry combat formations,
