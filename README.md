@@ -177,7 +177,16 @@ Choose **March pace** in the Ulm order dialog. Compare both timetables
 before picking a stance. A forced march saves 7½ minutes per
 overland kilometre by day, down to a minimum of 15 minutes. It cannot hasten a crossing,
 bridge work or exit passage. Riding along a good road already hits
-the minimum. Move at ordinary pace when forcing saves no time.
+the minimum. The preview shows both fatigue and straggling estimates
+before you choose. It explains when speed limits or crossing work
+prevent any gain. These costs are measured on arrival. Troops reaching
+their destination early can recover before the end of the turn.
+
+For a quick check in **The Turning Movement**, select Ferdinand and
+Klenau together and plot an attack on **Donauwörth bridge (17,7)**.
+The town at **17,6** awards the points. At ordinary pace, the clear
+route takes Ferdinand 7½ hours and Klenau 19½ hours. To hurry only the
+infantry, give separate orders. See [the bridge test](DANUBE.md#the-donauwörth-bridge).
 
 - At 60 fatigue add 7½ daylight minutes per km to the next step. At 85 add another.
   Step costs are fixed on departure. At night that penalty doubles.

@@ -198,9 +198,13 @@
     selectUnit("A-Fer");
     await plan(tiles.get("17,7"));
     assert(getComputedStyle($("reserve-choice")).display === "none", "march hides reserve triggers");
+    assert($("estimate").innerText.includes("maximum land speed") &&
+           $("estimate").innerText.includes("Crossings cannot be hurried") &&
+           $("estimate").innerText.includes("Forced · fatigue"), "explain pace before changing orders");
     $("march-pace").value="forced";
     $("march-pace").onchange();
     assert($("estimate").innerText.includes("No earlier arrival"),"forcing cannot speed up Ferdinand here");
+    assert($("estimate").innerText.includes("Ordinary · fatigue"),"compare the cost of ordinary pace");
     $("march-pace").value="ordinary";
     $("march-pace").onchange();
     const beforeReserve = preview.get("A-Fer").minutes;

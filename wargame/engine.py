@@ -293,7 +293,8 @@ def preview_route(g, side, data):
     wait = max(0, unit["cooldown"] - 1) + order.get("command_wait", 0)
     if order["type"] == "reserve":
         wait += g["scenario"]["reserve_ticks"] + transmission_ticks(g,command_links(g,unit))
-    ticks, end, delays, forecast = march.estimate(g, unit, order, tiles, roads, wait)
+    ticks, end, delays, forecast = march.estimate(g, unit, order, tiles, roads, wait,
+                                                 explain_pace=data.get("compare_pace",False))
     elapsed = ticks * minutes
     repairs = bridges.repairs(g, side)
     if order["type"] in bridges.ORDERS:

@@ -125,7 +125,7 @@ def recover(unit):
         unit["straggling"] = max(0, unit["straggling"] - 1)
 
 
-def estimate(game, unit, order, tiles, roads, wait):
+def estimate(game, unit, order, tiles, roads, wait, *, explain_pace=False):
     """Unopposed timetable. Same costs, light changes and effort as resolution."""
     previous = end = rules.pos(unit)
     repairs = rules.bridges.repairs(game, unit["side"])
@@ -135,6 +135,7 @@ def estimate(game, unit, order, tiles, roads, wait):
     limit = game["scenario"]["turn_hours"] * 60 // game["scenario"]["tick_minutes"]
     projected = unit.copy()
     forced = order.get("forced", False)
+    limits = set()
     credit = 0
     for step in order["path"]:
         dest = tuple(step)
@@ -145,7 +146,21 @@ def estimate(game, unit, order, tiles, roads, wait):
             delays.append(list(dest))
         effort = rules.edge_cost(tiles, roads, previous, dest, rules.road_ticks(game, unit))
         if managed:
-            effort = work(game["scenario"], effort, projected["fatigue"], forced, tiles[dest]["terrain"] == "ford")
+            base = effort
+            crossing = tiles[dest]["terrain"] == "ford"
+            effort = work(game["scenario"], base, projected["fatigue"], forced, crossing)
+            if explain_pace and not forced:
+                # Compare using the same fatigue at the start of each leg.
+                # If any leg can gain time, the overall result may instead
+                # reflect the clock or higher fatigue on later legs.
+                if crossing:
+                    limits.add("crossing")
+                elif work(game["scenario"],base,projected["fatigue"],True,False) < effort:
+                    limits.add("can_gain")
+                elif game["scenario"].get("travel",{}).get("forced_minutes_per_km")==0:
+                    limits.add("rules")
+                else:
+                    limits.add("minimum")
         if "travel" in game["scenario"]:
             done, credit = travel.timetable(game, effort, elapsed, credit)
         else:
@@ -159,4 +174,6 @@ def estimate(game, unit, order, tiles, roads, wait):
     forecast = {}
     if managed and order["path"]:
         forecast.update(fatigue=projected["fatigue"], straggling=projected.get("straggling", 0))
+        if limits and "can_gain" not in limits:
+            forecast["pace_limits"] = sorted(limits)
     return elapsed, list(end), delays, forecast

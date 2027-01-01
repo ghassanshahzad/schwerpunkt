@@ -221,3 +221,47 @@ French lead fell from +61.5 to +2.4 via Neuburg and from +65.2 to +14.9
 via Donauwörth. Defence in depth beat all three raids and lost all three
 concentrations on Augsburg. This pattern warrants testing against players
 who can change their plans once they spot the opposing cavalry.
+
+## The race for the span
+
+Run the following two commands. The 96 games share the same four seeds
+and all three Austrian variants target **17,7**. In steady both march
+normally. Line forces Ferdinand, while foot forces Klenau. Only the first
+order changes. For the original town comparison, bridge and ordinary
+still target 17,6.
+
+```sh
+python3 -m tests.bridge_trials --variants steady line foot --plans forward depth interior offensive raid race span sprint > /tmp/pace.jsonl
+python3 -m tests.bridge_trials --report /tmp/pace.jsonl
+```
+
+| Against four AI doctrines | Ferdinand on span T1 | Klenau on span T1 | Klenau on span T2 | Austrian wins | Mean Austrian lead | Mean trains |
+|---|---:|---:|---:|---:|---:|---:|
+| steady | 8/16 | 0/16 | 16/16 | 2/16 | −12.2 | 3.50 |
+| line | 8/16 | 0/16 | 16/16 | 3/16 | −11.3 | 3.44 |
+| foot | 8/16 | 8/16 | 16/16 | 4/16 | −12.7 | 3.75 |
+
+The occupancy columns count living formations on the bridge at the
+**end** of a turn, including those in contact. AT-town-T1 records
+ownership of the separate town. In all 48 AI games France held the
+town at dusk on T1. Forward and interior kept Ferdinand off the bridge
+on T1. He reached it against depth and offensive.
+
+In the clear, Ferdinand reaches the bridge at +7h30 either way. The
+two approach legs are already at the mounted speed limit. Crossing work
+cannot be hurried. On seed 1805 against the raid, his fatigue at the
+planning boundary was 2.72 at ordinary pace and 15.44 when forced.
+The forecast measures fatigue on arrival, before any recovery. Klenau
+can reduce +19h30 to +12h00 at the cost of arriving with 50 fatigue
+and 10.5% straggling. Earlier arrival did not consistently translate
+to a better score. Four seeds per doctrine give limited evidence.
+
+The remaining 48 games use the scripted French raid with a different
+first order for the starting cavalry. Raid goes east. Race goes to the
+town. Span and sprint go directly to the bridge at ordinary and forced
+pace respectively. Against both bridge challenges Ferdinand missed
+the span on T1 and Klenau missed it on T2 across all 24 games. On
+seed 1805 the two cavalry formations met on opposite approaches.
+All three Austrian scripts keep trying to take the crossing, even
+after a costly check. A human could abandon the attempt and contest
+the road south instead.

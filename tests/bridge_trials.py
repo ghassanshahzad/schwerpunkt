@@ -6,7 +6,9 @@ import json
 from concurrent.futures import ProcessPoolExecutor
 from tests.danube_strategies import ROOT, e, ULM, DON, AUG, MUN, GUN, STYLES, player
 
-WEST, MID, EAST = (8,9), (12,8), (22,6)
+WEST, MID, SPAN, EAST = (8,9), (12,8), (17,7), (22,6)
+VARIANTS = ("bridge","town","line","bank","ordinary","steady","foot","watch","screen")
+PLANS = (*STYLES,"raid","race","span","sprint")
 
 
 def defence(g, variant):
@@ -17,7 +19,7 @@ def defence(g, variant):
     t = view["turn"]
     goals = {"Lou":ULM,"Ker":ULM,"Hoh":GUN if variant in ("town","bank") else WEST,
              "Gyu":MID,"Kle":DON,"Fer":DON,"Got":AUG if t<=9 else MUN}
-    post = (17,7) if variant in ("line","bank","watch","screen") else DON
+    post = SPAN if variant in ("line","steady","foot","bank","watch","screen") else DON
     goals["Kle"] = goals["Fer"] = post
     kle = own.get("A-Kle")
     if kle and e.pos(kle)==post and kle["order"].get("prepared_minutes",0)>=240:
@@ -52,8 +54,9 @@ def defence(g, variant):
         elif u["order"]["target"]==list(dest) and u["order"]["path"]:
             continue
         else:
+            force = "A-Kle" if variant=="foot" else "A-Fer"
             order = dict(type="attack",target=list(dest),stance="balanced",
-                         forced=uid=="A-Fer" and t==1 and variant!="ordinary")
+                         forced=uid==force and t==1 and variant not in ("ordinary","steady"))
         orders.append(dict(order,unit_id=uid))
     return orders
 
@@ -65,18 +68,25 @@ def scenario(profile=None):
     return sc
 
 
+def french_orders(g, plan, adapt=True):
+    if plan in STYLES:
+        return e.local_orders(g,"blue",adapt=adapt)
+    blue = player(g,"blue","raid")
+    if plan in ("race","span","sprint") and g["turn"]==1:
+        for o in blue:
+            if o["unit_id"]=="F-Kle":
+                o.update(target=list(DON if plan=="race" else SPAN),forced=plan=="sprint")
+                o.pop("via",None)
+    return blue
+
+
 def run(case):
     plan,variant,seed,profile,adapt = case
     g = e.new_game(scenario(profile),seed,doctrines={"blue":plan} if plan in STYLES else {})
     hist = []
     while g["phase"]!="ended":
         passage = g["plans"]["blue"].get("passage") if plan in STYLES and adapt else None
-        blue = e.local_orders(g,"blue",adapt=adapt) if plan in STYLES else player(g,"blue","raid")
-        if plan=="race" and g["turn"]==1:
-            for o in blue:
-                if o["unit_id"]=="F-Kle":
-                    o.update(target=list(DON))
-                    o.pop("via",None)
+        blue = french_orders(g,plan,adapt)
         for side,orders in [("blue",blue),("red",defence(g,variant))]:
             e.submit_orders(g,side,orders)
             e.commit(g,side)
@@ -89,7 +99,7 @@ def run(case):
         moves = {o["unit_id"]:[o["type"],o.get("target"),o.get("attack_tick")] for o in blue}
         hist.append(dict(passage=passage,orders=moves,releases=releases,interceptions=interceptions,don=g["control"].get("17,6"),west=WEST in locations,
                          east=EAST in locations,deep=any(p[1]>=12 for p in locations),
-                         crossings=[p for p in (WEST,MID,(17,7),EAST,(3,10)) if p in locations],
+                         crossings=[p for p in (WEST,MID,SPAN,EAST,(3,10)) if p in locations],
                          positions={k:e.pos(u) for k,u in g["units"].items() if e.regular(u) and e.alive(u)}))
     return dict(adapt=adapt,plan=plan,variant=variant,seed=seed,ruleset=g["scenario"]["ruleset"],hist=hist,trains=sum(g["deliveries"]),
                 margin=round(g["result"]["red"]["total"]-g["result"]["blue"]["total"],1))
@@ -97,9 +107,9 @@ def run(case):
 
 def report(rows):
     """Read JSON lines from a completed or partial run."""
-    print("Austria France Games AT-wins Draws AT-lead Trains West East Deep AT-Don-T1")
-    for variant in ("bridge","town","line","bank","ordinary","watch","screen"):
-        for plan in ("AI",*STYLES,"raid","race"):
+    print("Austria France Games AT-wins Draws AT-lead Trains West East Deep AT-town-T1 Fer-span-T1 Kle-span-T1 Kle-span-T2")
+    for variant in VARIANTS:
+        for plan in ("AI",*PLANS):
             cases = [r for r in rows if r["variant"]==variant and
                      (r["plan"] in STYLES if plan=="AI" else r["plan"]==plan)]
             if not cases:
@@ -108,7 +118,9 @@ def report(rows):
             print(variant,plan,len(cases),sum(m>0 for m in margins),margins.count(0),
                   round(mean(margins),1),round(mean(r["trains"] for r in cases),2),
                   *(sum(any(h[k] for h in r["hist"]) for r in cases) for k in ("west","east","deep")),
-                  sum(r["hist"][0]["don"]=="red" for r in cases))
+                  sum(r["hist"][0]["don"]=="red" for r in cases),
+                  *(sum(len(r["hist"])>i and tuple(r["hist"][i]["positions"].get(uid,()))==SPAN
+                        for r in cases) for i,uid in ((0,"A-Fer"),(0,"A-Kle"),(1,"A-Kle"))))
 
 
 def bypass(profile=None):
@@ -135,10 +147,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report",nargs="+",type=str)
     parser.add_argument("--bypass",action="store_true")
-    parser.add_argument("--variants",nargs="+",choices=("bridge","town","line","bank","ordinary","watch","screen"),
+    parser.add_argument("--variants",nargs="+",choices=VARIANTS,
                         default=["bridge","town","line"])
     parser.add_argument("--workers",type=int,default=6)
-    parser.add_argument("--plans",nargs="+",choices=(*STYLES,"raid","race"),default=(*STYLES,"raid","race"))
+    parser.add_argument("--plans",nargs="+",choices=PLANS,default=(*STYLES,"raid","race"))
     parser.add_argument("--ruleset")
     parser.add_argument("--baseline-ai",action="store_true",help="Disable river adaptation for matched comparisons")
     parser.add_argument("--seeds",type=int,default=4)

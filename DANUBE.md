@@ -57,6 +57,29 @@ cavalry reach first, who still has a supplied reserve at dusk on turn 7
 and whether the Munich road stays open on turn 11. Repeat against
 `--doctrine depth` if one plan looks obviously better.
 
+## The Donauwörth bridge
+
+Use the same opening with a fresh v5 game. The town (17,6) is the
+objective. Holding its bridge (17,7) blocks a crossing even while the
+enemy owns the town. Check both hexes in the replay.
+
+1. Keep Loudon and Kerpen at Ulm, Hohenzollern on the Günzburg bridge
+   and Gyulay on the Dillingen bridge. Send Gottesheim to Augsburg.
+2. Order Ferdinand and Klenau to attack 17,7 **as ready** at ordinary
+   pace. In the second game force only Klenau. Leave all other orders
+   unchanged. Choosing a common attack time would also delay Ferdinand.
+3. Compare the first contact, who occupies the span at dusk and when
+   Klenau can start preparing his position. Check straggling as well as
+   fatigue. After Klenau digs in, compare leaving Ferdinand in the
+   centre with staging him at 20,7 and watching Neuburg (22,6) on
+   approach. A reserve still needs a sighting or a friendly report.
+4. Against a different French doctrine, decide whether to keep trying
+   for the span if both formations get pinned on its approach. Check
+   the trains and the route to Augsburg before committing a third unit.
+
+See [matched opening results](DANUBE-TRIALS.md#the-race-for-the-span)
+for the scripted versions and limits of the test.
+
 ## Historical basis and limits
 
 The starting problem draws on the French turning movement north of the

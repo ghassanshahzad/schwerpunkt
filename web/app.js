@@ -1238,11 +1238,20 @@ async function plan(tile, plotExit = false) {
         const eta = u.engaged ? "in contact" : route.minutes / 60 + " h · turn end " + route.end.join(",");
         const effort = route.fatigue == null || u.engaged ? "" : " · fatigue " + Math.round(route.fatigue) + " · " + route.straggling + "% behind";
         $("estimate").append(node("div", u.name + " · " + eta + effort));
-        if (!u.engaged && forced && normal[i].forced_estimate) {
-          const saved = normal[i].minutes - route.minutes;
-          const message = saved > 0 ? saved + " min saved" : saved < 0
-            ? "Slower by " + -saved + " min" : "No earlier arrival";
-          $("estimate").append(node("div", message + " compared with ordinary pace.", saved > 0 ? "muted" : "delay"));
+        if (!u.engaged && !$("pace-choice").hidden && normal[i].forced_estimate) {
+          const ordinary = normal[i], fast = ordinary.forced_estimate;
+          const saved = ordinary.minutes - fast.minutes;
+          const comparison = saved > 0 ? saved + " min saved by forcing" : saved < 0
+            ? "Forcing costs " + -saved + " min" : "No earlier arrival by forcing";
+          const limits = ordinary.pace_limits || [];
+          const reasons = [];
+          if (limits.includes("minimum")) reasons.push("Already at maximum land speed.");
+          if (limits.includes("crossing")) reasons.push("Crossings cannot be hurried.");
+          if (limits.includes("rules")) reasons.push("This ruleset gives no speed bonus.");
+          const other = forced ? ordinary : fast;
+          const cost = (forced ? "Ordinary" : "Forced") + " · fatigue " + Math.round(other.fatigue)
+            + " · " + other.straggling + "% behind.";
+          $("estimate").append(node("div", [comparison + ".", ...reasons, cost].join(" "), saved > 0 ? "muted" : "delay"));
         }
       }
       supplyOutlook(units, routes, forced);
