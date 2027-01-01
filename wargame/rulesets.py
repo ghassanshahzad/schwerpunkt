@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1] / "rulesets"
 OPTIONS = {"turn_hours", "tick_minutes", "early_end", "rally", "column_ticks",
            "endurance", "army_range", "corps_range", "command_delay_ticks",
-           "control_delay_ticks", "cavalry_road_ticks", "travel", "logistics", "crossing_guard", "reserve_ticks", "field_depot", "road_use", "couriers"}
+           "control_delay_ticks", "cavalry_road_ticks", "travel", "logistics", "crossing_guard", "reserve_ticks", "field_depot", "road_use", "couriers", "scout_reports"}
 
 
 def editions(scenario):

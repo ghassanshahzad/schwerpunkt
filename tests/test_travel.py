@@ -66,6 +66,8 @@ class ScaleTests(unittest.TestCase):
         old["scenario"].pop("field_depot")
         old["scenario"].pop("road_use")
         old["scenario"].pop("couriers")
+        old["scenario"].pop("scout_reports")
+        old.pop("scout_mail")
         old.pop("depots")
         old["scenario"]["ruleset"] = "napoleonic-v1"
         self.assertEqual(e.road_ticks(session.game,None),4.5)

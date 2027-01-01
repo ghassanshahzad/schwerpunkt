@@ -9,7 +9,7 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import breakout, bridges, campaign, couriers, depots, dispatches, endings, guards, logistics, march, operations, planning, pursuit, quartermaster, rally, reserves, river_ops, rulesets, supply, traffic, travel
+from . import breakout, bridges, campaign, couriers, depots, dispatches, endings, guards, logistics, march, operations, planning, pursuit, quartermaster, rally, recon, reserves, river_ops, rulesets, supply, traffic, travel
 
 SIDES = ("blue", "red")
 KINDS = {"infantry", "cavalry", "army", "corps"}
@@ -850,13 +850,7 @@ def visibility(g,side):
     visible=set()
     dark = campaign.night(g)
     for u in own:
-        radius = 1 if not regular(u) or tiles[pos(u)]["terrain"] == "forest" else 2
-        if u["kind"] == "cavalry":
-            radius += 1
-        if dark:
-            radius = max(1, radius - 1)
-        if u.get("condition"):
-            radius = 1
+        radius = recon.radius(u,tiles,dark)
         for q in range(u["q"]-radius,u["q"]+radius+1):
             for r in range(u["r"]-radius,u["r"]+radius+1):
                 p=(q,r)
@@ -877,35 +871,29 @@ def update_intelligence(g, report=True):
             if pos(objective) in visible:
                 key = objective_key(objective)
                 memory[key] = g.get("control", {}).get(key)
-        seen=set()
-        scouts = [pos(unit) for unit in g["units"].values()
-                  if unit["side"] == side and alive(unit)
-                  and (unit["kind"] == "cavalry" or unit["order"]["type"] == "probe")]
-        for u in g["units"].values():
-            if u["side"]==side or not alive(u) or pos(u) not in visible:continue
-            uid=u["id"];seen.add(uid);first=uid not in contacts
-            # Stable approximate observations; never export opponent's actual strength/order.
-            fraction=u["strength"]/max(1,u["max_strength"])
-            band="high" if fraction>=.7 else ("reduced" if fraction>=.3 else "low")
-            close = any(distance(p, pos(u)) <= 1 for p in scouts)
-            prior = contacts.get(uid, {})
-            contacts[uid]={"strength_range":strength_range(u["strength"], 10 if close else 25),
-                           "observation":"close reconnaissance" if close else "sighting",
-                           "contact_id":contacts[uid]["contact_id"] if not first else f"C-{len(contacts)+1:02d}","kind":u["kind"],"q":u["q"],"r":u["r"],
-                           "strength_estimate":band,"last_seen_turn":g["turn"],
-                           "last_seen_tick":g["tick"],"current":True}
-            if u.get("condition") in ("routed", "shattered"):
-                contacts[uid]["retreating"] = True
+        seen,checked = recon.arrivals(g,side,visible)
+        for uid,u in seen.items():
+            first = uid not in contacts
+            prior = contacts.get(uid,{})
+            close = u["observation"]=="close reconnaissance"
+            contacts[uid] = dict(u,contact_id=prior.get("contact_id",f"C-{len(contacts)+1:02d}"))
             reacquired = not first and not prior["current"]
             refined = close and prior.get("observation") != "close reconnaissance"
             if report and (first or reacquired or refined):
                 low, high = contacts[uid]["strength_range"]
                 source = "Sighted again" if reacquired else "Close reconnaissance" if close else "Sighted"
+                if u.get("report_minutes"):
+                    source += f' · seen {u["report_minutes"]} min ago'
                 event(g, [side], f'{source} · {contacts[uid]["contact_id"]} · {u["kind"]} at {u["q"]},{u["r"]} · estimated strength {low}–{high}.', "intelligence", pos(u))
         for uid,c in contacts.items():
             if uid not in seen:
+                # The last replay frame and next planning boundary share a clock.
+                if (g["tick"]==0 and c.get("received_turn")==g["turn"]-1
+                        and c.get("received_tick")==g["scenario"]["turn_hours"]*60//g["scenario"]["tick_minutes"]
+                        and pos(c) not in checked):
+                    continue
                 c["current"] = False
-                if pos(c) in visible:
+                if pos(c) in checked:
                     c["position_checked"] = True
 
 
@@ -1096,7 +1084,7 @@ def observation(g,side):
     return {**battlefield(g,side), "version":VERSION, "side":side,
             "replay_turn":g["replay"][side][0]["turn"] if g.get("replay", {}).get(side) else None,
             "phase":g["phase"],"committed":dict(g["committed"]),
-            "scenario":{k:copy.deepcopy(sc[k]) for k in ("ruleset","id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end","rally","column_ticks","endurance","logistics","crossing_guard","reserve_ticks","field_depot","road_use","couriers") if k in sc},
+            "scenario":{k:copy.deepcopy(sc[k]) for k in ("ruleset","id","name","description","width","height","hex_km","turn_hours","tick_minutes","max_turns","tiles","roads","sides","supply","relief","start","breakout","bridges","cavalry_road_ticks","early_end","rally","column_ticks","endurance","logistics","crossing_guard","reserve_ticks","field_depot","road_use","couriers","scout_reports") if k in sc},
             "battles":[{k:copy.deepcopy(v) for k,v in entry.items() if k!="sides"}
                        for entry in g["events"] if side in entry["sides"] and entry["kind"] in ("combat", "battle")][-300:],
             "events":[{k:copy.deepcopy(v) for k,v in e.items() if k!="sides"} for e in g["events"] if side in e["sides"] and e["kind"] != "battle"][-100:],
@@ -1534,6 +1522,7 @@ def validate_state(g):
             raise RuleError("Cavalry road time must be 2 or 3 ticks.")
         endings.validate(g)
         campaign.validate(g)
+        recon.validate(g,tiles)
         if type(g["scenario"].get("couriers",False)) is not bool:
             raise RuleError("Invalid courier setting.")
         breakout.validate(g, tiles)

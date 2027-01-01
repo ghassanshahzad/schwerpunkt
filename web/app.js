@@ -1024,6 +1024,8 @@ function plottedContact(c) {
   return c.confidence !== "archived";
 }
 function contactStatus(c) {
+  if (c.current && c.report_minutes) return "Report · seen " + c.age_minutes + " min ago · " +
+    c.confidence + " confidence" + (c.retreating ? " · retreating" : "");
   if (c.current && c.retreating) return "Current · retreating";
   if (c.current) return c.confidence ? "Current · " + c.confidence + " confidence" : "Current";
   if (c.age_minutes == null) return "Stale";

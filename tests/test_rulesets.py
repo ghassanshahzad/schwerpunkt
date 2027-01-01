@@ -30,6 +30,8 @@ class ProfileTests(unittest.TestCase):
         save["scenario"].pop("field_depot")
         save["scenario"].pop("road_use")
         save["scenario"].pop("couriers")
+        save["scenario"].pop("scout_reports")
+        save.pop("scout_mail")
         save.pop("depots")
         session.action("/api/load",dict(save=save,side="red"))
         self.assertNotIn("ruleset",session.game["scenario"])

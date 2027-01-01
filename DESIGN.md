@@ -543,3 +543,14 @@ a return march. The longer delay in the dusk test is a deliberate
 stress case. This first version abstracts the courier's journey as
 time per broken link. Standing orders, local posture changes and
 contact response keep the existing rules.
+
+### Scouts, screens and report age
+
+Under v9, a division can act on a local encounter before army headquarters
+learns about a sighting. Freeze the estimate when observed. Prefer a fast
+observer and distinguish time seen from time received. A combat report
+has priority. Initial intelligence is available at deployment. A cavalry
+screen denies a view from a particular bearing, so an observer to the
+flank can still pick up the column. Using any shortest hex line for
+screening and the same link penalty in both directions are prototype
+assumptions. Only enemy counter reports use this additional delay.

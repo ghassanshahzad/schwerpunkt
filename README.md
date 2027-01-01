@@ -464,6 +464,22 @@ counter to inspect that hex, or hover for a quick estimate. Strength is in
 game points. A full Crossroads division has 100. A stale range describes
 the last sighting, even if the formation has since moved or taken losses.
 
+**Reports in transit.** New Ulm games start with an immediate briefing.
+After that, an enemy formation sighted by a distant observer can move
+before its report arrives. Check **Enemy contacts** for the age of the
+sighting. The fastest observer sends the report, paying the same delay
+per broken HQ link as a movement order. Close reconnaissance wins a tie.
+The reported range describes what the observer saw at the time. Combat
+contact remains immediate. The delay applies to enemy counters. Bridge,
+objective and wagon observations still use local sight.
+
+**Cavalry screens.** Place fresh cavalry between an enemy observer and
+the formation you want to conceal. Free, orderly cavalry on a shortest
+hex line blocks the view of more distant counters along that bearing.
+Moving another scout to the flank can reveal the column. An adjacent
+observer can always see through to the next hex. Fighting or disordered
+cavalry cannot screen. Terrain and darkness still affect observer range.
+
 Close reconnaissance gives **high** confidence and ordinary sightings
 give **moderate** confidence. A lost contact shows **low** confidence and
 the time since observation. Its dashed counter leaves the map after 12
@@ -924,7 +940,7 @@ resume movement, compared with three after an orderly or forced retreat.
 
 ## Rulesets
 
-Both Ulm scenarios share [Napoleonic defaults](rulesets/napoleonic-v8.json).
+Both Ulm scenarios share [Napoleonic defaults](rulesets/napoleonic-v9.json).
 They cover turn length, endurance, rally, column spacing, cavalry road travel,
 command and control. The Turning Movement overrides HQ reach and command delay.
 The three fictional operations keep their original parameters as controls.
@@ -967,6 +983,7 @@ See [authoring local capacity](IMPLEMENTATION.md#local-capacity).
 | [napoleonic-v6](rulesets/napoleonic-v6.json) | Adds a movable field depot for each army |
 | [napoleonic-v7](rulesets/napoleonic-v7.json) | Shares roads and crossings between divisions, wagons and routine freight |
 | [napoleonic-v8](rulesets/napoleonic-v8.json) | Keeps a column marching while a new route travels through the command chain |
+| [napoleonic-v9](rulesets/napoleonic-v9.json) | Delays remote sightings and lets cavalry screen other formations |
 
 New games use the edition named by their map. A matching older save
 keeps its original edition. Restart the local server after changing

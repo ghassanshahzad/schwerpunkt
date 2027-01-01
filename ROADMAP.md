@@ -73,6 +73,13 @@ changing command timing or movement.
 
 ## Milestone II · command and intelligence
 
+**Implemented** in v8 and v9. Delayed changes, continued execution,
+observer-dependent reports and cavalry screens now have reproducible
+fixtures. Initiative still consists of local contact reactions and
+existing standing reserves. Next test whether a detached commander
+can respond to local sightings under an explicit player instruction
+before the report reaches army HQ. Avoid silently changing manual orders.
+
 The [dusk reversal trial](tests/command_trials.py) establishes the v7
 baseline. A division has completed two of three units of effort toward
 hex 8. An enemy column attacks along the road toward the town at 6.
@@ -90,10 +97,21 @@ first change of hex after dusk, measured in the side's replay.
 In the last case delivery takes longer than completing the next step.
 Under v7 the division stops immediately anyway. The v8 profile
 lets it reach hex 8 before receipt and recalculate the return route
-from the new position. Record where the message arrived and when the
-commander learned of the change. The 90-minute delay is a test setting.
-Preserve the older rules for existing saves. Test contact, a broken
-route, a second change of plan and save/load partway through delivery.
+from the new position. The preview and replay both put the unopposed
+return to hex 6 at 450 minutes. The 90-minute delay is a test setting.
+The courier tests cover contact, a broken route, a revised destination
+and saving partway through delivery. The owner sees receipt in replay.
+Own-unit acknowledgements have no additional return delay.
+
+Run `python3 -m tests.dispatch_trials` to compare v7 and v9 with seed
+1805 and the same pair of local commanders. Each run reloads every
+turn's orders before resolution. Under v9 the Ulm breakout delivered
+five route changes. On the Danube twelve arrived and one was interrupted.
+Of the current enemy contacts counted across all half-hour frames,
+378 of 1,324 at Ulm and 1,671 of 2,757 on the Danube arrived with a
+delay. These counts include repeated observations. A single pairing
+checks that the mechanisms occur in play. Use additional seeds for
+balance judgements.
 
 Command ranges, observation radii and stacking remain in map units.
 The engine assumes two armies, infantry and cavalry combat formations,

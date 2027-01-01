@@ -377,3 +377,19 @@ Preview returns `path` for resubmission and optionally `movement` for
 drawing the combined march plus `receipt` for the estimated junction.
 Recalculate from the actual counter on delivery. Reuse the normal
 route finder and the owner's bridge reports. Preserve explicit waypoints.
+
+### Scout reports
+
+The optional `scout_reports` rule stores side-specific snapshots and due
+ticks in private `scout_mail`. Never project queue contents or enemy IDs
+into an observation. Allocate the public contact number on delivery.
+Use a continuous tick count so the last frame and next planning boundary
+do not age a report twice. A newer sighting takes precedence. An immediate
+recheck can suppress a queued position already known to be vacant.
+
+The delivered map is shared by players and operational planners. A
+`current` contact is the latest incoming report for this interval.
+`last_seen_turn` and `last_seen_tick` identify the observation.
+`received_turn`, `received_tick` and `report_minutes` describe delivery.
+Age always runs from observation. Retain local sight for ground features,
+objectives, wagons and the immediate resolution of actual encounters.
